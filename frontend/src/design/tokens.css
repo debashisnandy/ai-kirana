@@ -1,0 +1,103 @@
+/* Design tokens. Palette primitives (--red-600, --ink-900 ...) may only be used in this
+   file; component styles use the semantic --color-* tokens. The space, radius, type and
+   motion scales are used directly. design/tokens.test.ts enforces this. */
+:root {
+  /* ---- Tier 1: primitives ---- */
+  --red-700: #8f0b21;  --red-600: #c8102e;  --red-100: #ffe3e7;
+  --haldi-400: #ffc928; --haldi-100: #fff4cc;
+  --leaf-600: #0b7a41;  --leaf-200: #9be7b9; --leaf-100: #e1f8ea;
+  --sky-200: #bfe3ff;   --pink-200: #ffb3c1;
+  --ink-900: #121212;   --ink-600: #444;     --ink-500: #555;
+  --paper-0: #ffffff;   --paper-50: #fdfdfb; --paper-total: #fff8d6;
+  --rule-200: #cfe0f2;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px;
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-pill: 999px;
+  --border-w: 2.5px; --border-w-thin: 1.5px;
+
+  --fs-12: 0.75rem; --fs-13: 0.8125rem; --fs-14: 0.875rem; --fs-15: 0.9375rem;
+  --fs-17: 1.0625rem; --fs-20: 1.25rem; --fs-24: 1.5rem; --fs-32: 2rem; --fs-40: 2.5rem;
+
+  /* ---- Tier 2: semantic ---- */
+  --color-binding: var(--red-600);          /* app chrome / header band */
+  --color-binding-tab: var(--red-700);      /* inactive folder tab */
+  --color-on-binding: var(--paper-0);
+  --color-surface: var(--paper-50);         /* the "page" */
+  --color-surface-raised: var(--paper-0);
+  --color-text: var(--ink-900);
+  --color-text-muted: var(--ink-600);
+  --color-border: var(--ink-900);
+  --color-rule: var(--rule-200);
+  --color-margin-line: var(--red-600);
+
+  --color-credit: var(--red-600);           /* money given on khata */
+  --color-payment: var(--leaf-600);         /* money recovered */
+  --color-review: var(--haldi-400);         /* confidence < 0.6 */
+  --color-ok: var(--leaf-200);
+  --color-info: var(--sky-200);
+  --color-ok-bg: var(--leaf-100);
+  --color-review-bg: var(--haldi-100);
+  --color-total: var(--paper-total);        /* ledger total row */
+  --color-danger-bg: var(--red-100);
+  --color-highlight: var(--haldi-400);      /* primary action */
+  --color-focus: var(--ink-900);
+  --color-focus-on-binding: var(--paper-0);
+
+  --shadow-hard-sm: 3px 3px 0 var(--color-border);
+  --shadow-hard-md: 4px 4px 0 var(--color-border);
+  --shadow-hard-lg: 8px 8px 0 var(--color-border);
+  --border: var(--border-w) solid var(--color-border);
+
+  /* Latin first, then the Indic faces. Scripts share the danda (U+0964), so the
+     :lang() blocks below put the page language's own face first; otherwise a Hindi
+     page would also download the Bengali file. */
+  --font-indic: "Hind Siliguri", "Noto Sans Devanagari", "Noto Sans Tamil",
+    "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam",
+    "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya";
+  --font-body: "Bricolage Grotesque", var(--font-indic), system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-bangla: "Tiro Bangla", "Hind Siliguri", serif; /* decorative labels only */
+  --font-mono: "IBM Plex Mono", var(--font-indic), ui-monospace, monospace; /* money + counts */
+
+  --tap-min: 52px;          /* kept from the current $tap: counter use, thumbs */
+  --tap-sm: 44px;
+
+  /* motion (§6). No global reduced-motion zeroing: each component drops its own movement */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-press: 100ms;  --motion-state: 160ms;  --motion-enter: 200ms;
+  --motion-modal: 250ms;  --motion-toast: 400ms;
+}
+
+:root:lang(hi),
+:root:lang(mr) {
+  --font-indic: "Noto Sans Devanagari", "Hind Siliguri", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya";
+}
+
+:root:lang(ta) {
+  --font-indic: "Noto Sans Tamil", "Hind Siliguri", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya";
+}
+
+:root:lang(te) {
+  --font-indic: "Noto Sans Telugu", "Hind Siliguri", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya";
+}
+
+:root:lang(kn) {
+  --font-indic: "Noto Sans Kannada", "Hind Siliguri", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Malayalam", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya";
+}
+
+:root:lang(ml) {
+  --font-indic: "Noto Sans Malayalam Joiners", "Noto Sans Malayalam", "Hind Siliguri", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya";
+}
+
+:root:lang(gu) {
+  --font-indic: "Noto Sans Gujarati", "Hind Siliguri", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gurmukhi", "Noto Sans Oriya";
+}
+
+:root:lang(pa) {
+  --font-indic: "Noto Sans Gurmukhi", "Hind Siliguri", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gujarati", "Noto Sans Oriya";
+}
+
+:root:lang(or) {
+  --font-indic: "Noto Sans Oriya", "Hind Siliguri", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gujarati", "Noto Sans Gurmukhi";
+}

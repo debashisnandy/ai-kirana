@@ -1,0 +1,37 @@
+import type { ComponentType } from "react";
+import { AppShell } from "@/components/layouts/app-shell/app-shell";
+import type { Route } from "@/lib/router/routes";
+import { useRoute } from "@/lib/router/use-route";
+import { useSession } from "@/lib/session/session-context";
+import { ChatRoute } from "./routes/chat";
+import { DashboardRoute } from "./routes/dashboard";
+import { DemandRoute } from "./routes/demand";
+import { DeviceRoute } from "./routes/device";
+import { FeedbackRoute } from "./routes/feedback";
+import { KhataRoute } from "./routes/khata";
+import { LoginRoute } from "./routes/login";
+import { ReportsRoute } from "./routes/reports";
+import { SettingsRoute } from "./routes/settings";
+
+const PAGES: Record<Route, ComponentType> = {
+  "/": DashboardRoute,
+  "/device": DeviceRoute,
+  "/khata": KhataRoute,
+  "/demand": DemandRoute,
+  "/feedback": FeedbackRoute,
+  "/reports": ReportsRoute,
+  "/chat": ChatRoute,
+  "/settings": SettingsRoute,
+};
+
+export function AppRouter() {
+  const { isAuthed } = useSession();
+  const route = useRoute();
+  if (!isAuthed) return <LoginRoute />;
+  const Page = PAGES[route];
+  return (
+    <AppShell>
+      <Page />
+    </AppShell>
+  );
+}

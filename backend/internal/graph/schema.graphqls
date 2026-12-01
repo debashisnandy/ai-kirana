@@ -1,0 +1,64 @@
+scalar Date
+scalar DateTime
+scalar JSON
+enum Period { DAILY WEEKLY MONTHLY }
+enum ExtractionKind { KHATA DEMAND FEEDBACK }
+enum KhataEntryType { CREDIT PAYMENT }
+enum FeedbackCategory { QUALITY PRICE SERVICE CLEANLINESS OTHER }
+enum Sentiment { POSITIVE NEUTRAL NEGATIVE }
+enum ChunkStatus { RECEIVED STORED PROCESSING DONE FAILED }
+enum SessionStatus { PENDING TRANSCRIBING TRANSCRIBED EXTRACTING DONE FAILED }
+enum JobState { IDLE RUNNING DONE FAILED }
+enum DemandStatus { OPEN FULFILLED DISMISSED }
+type Shop { id: ID! name: String! ownerName: String! preferredLanguage: String! timezone: String! createdAt: DateTime! devices: [Device!]! }
+type Device { id: ID! shopId: ID! label: String! lastSeenAt: DateTime chunkCount: Int! }
+type AudioChunk { id: ID! deviceId: ID! shopId: ID! chunkSeq: Int! startedAt: DateTime! durationSec: Float! sampleRate: Int! codec: String! checksum: String! status: ChunkStatus! createdAt: DateTime! }
+type Session { id: ID! shopId: ID! deviceId: ID date: Date! startedAt: DateTime audioChunkIds: [ID!]! transcript: String language: String status: SessionStatus! excerptAudioPath: String }
+type Customer { id: ID! shopId: ID! name: String! phone: String totalDue: Float! }
+type KhataItem { name: String! quantity: String unitPrice: Float }
+type KhataEntry { id: ID! shopId: ID! customer: Customer! sessionId: ID! items: [KhataItem!]! amount: Float type: KhataEntryType! dueHint: String excerpt: String! confidence: Float! needsReview: Boolean! confirmed: Boolean! paidAmount: Float createdAt: DateTime! }
+type DemandSignal { id: ID! shopId: ID! itemName: String! count: Int! status: DemandStatus! excerpt: String! confidence: Float! needsReview: Boolean! firstSeenAt: DateTime! lastSeenAt: DateTime! sessionId: ID! }
+type FeedbackEntry { id: ID! shopId: ID! category: FeedbackCategory! sentiment: Sentiment! text: String! excerpt: String! confidence: Float! needsReview: Boolean! sessionId: ID! createdAt: DateTime! }
+type ScoreFactor { key: String! label: String! weight: Float! value: Float! }
+type Report { id: ID! shopId: ID! period: Period! periodStart: Date! periodEnd: Date! payload: JSON! improvementScore: Float! scoreBreakdown: [ScoreFactor!]! generatedAt: DateTime! }
+type Dashboard { shopId: ID! date: Date! totalKhataGivenToday: Float! totalRecoveredToday: Float! openDuesCount: Int! topDemand: [DemandSignal!]! latestFeedback: [FeedbackEntry!]! needsReviewCount: Int! improvementScore: Float lastJob: JobStatus }
+type CustomerDue { customer: Customer! totalDue: Float! lastEntryAt: DateTime entryCount: Int! }
+type JobStatus { id: ID! shopId: ID! date: Date! state: JobState! stage: String processedChunks: Int! totalChunks: Int! message: String startedAt: DateTime finishedAt: DateTime }
+type ChatMessage { id: ID! shopId: ID! role: String! content: String! language: String citedSessionIds: [ID!]! createdAt: DateTime! }
+type AuthPayload { token: String! shop: Shop! expiresAt: DateTime! }
+type User { id: ID! email: String! shopId: ID! }
+type Query {
+  me: User
+  shop(id: ID!): Shop
+  dashboard(shopId: ID!, date: Date!): Dashboard!
+  devices(shopId: ID!): [Device!]!
+  chunks(shopId: ID!, date: Date!): [AudioChunk!]!
+  sessions(shopId: ID!, date: Date!): [Session!]!
+  session(id: ID!): Session
+  transcripts(shopId: ID!, date: Date!): [Session!]!
+  khataLedger(shopId: ID!, from: Date, to: Date, needsReviewOnly: Boolean): [KhataEntry!]!
+  customerDues(shopId: ID!): [CustomerDue!]!
+  demandBoard(shopId: ID!, period: Period!, date: Date!): [DemandSignal!]!
+  feedbackBoard(shopId: ID!, period: Period!, date: Date!): [FeedbackEntry!]!
+  needsReview(shopId: ID!): [KhataEntry!]!
+  report(shopId: ID!, period: Period!, date: Date!): Report
+  reports(shopId: ID!, period: Period!): [Report!]!
+  improvementScore(shopId: ID!, period: Period!, date: Date!): Report
+  processingStatus(shopId: ID!, date: Date!): JobStatus
+  chatHistory(shopId: ID!, limit: Int): [ChatMessage!]!
+}
+input UpdateShopInput { name: String ownerName: String preferredLanguage: String timezone: String }
+type Mutation {
+  login(email: String!, password: String!): AuthPayload!
+  registerDevice(shopId: ID!, label: String!): Device!
+  createUploadSession(deviceId: ID!): ID!
+  markKhataPaid(khataEntryId: ID!, amount: Float): KhataEntry!
+  confirmExtraction(id: ID!, kind: ExtractionKind!): Boolean!
+  dismissExtraction(id: ID!, kind: ExtractionKind!): Boolean!
+  updateKhataEntry(id: ID!, amount: Float, dueHint: String): KhataEntry!
+  setDemandStatus(id: ID!, status: DemandStatus!): DemandSignal!
+  triggerProcessing(shopId: ID!, date: Date!): JobStatus!
+  sendChatMessage(shopId: ID!, message: String!): ChatMessage!
+  updateShopSettings(shopId: ID!, input: UpdateShopInput!): Shop!
+  deleteSession(id: ID!): Boolean!
+}

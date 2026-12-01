@@ -1,0 +1,67 @@
+// Compile-time helpers only. Values live in tokens.css.
+
+// Media queries cannot read custom properties, so breakpoints are Sass values.
+// They are mobile-first: styles apply from the breakpoint up.
+$bp-sm: 480px; // large phones
+$bp-md: 768px; // tablets
+$bp-lg: 1024px; // laptops
+$bp-xl: 1440px; // desktops
+
+@mixin from($bp) {
+  @media (min-width: $bp) {
+    @content;
+  }
+}
+
+// Landscape phones: wide enough for tablet rules, too short for fixed bars.
+@mixin short-landscape {
+  @media (max-height: 500px) and (orientation: landscape) {
+    @content;
+  }
+}
+
+@mixin hoverable {
+  @media (hover: hover) and (pointer: fine) {
+    @content;
+  }
+}
+
+@mixin motion-ok {
+  @media (prefers-reduced-motion: no-preference) {
+    @content;
+  }
+}
+
+@mixin ink-box($shadow: md) {
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-#{$shadow});
+}
+
+@mixin focus-ring($color: var(--color-focus)) {
+  outline: 3px solid $color;
+  outline-offset: 2px;
+}
+
+// Horizontal ledger rules plus the double red margin line.
+@mixin ruled-paper($margin: 44px, $line: 48px) {
+  background-image:
+    linear-gradient(
+      to right,
+      transparent $margin,
+      var(--color-margin-line) $margin,
+      var(--color-margin-line) calc($margin + 2px),
+      transparent calc($margin + 2px),
+      transparent calc($margin + 5px),
+      var(--color-margin-line) calc($margin + 5px),
+      var(--color-margin-line) calc($margin + 6px),
+      transparent calc($margin + 6px)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc($line - 1px),
+      var(--color-rule) calc($line - 1px),
+      var(--color-rule) $line
+    );
+}

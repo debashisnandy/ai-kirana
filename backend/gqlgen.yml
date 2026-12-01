@@ -1,0 +1,12 @@
+schema:
+  - internal/graph/schema.graphqls
+exec:
+  filename: internal/graph/generated/generated.go
+  package: generated
+model:
+  filename: internal/graph/model/models_gen.go
+  package: model
+resolver:
+  layout: follow-schema
+  dir: internal/graph
+# NOTE (MVP): server runs a stdlib GraphQL executor in cmd/server dispatching the exact SDL above so `go build` needs no network/codegen. Run `go run github.com/99designs/gqlgen generate` to generate typed resolvers when network is available; schema is the contract either way.

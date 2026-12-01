@@ -1,0 +1,29 @@
+/* Global element rules for the Haal Khata design. The legacy main.scss is imported
+   after this file and still wins until each page is rebuilt (Phases 4 and 5). */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+/* List-row view transitions (plan §6.5): only rows move, taps are never blocked. */
+:root {
+  view-transition-name: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(.row) {
+  animation-duration: var(--motion-enter);
+  animation-timing-function: var(--ease-out);
+}
+::view-transition-old(.row):only-child {
+  animation-duration: var(--motion-state);
+  animation-timing-function: var(--ease-out);
+}

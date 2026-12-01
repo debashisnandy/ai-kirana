@@ -1,0 +1,95 @@
+# Voice Book Keeper — root .gitignore
+# Stack: Go 1.22 backend (stdlib) + Vite/React/TS frontend (Node 20) + Docker Compose
+
+# ── Secrets & environment ──────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.local
+
+# ── Frontend — Node / Vite / React ─────────────────────────────
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+.vite/
+frontend/.vite/
+*.tsbuildinfo
+frontend/*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+coverage/
+frontend/coverage/
+
+# ── Backend — Go ───────────────────────────────────────────────
+# Binaries
+/server
+backend/server
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+# Test binaries & coverage
+*.test
+*.out
+coverage.out
+backend/coverage.out
+# Go build cache (host-only; Docker builds ignore this anyway)
+vendor/
+
+# ── Runtime data ───────────────────────────────────────────────
+backend/data/
+!backend/data/.gitkeep
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# ── Logs & temp ────────────────────────────────────────────────
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+*~
+
+# ── Docker ─────────────────────────────────────────────────────
+# (compose file and Dockerfiles are tracked; only local overrides ignored)
+docker-compose.override.yml
+docker-compose.local.yml
+
+# ── AI / agent tooling (local only) ─────────────────────────────
+.agents/
+.codex/
+.impeccable/
+
+# ── Editors / IDE ──────────────────────────────────────────────
+.vscode/
+.idea/
+*.iml
+.project
+.settings/
+.classpath
+
+# ── OS ─────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# ── Misc generated ─────────────────────────────────────────────
+*.bak
+.cache/
+.parcel-cache/
+.turbo/
+out/
+build/
