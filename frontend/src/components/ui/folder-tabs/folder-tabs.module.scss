@@ -1,34 +1,57 @@
+// Tabs hang over the top border of the surface that follows them: the strip
+// overlaps that border, inactive tabs stop on it and the current tab covers it,
+// so the current tab and the surface read as one sheet of paper.
 .folder-tabs {
+  position: relative;
+  z-index: 1;
+  margin-bottom: calc(-1 * var(--border-w));
+  min-width: 0;
+}
+.folder-tabs__list {
+  position: relative; // offsetParent for the keep-in-view scroll
   display: flex;
+  align-items: flex-end;
   gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+.folder-tabs__item {
+  flex: none;
 }
 .folder-tabs__tab {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--tap-sm);
+  margin-bottom: var(--border-w);
   padding: 0 var(--space-4);
   white-space: nowrap;
   background: var(--color-binding-tab);
-  color: var(--color-on-binding);
+  color: var(--color-on-binding-tab);
   border: var(--border);
   border-bottom: none;
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   font: 700 var(--fs-14)/1 var(--font-body);
-  cursor: pointer;
-  &[data-active] {
-    background: var(--color-highlight);
-    color: var(--color-text);
-  }
+  text-decoration: none;
+  // Inset, so the strip's overflow never clips it.
   &:focus-visible {
-    outline: 3px solid var(--color-focus);
-    outline-offset: 2px;
+    outline: 3px solid var(--color-focus-on-binding);
+    outline-offset: -6px;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    transition: transform var(--motion-press) var(--ease-out);
-    &:active {
-      transform: translate(2px, 2px);
+  &[aria-current="page"] {
+    margin-bottom: 0;
+    padding-bottom: var(--border-w);
+    background: var(--color-surface);
+    color: var(--color-text);
+    &:focus-visible {
+      outline-color: var(--color-focus);
     }
   }
 }

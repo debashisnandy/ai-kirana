@@ -1,0 +1,113 @@
+@use "../../../design/mixins" as *;
+
+// Item height: 52px, or taller when the text is larger (the label is in rem):
+// icon + gap + one label line + padding + borders.
+$item: max(
+  var(--tap-min),
+  calc(
+    20px + 2px + 1.15 * var(--fs-12) + 2 * var(--space-1) + 2 * var(--border-w)
+  )
+);
+// Bar height without the safe area: padding + one item + the top border.
+$bar: calc(var(--space-2) + #{$item} + var(--border-w));
+
+.bottom-nav {
+  position: fixed;
+  z-index: 50; // under the toaster (60)
+  inset-inline: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right))
+    calc(var(--space-1) + env(safe-area-inset-bottom))
+    max(var(--space-2), env(safe-area-inset-left));
+  background: var(--color-surface-raised);
+  border-top: var(--border);
+  @include from($bp-md) {
+    display: none;
+  }
+  @include short-landscape {
+    display: none;
+  }
+}
+
+// While the bar shows, fixed layers (toasts) and the page end stay above it.
+@media (max-width: #{$bp-md - 0.02px}) {
+  :global(:root):has(.bottom-nav) {
+    --inset-bottom-nav: #{$bar};
+  }
+}
+@include short-landscape {
+  :global(:root):has(.bottom-nav) {
+    --inset-bottom-nav: 0px;
+  }
+}
+
+.bottom-nav__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: $item;
+  padding: var(--space-1) 2px;
+  color: var(--color-text);
+  background: transparent;
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-md);
+  font: 700 var(--fs-12)/1.15 var(--font-body);
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  &[aria-current="page"],
+  &[data-active] {
+    background: var(--color-highlight);
+    border-color: var(--color-border);
+    box-shadow: var(--shadow-hard-sm);
+  }
+  &:focus-visible {
+    @include focus-ring;
+    outline-offset: -2px;
+  }
+}
+.bottom-nav__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bottom-nav__more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: min(78vw, 320px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bottom-nav__more-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-min);
+  padding: 0 var(--space-4);
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-sm);
+  font: 700 var(--fs-15)/1.2 var(--font-body);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  &[aria-current="page"] {
+    background: var(--color-highlight);
+  }
+  &:focus-visible {
+    @include focus-ring;
+  }
+}

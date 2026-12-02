@@ -23,6 +23,9 @@ describe("Icon", () => {
       "alert",
       "info",
       "close",
+      "play",
+      "more",
+      "spark",
     ] as const) {
       const { container, unmount } = render(<Icon name={n} />);
       expect(container.querySelectorAll("path").length).toBeGreaterThan(0);

@@ -192,6 +192,7 @@ describe("contrast (WCAG AA)", () => {
     ]),
     ["on-binding", "binding"],
     ["on-binding", "binding-tab"],
+    ["on-binding-tab", "binding-tab"],
     ["on-binding", "credit"],
   ])("text: %s on %s is at least 4.5", (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);

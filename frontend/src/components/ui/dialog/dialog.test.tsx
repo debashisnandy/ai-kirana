@@ -25,4 +25,12 @@ describe("Dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
+  it("names the close button in the caller's language", () => {
+    render(
+      <Dialog open onClose={() => {}} title="আরও" closeLabel="বন্ধ করুন">
+        x
+      </Dialog>,
+    );
+    expect(screen.getByRole("button", { name: "বন্ধ করুন" })).toBeTruthy();
+  });
 });

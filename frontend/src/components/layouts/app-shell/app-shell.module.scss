@@ -1,0 +1,167 @@
+@use "../../../design/mixins" as *;
+
+// Header, tabs and book share one inline gutter, so the first folder tab sits
+// exactly on the book's square top-left corner.
+.app-shell {
+  --shell-gutter: max(var(--space-3), env(safe-area-inset-left));
+  --shell-gutter-end: max(var(--space-3), env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: calc(
+    var(--space-6) + var(--inset-bottom-nav) + env(safe-area-inset-bottom)
+  );
+  background: var(--color-binding);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  @include from($bp-md) {
+    --shell-gutter: max(var(--space-6), env(safe-area-inset-left));
+    --shell-gutter-end: max(var(--space-6), env(safe-area-inset-right));
+  }
+}
+.app-shell__head,
+.app-shell__tabs {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+.app-shell__head,
+.app-shell__tabs {
+  padding-inline: var(--shell-gutter) var(--shell-gutter-end);
+}
+
+.app-shell__skip {
+  position: absolute;
+  z-index: 70;
+  top: var(--space-2);
+  left: var(--space-2);
+  min-height: var(--tap-sm);
+  padding: 0 var(--space-4);
+  background: var(--color-highlight);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  font: 800 var(--fs-14)/1 var(--font-body);
+  cursor: pointer;
+  // Off screen until a keyboard user reaches it.
+  &:not(:focus) {
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  &:focus-visible {
+    @include focus-ring(var(--color-focus-on-binding));
+  }
+}
+
+// ---- Header: shop, decorative Bangla, date stamp, actions ----
+.app-shell__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding-top: max(var(--space-4), env(safe-area-inset-top));
+  color: var(--color-on-binding);
+  @include from($bp-md) {
+    padding-top: max(var(--space-5), env(safe-area-inset-top));
+  }
+}
+.app-shell__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.app-shell__shop {
+  margin: 0;
+  min-width: 0;
+  font: 800 var(--fs-24)/1.1 var(--font-display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  @include from($bp-md) {
+    font-size: var(--fs-32);
+  }
+}
+.app-shell__deco {
+  font: 400 var(--fs-17)/1.2 var(--font-bangla);
+  @include from($bp-md) {
+    font-size: var(--fs-20);
+  }
+}
+.app-shell__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  @include from($bp-md) {
+    flex-wrap: nowrap;
+    width: auto;
+    gap: var(--space-3);
+  }
+}
+// Fills the row on phones; wraps under the select when the row is too narrow.
+.app-shell__primary {
+  display: flex;
+  flex: 1 1 10rem;
+  min-width: 0;
+  @include from($bp-md) {
+    flex: none;
+  }
+}
+
+.app-shell__logout {
+  display: none;
+  @include from($bp-md) {
+    display: contents;
+  }
+  // No bottom bar here, so no More dialog either.
+  @include short-landscape {
+    display: contents;
+  }
+}
+
+// ---- Folder tabs and the paper book ----
+.app-shell__tabs {
+  margin-top: var(--space-4);
+  @include from($bp-md) {
+    margin-top: var(--space-5);
+  }
+}
+.app-shell__book {
+  flex: 1;
+  // The book keeps the gutters as margins, so its border and hard shadow stay
+  // inside the red binding. Past 1440px it lines up with the centred header.
+  margin-inline: max(
+      var(--shell-gutter),
+      calc((100% - 1440px) / 2 + var(--shell-gutter))
+    )
+    max(
+      var(--shell-gutter-end),
+      calc((100% - 1440px) / 2 + var(--shell-gutter-end))
+    );
+  padding: var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: 0 var(--radius-lg) var(--radius-lg) var(--radius-lg);
+  box-shadow: var(--shadow-hard-md);
+  min-width: 0;
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    @include focus-ring;
+  }
+  @include from($bp-md) {
+    padding: var(--space-6);
+    box-shadow: var(--shadow-hard-lg);
+  }
+}

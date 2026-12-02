@@ -554,7 +554,20 @@ Each phase is one PR. It must pass `docker compose build` and the Docker test co
 - Add a dev-only gallery at `#/ui`, behind `import.meta.env.DEV`, that shows every component and variant on one page for design review.
 - **Done when:** the gallery renders every component at 390 px and 1280 px, and the token lint passes.
 
-### Phase 4: Shell (1 day)
+### ✅ Phase 4: Shell (1 day)
+> **QA: PASS on round 4** (2 Dec 2026). Rounds 1 to 3 each failed with one major, all fixed: toasts sat at the top of the screen over the header (the popover UA style `inset: 0` beat the module's `bottom`); a keyboard-focused folder tab could stay almost fully outside the scrolling strip; and the fix for that scrolled the strip on mousedown, so a tap on a half-visible tab never landed. 620 frontend tests and the backend tests pass in Docker. Checked in Chromium at 13 viewports (320 to 1920, plus 667×375 and 844×390 landscape) on 5 routes: no horizontal overflow, the current tab joins the book, the bottom bar shows only below 768 px and not on short landscape, toasts sit above it, tap targets are at least 44 px (52 px for primary controls), and keyboard, Enter, Shift+Tab, the More dialog, scroll-to-top and 200% text all work in en, bn, ta and ml. Not covered: WebKit, Firefox, real phones and screen readers.
+>
+> **As built:** the shell composes Process Now through an `actions` slot (`features/processing/components/process-now-button.tsx`, moved from the dashboard). `FolderTabs` is now a `<nav>` of links with `aria-current="page"`, not a tablist. Logout sits in the header from 768 px up and on short landscape phones, and in the More dialog otherwise. The date stamp uses the shop's time zone (`lib/dates.ts`). New tokens: `--inset-bottom-nav` (set by the bottom bar so fixed layers stay above it) and `--color-on-binding-tab`.
+> **Deliberate deviations (QA agreed):**
+> - The folder tab says "Dashboard", to match the page title in all 12 languages. The bottom bar says "Today" (`nav.today`).
+> - The Bangla beside the shop name is the decorative app name হালখাতা, because the API has no Bangla shop name.
+> - Pages not yet rebuilt are dark with light text, so `app/router.tsx` wraps them in `.legacy-page` to keep them legible on the paper book. Phase 5 drops the wrapper as each page is rebuilt.
+>
+> **Left for later:**
+> - Phase 5: the header shows the shop's date, while Process Now still sends `todayISO()` (UTC), so they disagree between midnight and 5:30 am in India. The dashboard copy "AI ready — process today's audio" points at a button that is now in the header.
+> - Phase 6: bottom-bar labels end in an ellipsis at 150–200% text and in Tamil at 320 px (icons and accessible names stay whole); consider two-line labels. The desktop strip hides its scrollbar, so long-language tabs at 768–1024 px give no hint that they scroll.
+> - Repo: `prettier --check` fails on 19 files that are already unformatted at HEAD. None of them is a Phase 4 file.
+
 - Red binding header with the shop name in English and Bangla, the date stamp, the language select and the Process Now action.
 - Folder tabs on desktop. On phone they become a horizontally scrolling tab strip at the top and a 5-item bottom tab bar (Today, Device, Khata, Demand, More).
 - Paper "book" surface with hard shadow for page content.

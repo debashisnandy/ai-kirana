@@ -6,11 +6,19 @@ type Props = {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** Translated name of the close button. */
+  closeLabel?: string;
   children?: ReactNode;
 };
 
 /** Native <dialog>: Escape and backdrop click close it. */
-export function Dialog({ open, onClose, title, children }: Props) {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  closeLabel = "Close dialog",
+  children,
+}: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -41,7 +49,7 @@ export function Dialog({ open, onClose, title, children }: Props) {
     >
       <div className={s.dialog__head}>
         <strong>{title}</strong>
-        <IconButton icon="close" label="Close dialog" onClick={onClose} />
+        <IconButton icon="close" label={closeLabel} onClick={onClose} />
       </div>
       <div className={s.dialog__body}>{children}</div>
     </dialog>

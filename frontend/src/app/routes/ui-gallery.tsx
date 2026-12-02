@@ -179,12 +179,15 @@ export function UiGalleryRoute() {
         <h2>Tabs</h2>
         <FolderTabs
           label="Sections"
-          value={folder}
-          onChange={setFolder}
+          current={folder}
+          onNavigate={(id, e) => {
+            e.preventDefault(); // the gallery stays on #/ui
+            setFolder(id);
+          }}
           items={[
-            { id: "today", label: "Today", icon: "home" },
-            { id: "khata", label: "Khata", icon: "book" },
-            { id: "demand", label: "Demand", icon: "cart" },
+            { id: "today", href: "#/", label: "Today", icon: "home" },
+            { id: "khata", href: "#/khata", label: "Khata", icon: "book" },
+            { id: "demand", href: "#/demand", label: "Demand", icon: "cart" },
           ]}
         />
         <SegmentedTabs

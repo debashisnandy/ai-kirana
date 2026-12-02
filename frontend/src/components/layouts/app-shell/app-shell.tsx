@@ -1,59 +1,88 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { LanguageSelect } from "@/components/language-select/language-select";
-import { Link } from "@/components/link/link";
+import { FolderTabs } from "@/components/ui/folder-tabs/folder-tabs";
+import { IconButton } from "@/components/ui/icon-button/icon-button";
+import { DECORATIVE } from "@/design/decorative";
 import { useLanguage } from "@/lib/i18n";
 import { useRoute } from "@/lib/router/use-route";
-import { useSessionActions } from "@/lib/session/session-context";
+import { useSession, useSessionActions } from "@/lib/session/session-context";
+import { BottomNav } from "./bottom-nav";
+import { DateStamp } from "./date-stamp";
+import { NAV_ITEMS } from "./nav-items";
+import s from "./app-shell.module.scss";
 
-const LINKS = [
-  ["/", "🏠", "nav.dashboard"],
-  ["/device", "🎙️", "nav.device"],
-  ["/khata", "📒", "nav.khata"],
-  ["/demand", "🛒", "nav.demand"],
-  ["/feedback", "💬", "nav.feedback"],
-  ["/reports", "📊", "nav.reports"],
-  ["/chat", "🤖", "nav.chat"],
-  ["/settings", "⚙️", "nav.settings"],
-] as const;
+type Props = {
+  /** The header's main action, composed by the app (Process Now). */
+  actions?: ReactNode;
+  children: ReactNode;
+};
 
-export function AppShell({ children }: { children: ReactNode }) {
+/**
+ * The red cloth binding of the khata book: header, folder tabs, the paper page
+ * that holds the current route, and the phone bottom bar.
+ */
+export function AppShell({ actions, children }: Props) {
   const { t } = useLanguage();
   const route = useRoute();
+  const { shop } = useSession();
   const { logout } = useSessionActions();
+  const page = useRef<HTMLElement>(null);
+  // A new page starts at its top. Hash routing keeps the old scroll position, and
+  // from the phone bottom bar that would land mid-page.
+  const shown = useRef(route);
+  // Before paint, so the new page never flashes at the old position.
+  useLayoutEffect(() => {
+    if (shown.current === route) return;
+    shown.current = route;
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [route]);
+  const tabs = NAV_ITEMS.map((item) => ({
+    id: item.route,
+    href: `#${item.route}`,
+    label: t(item.label),
+    icon: item.icon,
+  }));
   return (
-    <div className="app-shell">
-      <aside className="app-shell__sidebar">
-        <div className="app-shell__brand">
-          <span className="waveform waveform--mini" aria-hidden="true">
-            {[10, 18, 8, 20, 12].map((h, i) => (
-              <span key={i} className="waveform__bar" style={{ height: h }} />
-            ))}
+    <div className={s["app-shell"]}>
+      {/* A button, not href="#main": the hash is the router. */}
+      <button
+        type="button"
+        className={s["app-shell__skip"]}
+        onClick={() => page.current?.focus()}
+      >
+        {t("nav.skip")}
+      </button>
+      <header className={s["app-shell__head"]}>
+        <div className={s["app-shell__title"]}>
+          <p className={s["app-shell__shop"]}>{shop.name}</p>
+          <span className={s["app-shell__deco"]} aria-hidden="true">
+            {DECORATIVE.haalKhata}
           </span>
-          Voice Book Keeper
+          <DateStamp />
         </div>
-        <div className="app-shell__shop">Mondal Store • Nadia</div>
-        <div style={{ margin: "10px 0" }}>
-          <LanguageSelect />
+        <div className={s["app-shell__actions"]}>
+          <LanguageSelect variant="compact" />
+          {actions ? (
+            <div className={s["app-shell__primary"]}>{actions}</div>
+          ) : null}
+          {/* On phones Logout lives in the bottom bar's More dialog. */}
+          <span className={s["app-shell__logout"]}>
+            <IconButton
+              icon="logout"
+              label={t("nav.logout")}
+              onClick={logout}
+            />
+          </span>
         </div>
-        <nav className="app-shell__nav">
-          {LINKS.map(([r, icon, key]) => (
-            <Link
-              key={r}
-              to={r}
-              className={
-                "app-shell__link" +
-                (route === r ? " app-shell__link--active" : "")
-              }
-            >
-              {icon} {t(key)}
-            </Link>
-          ))}
-        </nav>
-        <button className="btn btn--ghost app-shell__logout" onClick={logout}>
-          {t("nav.logout")}
-        </button>
-      </aside>
-      <main className="app-shell__main">{children}</main>
+      </header>
+      <div className={s["app-shell__tabs"]}>
+        <FolderTabs label={t("nav.pages")} current={route} items={tabs} />
+      </div>
+      <main ref={page} tabIndex={-1} className={s["app-shell__book"]}>
+        {children}
+      </main>
+      <BottomNav />
     </div>
   );
 }

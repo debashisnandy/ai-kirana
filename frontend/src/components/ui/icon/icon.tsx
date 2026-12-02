@@ -16,7 +16,10 @@ export type IconName =
   | "alert"
   | "info"
   | "close"
-  | "spinner";
+  | "spinner"
+  | "play"
+  | "more"
+  | "spark";
 
 const PATHS: Record<IconName, string[]> = {
   home: ["M3 11 12 4l9 7", "M6 10v9h12v-9"],
@@ -57,6 +60,13 @@ const PATHS: Record<IconName, string[]> = {
   info: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 11v5", "M12 7.5v.1"],
   close: ["M5 5l14 14M19 5 5 19"],
   spinner: ["M12 3a9 9 0 1 0 9 9"],
+  play: ["M7 5l12 7-12 7V5Z"],
+  more: [
+    "M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0",
+    "M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0",
+    "M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0",
+  ],
+  spark: ["M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"],
 };
 
 type Props = Omit<SVGProps<SVGSVGElement>, "name"> & {

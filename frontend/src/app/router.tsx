@@ -1,5 +1,6 @@
 import { Suspense, lazy, type ComponentType } from "react";
 import { AppShell } from "@/components/layouts/app-shell/app-shell";
+import { ProcessNowButton } from "@/features/processing/components/process-now-button";
 import type { Route } from "@/lib/router/routes";
 import { useRoute } from "@/lib/router/use-route";
 import { useSession } from "@/lib/session/session-context";
@@ -41,8 +42,12 @@ export function AppRouter() {
   if (!isAuthed) return <LoginRoute />;
   const Page = PAGES[route];
   return (
-    <AppShell>
-      <Page />
+    <AppShell actions={<ProcessNowButton />}>
+      {/* Pages not yet rebuilt are dark with light text. This keeps them legible on
+          the paper book until Phase 5 rebuilds each one and drops the wrapper. */}
+      <div className="legacy-page">
+        <Page />
+      </div>
     </AppShell>
   );
 }
