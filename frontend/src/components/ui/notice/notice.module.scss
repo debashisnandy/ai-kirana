@@ -1,0 +1,17 @@
+.notice {
+  --notice-bg: var(--color-review-bg);
+  padding: var(--space-3);
+  margin-bottom: var(--space-3);
+  background: var(--notice-bg);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  &[data-tone="error"] {
+    --notice-bg: var(--color-danger-bg);
+  }
+  &[data-tone="info"] {
+    --notice-bg: var(--color-info);
+  }
+}

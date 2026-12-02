@@ -546,7 +546,8 @@ Each phase is one PR. It must pass `docker compose build` and the Docker test co
 - QA P0-1 (Mark Paid NOT_FOUND) needs no work: `docs/qa-feedback.md` records it as fixed and verified.
 - **Done when:** no page imports `MOCK_SHOP`, no page takes props, all existing tests pass, and there are new hook tests for the khata and dashboard hooks.
 
-### Phase 3: UI kit (2 days)
+### ✅ Phase 3: UI kit (2 days)
+> **QA: PASS** (1 Dec 2026). 581 frontend tests (51 files, including 101 token tests and 187 architecture tests) pass in Docker; no backend changes, and the frontend and backend images both build. Verified: the dev-only gallery at `#/ui` shows every component and variant with Replay for stamp, dialog, toast and button, with no horizontal overflow at 390 px and 1280 px in headless Chrome (inner, scroll and body widths all matched the viewport), and the token tests pass. Not covered: Firefox, real phones.
 - Build the components in §4.4 with CSS Modules and one test file each (render, variants, a11y role, keyboard).
 - Add `ToastProvider` to `AppProvider` and move action results from inline text to toasts.
 - Build motion #3, #5 and #6 into `Toast`, `Dialog` and `Button`, plus `Stamp` and `motion.ts`. The gallery gets a replay button for each.

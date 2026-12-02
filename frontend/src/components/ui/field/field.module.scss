@@ -1,0 +1,20 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+.field__label {
+  font-weight: 700;
+  font-size: var(--fs-14);
+  color: var(--color-text);
+}
+.field__hint {
+  font-size: var(--fs-13);
+  color: var(--color-text-muted);
+}
+.field__error {
+  font-size: var(--fs-13);
+  font-weight: 700;
+  color: var(--color-credit);
+}

@@ -1,0 +1,26 @@
+.sticker {
+  --sticker-bg: var(--color-surface-raised);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  background: var(--sticker-bg);
+  color: var(--color-text);
+  border: var(--border-w-thin) solid var(--color-border);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-13);
+  font-weight: 700;
+  &[data-tone="check"],
+  &[data-tone="ok"] {
+    --sticker-bg: var(--color-ok);
+  }
+  &[data-tone="review"] {
+    --sticker-bg: var(--color-review);
+  }
+  &[data-tone="danger"] {
+    --sticker-bg: var(--color-danger-bg);
+  }
+  &[data-tone="info"] {
+    --sticker-bg: var(--color-info);
+  }
+}

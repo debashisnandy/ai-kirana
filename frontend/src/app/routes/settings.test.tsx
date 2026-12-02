@@ -68,7 +68,13 @@ describe("SettingsRoute", () => {
       mockGql(replies);
       view();
       save();
+      // The result is a toast now: assert it, dismiss it, then re-save.
       await waitFor(() => expect(page()).toContain(text));
+      const toastEl = screen
+        .getAllByRole("button", { name: "Dismiss" })
+        .find((b) => b.closest("[role='status'], [role='alert']"));
+      if (toastEl) fireEvent.click(toastEl);
+      await waitFor(() => expect(page()).not.toContain(text));
       replies.updateShopSettings = () => new Promise(() => {});
       save();
       expect(page()).not.toContain(text);

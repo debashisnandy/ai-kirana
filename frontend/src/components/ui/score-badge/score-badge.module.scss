@@ -1,0 +1,23 @@
+.score-badge {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border: var(--border);
+  border-radius: 50%;
+  box-shadow: var(--shadow-hard-md);
+  background: var(--color-highlight);
+  color: var(--color-text);
+}
+.score-badge__value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-32);
+  font-weight: 800;
+  line-height: 1;
+}
+.score-badge__label {
+  font-size: var(--fs-12);
+  font-weight: 700;
+}

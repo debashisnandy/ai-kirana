@@ -1,5 +1,6 @@
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { ConfidenceBadge } from "@/components/confidence-badge/confidence-badge";
+import { useToast } from "@/components/ui/toast/toast-context";
 import { PageHead } from "@/components/page-head/page-head";
 import { useDashboard } from "@/features/dashboard/api/get-dashboard";
 import { useTriggerProcessing } from "@/features/processing/api/trigger-processing";
@@ -10,18 +11,34 @@ import { navigate } from "@/lib/router/navigate";
 
 export function DashboardRoute() {
   const { t } = useLanguage();
+  const toast = useToast();
   const { dashboard: d, loadError, isDemo } = useDashboard();
   const { trigger, data, error, isPending } = useTriggerProcessing();
-  const job = isPending
-    ? t("dash.running")
-    : data
-      ? `Job ${data.state}: ${data.message || ""}`
-      : "";
-  const err = error
-    ? `Process Now failed: ${errorMessage(error, "request failed")}`
-    : loadError
-      ? `Could not load live dashboard: ${errorMessage(loadError, "request failed")}.${isDemo ? ` ${t("dash.demoData")}` : ""}`
-      : "";
+  const toasted = useRef<unknown>(null);
+  useEffect(() => {
+    if (data && toasted.current !== data) {
+      toasted.current = data;
+      toast.show({
+        id: "process-now",
+        tone: "success",
+        message: `Job ${data.state}: ${data.message || ""}`,
+      });
+    }
+  }, [data, toast]);
+  useEffect(() => {
+    if (error && toasted.current !== error) {
+      toasted.current = error;
+      toast.show({
+        id: "process-now",
+        tone: "error",
+        message: `Process Now failed: ${errorMessage(error, "request failed")}`,
+      });
+    }
+  }, [error, toast]);
+  const job = isPending ? t("dash.running") : "";
+  const err = loadError
+    ? `Could not load live dashboard: ${errorMessage(loadError, "request failed")}.${isDemo ? ` ${t("dash.demoData")}` : ""}`
+    : "";
   return (
     <div>
       <PageHead title={t("dash.title")} sub={t("dash.sub")} />

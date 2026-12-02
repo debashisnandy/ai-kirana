@@ -175,7 +175,48 @@ describe("architecture check: components and pages", () => {
       "app/x.tsx",
       'import { useQuery } from "@tanstack/react-query"; const L = lazy(() => import("./gallery"));',
     ],
+    // Phase 2 leftovers: five false positives that must be accepted.
+    [
+      "app/x.tsx",
+      'export function Aa() { return <a/>; } const L = lazy(() => import("./gallery"));',
+    ],
+    [
+      "components/x/x.tsx",
+      "const Ctx = createContext(() => {}); export function Aa() { return <a/>; }",
+    ],
+    [
+      "components/x/x.tsx",
+      "const Total = useMemo(() => 42, []); export function Aa() { return <a/>; }",
+    ],
+    ["lib/x.ts", 'export type { Foo } from "./foo";'],
+    ["lib/x.ts", 'export { type Foo } from "./foo";'],
+    [
+      "components/x/x.tsx",
+      "export class Aa extends Component { static getDerivedStateFromError() { return {}; } componentDidCatch() {} render() { return <a/>; } }",
+    ],
+    [
+      "components/x/x.tsx",
+      "export class Aa extends PureComponent { componentDidCatch() {} render() { return <a/>; } }",
+    ],
   ])("accepts in %s: %s", (file, source) => {
     expect(checkArchitecture(file, source)).toEqual([]);
+  });
+  it.each([
+    ["app/x.ts", 'export { value } from "./router";'],
+    ["lib/x.ts", 'export { type Foo, value } from "./foo";'],
+    [
+      "components/x/x.tsx",
+      "export class Aa extends Component { render() { return <a/>; } }",
+    ],
+    [
+      "components/x/x.tsx",
+      "export class Aa { static getDerivedStateFromError() { return {}; } render() { return <a/>; } }",
+    ],
+    [
+      "components/x/x.tsx",
+      "export function Aa() { return <a/>; } export const Bb = memo(() => <b/>);",
+    ],
+  ])("still rejects in %s: %s", (file, source) => {
+    expect(checkArchitecture(file, source)).not.toEqual([]);
   });
 });

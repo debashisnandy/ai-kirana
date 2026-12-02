@@ -90,7 +90,16 @@ export function checkArchitecture(file: string, source: string): string[] {
       ts.isStringLiteral(node.moduleSpecifier)
     )
       checkImport(node.moduleSpecifier.text);
-    if (ts.isExportDeclaration(node) && node.moduleSpecifier)
+    if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      !node.isTypeOnly &&
+      !(
+        node.exportClause &&
+        ts.isNamedExports(node.exportClause) &&
+        node.exportClause.elements.every((e) => e.isTypeOnly)
+      )
+    )
       found.push("re-exports another module (barrel)");
     if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument))
       if (ts.isStringLiteral(node.argument.literal))
@@ -158,7 +167,18 @@ export function checkArchitecture(file: string, source: string): string[] {
   const isFunction = (node: ts.Expression): boolean => {
     const e = unwrap(node);
     if (ts.isFunctionExpression(e) || ts.isArrowFunction(e)) return true;
-    return ts.isCallExpression(e) && e.arguments.some(isFunction);
+    if (!ts.isCallExpression(e)) return false;
+    // Only HOC wrappers that turn a render function into a component count.
+    // lazy(() => import()), createContext(fn), useMemo(fn) etc. do not.
+    const callee = ts.isPropertyAccessExpression(e.expression)
+      ? e.expression.name.text
+      : ts.isIdentifier(e.expression)
+        ? e.expression.text
+        : "";
+    return (
+      (callee === "memo" || callee === "forwardRef") &&
+      e.arguments.some(isFunction)
+    );
   };
   const paramsOf = (node: ts.Node): number => {
     if (ts.isFunctionLike(node)) return node.parameters.length;
@@ -178,8 +198,25 @@ export function checkArchitecture(file: string, source: string): string[] {
       ts.isClassDeclaration(node) &&
       isComponentName(node.name?.text) &&
       hasJsx(node)
-    )
-      found.push("class component");
+    ) {
+      // An error boundary is the one allowed class component.
+      const extendsComponent = (node.heritageClauses ?? []).some(
+        (h) =>
+          h.token === ts.SyntaxKind.ExtendsKeyword &&
+          h.types.some((t) =>
+            /(^|\.)(Pure)?Component$/.test(t.expression.getText(tree)),
+          ),
+      );
+      const isBoundary =
+        extendsComponent &&
+        node.members.some(
+          (m) =>
+            (ts.isMethodDeclaration(m) || ts.isGetAccessorDeclaration(m)) &&
+            (m.name?.getText(tree) === "getDerivedStateFromError" ||
+              m.name?.getText(tree) === "componentDidCatch"),
+        );
+      if (!isBoundary) found.push("class component");
+    }
     if (ts.isFunctionDeclaration(node) && isComponentName(node.name?.text))
       add(node.name?.text ?? "", node);
     if (ts.isVariableDeclaration(node) && node.initializer)

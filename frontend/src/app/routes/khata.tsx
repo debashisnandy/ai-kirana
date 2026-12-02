@@ -7,11 +7,11 @@ import { useLanguage } from "@/lib/i18n";
 
 export function KhataRoute() {
   const { t } = useLanguage();
-  const { rows, dues, error, isDemo, markPaid, review } = useKhataLedger();
+  const { rows, dues, loadError, isDemo, markPaid, review } = useKhataLedger();
   return (
     <div>
       <PageHead title={t("khata.title")} sub={t("khata.sub")} />
-      <DemoNote error={error} isDemo={isDemo} />
+      <DemoNote error={loadError} isDemo={isDemo} />
       <CustomerDues dues={dues} />
       <h3>{t("common.entries")}</h3>
       <div className="grid">

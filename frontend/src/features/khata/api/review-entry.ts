@@ -10,19 +10,24 @@ export interface Review {
 /** Confirm or dismiss an entry the pipeline was unsure about. */
 export function useReviewEntry(
   onError: (error: Error, review: Review) => void,
+  onSuccess?: (review: Review) => void,
 ) {
   const updateLedger = useUpdateLedger();
   return useMutation({
     mutationFn: ({ id, accept }: Review) =>
       gql(accept ? OPS.confirm : OPS.dismiss, { id, kind: "KHATA" }),
-    onSuccess: (_, { id, accept }) =>
+    onSuccess: (_, review) => {
       updateLedger((rows) =>
-        accept
+        review.accept
           ? rows.map((r) =>
-              r.id === id ? { ...r, needsReview: false, confirmed: true } : r,
+              r.id === review.id
+                ? { ...r, needsReview: false, confirmed: true }
+                : r,
             )
-          : rows.filter((r) => r.id !== id),
-      ),
+          : rows.filter((r) => r.id !== review.id),
+      );
+      onSuccess?.(review);
+    },
     onError,
   });
 }

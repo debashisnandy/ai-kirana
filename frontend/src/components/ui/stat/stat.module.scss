@@ -1,0 +1,26 @@
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-sm);
+  background: var(--color-surface-raised);
+}
+.stat__label {
+  font-size: var(--fs-13);
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+.stat__value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-24);
+  font-weight: 800;
+  color: var(--color-text);
+}
+.stat__sub {
+  font-size: var(--fs-13);
+  color: var(--color-text-muted);
+}

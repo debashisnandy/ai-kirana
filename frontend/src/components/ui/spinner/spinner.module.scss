@@ -1,0 +1,40 @@
+.spinner {
+  display: inline-flex;
+}
+.spinner__ring {
+  display: block;
+  border-radius: 50%;
+  border: var(--border-w-thin) solid var(--color-border);
+  border-top-color: var(--color-highlight);
+  width: 20px;
+  height: 20px;
+  animation: spin var(--motion-toast) linear infinite;
+}
+.spinner[data-size="sm"] .spinner__ring {
+  width: 14px;
+  height: 14px;
+}
+.spinner[data-size="lg"] .spinner__ring {
+  width: 32px;
+  height: 32px;
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner__ring {
+    animation: pulse 1.2s ease-in-out infinite;
+    border-top-color: var(--color-border);
+  }
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}

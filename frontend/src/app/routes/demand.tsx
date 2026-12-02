@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { DemoNote } from "@/components/demo-note/demo-note";
 import { PageHead } from "@/components/page-head/page-head";
 import { useDemandBoard } from "@/features/demand/api/get-demand-board";
@@ -10,6 +11,8 @@ export function DemandRoute() {
   const { t } = useLanguage();
   const { rows, loadError, isDemo } = useDemandBoard();
   const { ordered, markOrdered } = useMarkOrdered();
+  // Local-only mark: no toast.success — nothing was saved (§6.2).
+  const onMarkOrdered = useCallback((id: string) => markOrdered(id), [markOrdered]);
   const copyOrderList = () =>
     navigator.clipboard?.writeText(
       rows.map((r) => `${r.itemName} x${r.count}`).join("\n"),
@@ -31,7 +34,7 @@ export function DemandRoute() {
             key={r.id}
             item={r}
             isOrdered={r.status === "FULFILLED" || ordered.has(r.id)}
-            onMarkOrdered={markOrdered}
+            onMarkOrdered={onMarkOrdered}
           />
         ))}
       </div>

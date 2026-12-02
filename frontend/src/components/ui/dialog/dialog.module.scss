@@ -1,0 +1,43 @@
+.dialog {
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-hard-lg);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  padding: 0;
+  max-width: min(92vw, 480px);
+  opacity: 0;
+  transition-property: opacity, scale, display, overlay;
+  transition-duration: var(--motion-modal);
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+  @media (prefers-reduced-motion: no-preference) {
+    scale: 0.96;
+  }
+  &[open] {
+    opacity: 1;
+    scale: 1;
+    @starting-style {
+      opacity: 0;
+      @media (prefers-reduced-motion: no-preference) {
+        scale: 0.96;
+      }
+    }
+  }
+  &::backdrop {
+    background: var(--color-text);
+    opacity: 0.45;
+    transition: opacity var(--motion-modal) var(--ease-out);
+  }
+}
+.dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: var(--border-w-thin) solid var(--color-border);
+}
+.dialog__body {
+  padding: var(--space-4);
+}

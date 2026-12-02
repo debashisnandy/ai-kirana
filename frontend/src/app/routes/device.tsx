@@ -11,7 +11,6 @@ export function DeviceRoute() {
     open,
     setOpen,
     chunks,
-    error: err,
     status,
     start,
     stop,
@@ -82,14 +81,6 @@ export function DeviceRoute() {
             {t("device.chunksEvery", { sec: CHUNK_TARGET_SEC })}
           </span>
         </div>
-        {err && (
-          <p
-            className="badge badge--red"
-            style={{ display: "block", padding: 10, marginTop: 12 }}
-          >
-            {err}
-          </p>
-        )}
         <p style={{ color: "#9aa7b4", fontSize: 13 }}>
           {t("device.audioNote")}
         </p>

@@ -6,9 +6,8 @@ import { useLanguage } from "@/lib/i18n";
 
 export function ChatRoute() {
   const { t } = useLanguage();
-  const { messages: msgs, send: ask, error } = useChat();
+  const { messages: msgs, send: ask } = useChat();
   const [q, setQ] = useState("");
-  const err = error ? `${t("chat.failed")} ${error}` : "";
   function send(e: FormEvent) {
     e.preventDefault();
     if (!q.trim()) return;
@@ -18,14 +17,6 @@ export function ChatRoute() {
   return (
     <div>
       <PageHead title={t("chat.title")} sub={t("chat.sub")} />
-      {err && (
-        <p
-          className="badge badge--red"
-          style={{ display: "block", padding: 10, marginBottom: 12 }}
-        >
-          ⚠ {err}
-        </p>
-      )}
       <div className="card">
         <div
           style={{

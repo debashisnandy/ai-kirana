@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useToast } from "@/components/ui/toast/toast-context";
 import { getToken } from "@/lib/api";
 import {
   CHUNK_TARGET_SEC,
@@ -13,6 +14,7 @@ const RESTART_GAP_MS = 300;
 
 /** Records shop audio in chunks and uploads each one as it closes. */
 export function useRecorder() {
+  const toast = useToast();
   const { t } = useLanguage();
   const uploadChunk = useUploadChunk();
   const [recording, setRecording] = useState(false);
@@ -43,10 +45,11 @@ export function useRecorder() {
     };
     setChunks((prev) => [item, ...prev]);
     const res = await uploadChunk(blob, item, token);
-    if (!res.ok)
-      setError(
-        `Chunk #${item.seq} ${t("device.notStored")}: ${res.error || "upload failed"}`,
-      );
+    if (!res.ok) {
+      const message = `Chunk #${item.seq} ${t("device.notStored")}: ${res.error || "upload failed"}`;
+      setError(message);
+      toast.error(message);
+    }
     setChunks((prev) =>
       prev.map((c) =>
         c.id === item.id ? { ...c, status: res.ok ? "uploaded" : "failed" } : c,
@@ -60,6 +63,7 @@ export function useRecorder() {
     release();
     setRecording(false);
     setError(message);
+    toast.error(message);
   }
 
   async function recordChunk(id: number) {
@@ -130,6 +134,7 @@ export function useRecorder() {
     setError("");
     if (!open) {
       setError(t("device.closedErr"));
+      toast.error(t("device.closedErr"));
       return;
     }
     release();

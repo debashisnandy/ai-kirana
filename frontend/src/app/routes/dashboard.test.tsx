@@ -116,7 +116,10 @@ describe("DashboardRoute", () => {
       const calls = mockGql({ triggerProcessing: { state: "DONE" } });
       const { leave, comeBack } = visit();
       fireEvent.click(run());
+      // The result is a toast now: assert it, dismiss it, then revisit.
       await waitFor(() => expect(page()).toContain("DONE"));
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+      await waitFor(() => expect(page()).not.toContain("DONE"));
       leave();
       comeBack();
       expect(page()).not.toContain("DONE");

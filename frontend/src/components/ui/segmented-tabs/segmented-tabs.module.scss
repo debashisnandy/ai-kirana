@@ -1,0 +1,26 @@
+.segmented-tabs {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
+}
+.segmented-tabs__tab {
+  min-height: var(--tap-sm);
+  padding: 0 var(--space-4);
+  background: transparent;
+  color: var(--color-text);
+  border: none;
+  border-radius: var(--radius-pill);
+  font: 700 var(--fs-14)/1 var(--font-body);
+  cursor: pointer;
+  &[data-active] {
+    background: var(--color-highlight);
+    box-shadow: var(--shadow-hard-sm);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}

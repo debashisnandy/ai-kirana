@@ -1,0 +1,50 @@
+.waveform {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 40px;
+}
+.waveform__bar {
+  display: block;
+  width: 4px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  transform-origin: center;
+}
+.waveform[data-active] .waveform__bar {
+  animation: wave 0.9s ease-in-out infinite alternate;
+}
+@keyframes wave {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waveform[data-active] .waveform__bar {
+    animation: none;
+  }
+}
+
+.waveform__bar--s0 { transform: scaleY(0.3); }
+
+.waveform__bar--s1 { transform: scaleY(0.44); }
+
+.waveform__bar--s2 { transform: scaleY(0.58); }
+
+.waveform__bar--s3 { transform: scaleY(0.72); }
+
+.waveform__bar--s4 { transform: scaleY(0.86); }
+
+.waveform__bar--s5 { transform: scaleY(1.0); }
+
+.waveform__bar--s6 { transform: scaleY(0.93); }
+
+.waveform__bar--s7 { transform: scaleY(0.79); }
+
+.waveform__bar--s8 { transform: scaleY(0.65); }
+
+.waveform__bar--s9 { transform: scaleY(0.51); }

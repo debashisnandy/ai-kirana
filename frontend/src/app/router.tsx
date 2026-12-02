@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { Suspense, lazy, type ComponentType } from "react";
 import { AppShell } from "@/components/layouts/app-shell/app-shell";
 import type { Route } from "@/lib/router/routes";
 import { useRoute } from "@/lib/router/use-route";
@@ -12,6 +12,11 @@ import { KhataRoute } from "./routes/khata";
 import { LoginRoute } from "./routes/login";
 import { ReportsRoute } from "./routes/reports";
 import { SettingsRoute } from "./routes/settings";
+
+const UiGalleryRoute = lazy(async () => {
+  const m = await import("./routes/ui-gallery");
+  return { default: m.UiGalleryRoute };
+});
 
 const PAGES: Record<Route, ComponentType> = {
   "/": DashboardRoute,
@@ -27,6 +32,12 @@ const PAGES: Record<Route, ComponentType> = {
 export function AppRouter() {
   const { isAuthed } = useSession();
   const route = useRoute();
+  if (import.meta.env.DEV && window.location.hash === "#/ui")
+    return (
+      <Suspense fallback={null}>
+        <UiGalleryRoute />
+      </Suspense>
+    );
   if (!isAuthed) return <LoginRoute />;
   const Page = PAGES[route];
   return (
