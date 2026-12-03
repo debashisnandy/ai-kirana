@@ -1,0 +1,54 @@
+@use "../../design/mixins" as *;
+
+.reports {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.reports__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  border-radius: var(--radius-md);
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+// Score card and summary stack on phones; side by side from laptop.
+.reports__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  @include from($bp-lg) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.reports__score {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-md);
+  background: var(--color-surface-raised);
+}
+.reports__score-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.reports__title {
+  margin: 0;
+  font: 800 var(--fs-20)/1.2 var(--font-display);
+}
+.reports__range {
+  margin: var(--space-1) 0 0;
+  font: 600 var(--fs-14)/1.3 var(--font-mono);
+  color: var(--color-text-muted);
+}

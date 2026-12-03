@@ -162,8 +162,12 @@ export function computeCustomerDues(
   const dues: Record<string, number> = {};
   for (const e of entries) {
     if (!e.confirmed || e.needsReview) continue;
+    // Same rule as the backend's CustomerDues (§6.4): a payment row subtracts its
+    // amount; a credit row adds its amount less whatever was marked paid on it.
     const delta =
-      e.type === "CREDIT" ? (e.amount ?? 0) : -(e.paidAmount ?? e.amount ?? 0);
+      e.type === "CREDIT"
+        ? (e.amount ?? 0) - (e.paidAmount ?? 0)
+        : -(e.amount ?? 0);
     dues[e.customerName] = (dues[e.customerName] ?? 0) + delta;
   }
   return dues;

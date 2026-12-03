@@ -1,47 +1,62 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { gql, OPS } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import { MOCK_REPORTS } from "@/lib/mock";
 import { useSession } from "@/lib/session/session-context";
-import type { Period, Report } from "@/lib/types";
+import { todayISO, type Period, type Report } from "@/lib/types";
 
-type LiveReport = Partial<Omit<Report, "period">>;
+type LiveReport = Partial<Omit<Report, "payload">> & {
+  payload?: Partial<Report["payload"]> | null;
+};
+
+/** One report, filled in where the server left a field out (empty, never demo). */
+function normalize(period: Period, live: LiveReport): Report {
+  const payload = live.payload ?? {};
+  return {
+    period,
+    periodStart: live.periodStart ?? "",
+    periodEnd: live.periodEnd,
+    improvementScore: live.improvementScore ?? 0,
+    scoreBreakdown: live.scoreBreakdown ?? [],
+    payload: {
+      totalKhataGiven: payload.totalKhataGiven ?? 0,
+      totalRecovered: payload.totalRecovered ?? 0,
+      topDemand: payload.topDemand ?? [],
+      feedbackThemes: payload.feedbackThemes ?? [],
+    },
+  };
+}
 
 async function getReport(
   shopId: string,
   period: Period,
-): Promise<LiveReport | null> {
+  date: string,
+  emptyReply: string,
+): Promise<Report> {
   const r = await gql<{
-    reports?: LiveReport | LiveReport[] | null;
-  } | null>(OPS.reports, { shopId, period });
-  const reports = r?.reports;
+    report?: LiveReport | LiveReport[] | null;
+  } | null>(OPS.reports, { shopId, period, date });
+  const reports = r?.report;
   const live = Array.isArray(reports) ? reports[0] : reports;
-  if (!live) return null;
-  const { periodStart, improvementScore, scoreBreakdown, payload } = live;
-  return { periodStart, improvementScore, scoreBreakdown, payload };
+  // No report at all is a failure, not a quiet period.
+  if (!live) throw new Error(emptyReply);
+  return normalize(period, live);
 }
 
-/** A period's report, with demo figures for anything the API doesn't return yet. */
+/**
+ * A period's report, as the server sent it.
+ * - Loading: null (the page shows a skeleton; a period never shows another's figures).
+ * - Failed before any live answer: that period's demo report, flagged `isDemo`.
+ */
 export function useReport(period: Period) {
   const { shop } = useSession();
-  const {
-    data: live,
-    error,
-    refetch,
-  } = useQuery({
-    queryKey: ["report", shop.id, period],
-    queryFn: () => getReport(shop.id, period),
-    placeholderData: keepPreviousData,
+  const { t } = useLanguage();
+  // The shop's own day, as every other page uses (not the server's UTC one).
+  const date = todayISO(shop.timezone);
+  const { data, error, refetch } = useQuery({
+    queryKey: ["report", shop.id, period, date],
+    queryFn: () => getReport(shop.id, period, date, t("common.emptyReply")),
   });
-  const demo = MOCK_REPORTS[period];
-  // Today's API returns only the score, so most of a live report is still demo.
-  const isDemo = !live?.scoreBreakdown?.length || !live.payload;
-  const report: Report = {
-    ...demo,
-    ...live,
-    scoreBreakdown: live?.scoreBreakdown?.length
-      ? live.scoreBreakdown
-      : demo.scoreBreakdown,
-    payload: { ...demo.payload, ...live?.payload },
-  };
-  return { report, loadError: error, isDemo, refetch };
+  const report = data ?? (error ? MOCK_REPORTS[period] : null);
+  return { report, loadError: error, isDemo: !data && !!error, refetch };
 }

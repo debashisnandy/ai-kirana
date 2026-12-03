@@ -1,3 +1,4 @@
+import { shopDate } from "./dates";
 export type Period = "DAILY" | "WEEKLY" | "MONTHLY";
 export interface Shop {
   id: string;
@@ -49,6 +50,7 @@ export interface ScoreFactor {
 export interface Report {
   period: Period;
   periodStart: string;
+  periodEnd?: string;
   improvementScore: number;
   scoreBreakdown: ScoreFactor[];
   payload: {
@@ -63,7 +65,8 @@ export interface Dashboard {
   totalRecoveredToday: number;
   openDuesCount: number;
   needsReviewCount: number;
-  improvementScore: number;
+  /** Null until the first report exists. */
+  improvementScore: number | null;
   topDemand: DemandSignal[];
   latestFeedback: FeedbackEntry[];
 }
@@ -85,4 +88,5 @@ export interface ChatMsg {
   citedSessionIds?: string[];
 }
 export const NEEDS_REVIEW_THRESHOLD = 0.6;
-export const todayISO = () => new Date().toISOString().slice(0, 10);
+/** Today's date in the shop's time zone (not UTC: India is 5:30 ahead). */
+export const todayISO = (timeZone = "") => shopDate(timeZone).iso;

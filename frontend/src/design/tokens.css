@@ -64,6 +64,7 @@
   --color-review: var(--haldi-400); /* confidence < 0.6 */
   --color-ok: var(--leaf-200);
   --color-info: var(--sky-200);
+  --color-attention: var(--pink-200); /* "needs review" tile */
   --color-ok-bg: var(--leaf-100);
   --color-review-bg: var(--haldi-100);
   --color-total: var(--paper-total); /* ledger total row */

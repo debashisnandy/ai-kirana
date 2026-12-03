@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { getToken } from "@/lib/api";
+import { isoWithOffset } from "@/lib/dates";
 import {
   CHUNK_TARGET_SEC,
   deriveDeviceStatus,
   normalizeChunkDurationSec,
 } from "@/lib/helpers";
 import { useLanguage } from "@/lib/i18n";
+import { useSession } from "@/lib/session/session-context";
 import type { ChunkItem } from "@/lib/types";
 import { useUploadChunk } from "../api/upload";
 
@@ -17,6 +19,10 @@ export function useRecorder() {
   const toast = useToast();
   const { t } = useLanguage();
   const uploadChunk = useUploadChunk();
+  const { shop } = useSession();
+  // Read when a chunk closes, which may be after a re-render.
+  const shopZone = useRef(shop.timezone);
+  shopZone.current = shop.timezone;
   const [recording, setRecording] = useState(false);
   const [open, setOpenState] = useState(true);
   const [chunks, setChunks] = useState<ChunkItem[]>([]);
@@ -40,13 +46,17 @@ export function useRecorder() {
       startedAt,
       durationSec: normalizeChunkDurationSec(seconds),
       size: blob.size,
-      status: "queued",
+      // Its upload starts right away: the row says so, like the header status.
+      status: "uploading",
       blob,
     };
     setChunks((prev) => [item, ...prev]);
     const res = await uploadChunk(blob, item, token);
     if (!res.ok) {
-      const message = `Chunk #${item.seq} ${t("device.notStored")}: ${res.error || "upload failed"}`;
+      const message = t("device.chunkNotStored", {
+        seq: item.seq,
+        error: res.error || t("device.uploadFailed"),
+      });
       setError(message);
       toast.error(message);
     }
@@ -101,7 +111,7 @@ export function useRecorder() {
           void push(
             new Blob(parts, { type: rec.mimeType || "audio/webm" }),
             (Date.now() - began) / 1000,
-            new Date(began).toISOString(),
+            isoWithOffset(new Date(began), shopZone.current),
             token,
           );
       };

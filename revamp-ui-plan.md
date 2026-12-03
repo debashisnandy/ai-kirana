@@ -572,8 +572,202 @@ Each phase is one PR. It must pass `docker compose build` and the Docker test co
 - Folder tabs on desktop. On phone they become a horizontally scrolling tab strip at the top and a 5-item bottom tab bar (Today, Device, Khata, Demand, More).
 - Paper "book" surface with hard shadow for page content.
 
-### Phase 5: Pages, one PR each (4–5 days total)
+### ✅ Phase 5: Pages, one PR each (4–5 days total)
 In order of value: **Dashboard → Khata → Demand + Feedback → Device → Reports → Chat → Settings → Login.**
+
+Progress: ✅ Dashboard · ✅ Khata · ✅ Demand + Feedback · ✅ Device · ✅ Reports · ✅ Chat · ✅ Settings · ✅ Login
+
+#### ✅ Dashboard
+> **QA: PASS on round 2** (2 Dec 2026). Round 1 failed with one major: KPI amounts split mid-number ("₹12,34,5 / 67") at most widths. Now a figure never wraps and its size fits its tile (`Stat` passes its length to a container-query `clamp`). 651 frontend tests and the backend tests pass in Docker. Checked in Chromium at 13 viewports in en, bn, ta and ml: no overflow, the loading / failed / empty / live / stale states, motion #7, the keyboard path and the accessibility tree.
+>
+> **As built:**
+> - The page follows the reference's Today screen: four sticker KPI tiles (`Stat tone`), today's khata on ruled ledger paper (`features/khata/components/today-ledger.tsx`: shop-zone date, oldest first, 24-hour margin time, Credit and Paid totals), the score badge, To restock and Customers said.
+> - Process Now lives in the shell. A run that finishes DONE while the page is open lands the আজকের হিসাব stamp (motion #7) and refreshes every query.
+> - Loading shows skeletons. Demo figures appear only after a failure, under a Notice. Empty live lists stay empty. The dashboard query now asks for `topDemand` and `latestFeedback`, and the ledger query for `createdAt`.
+> - UI kit additions: `Ledger` `margin`, `Ledger.Head` and `variant="inset"`; `Stat` `tone`; `ScoreBadge` shows "/ 100"; `PageHeader`; token `--color-attention`.
+>
+> **Deliberate deviations:** a "Dashboard" h1 (the reference has none); no Balance in the totals and no checkboxes on To restock (Mark Ordered isn't saved); invented figures dropped ("44% back", "▲ 4 this week").
+>
+> **Left for later:**
+> - Device PR: `todayISO()` is still UTC. The backend dates chunks from the upload's UTC `startedAt`, so the fix goes in with the upload.
+> - Phase 6: at 150–200% text the KPI tiles and the score card overflow, and the page scrolls sideways at 320–360 px. Try an auto-fit KPI grid and wrapping labels. `Stat` passes `--stat-chars` as an inline style (`ui/` only); a `data-` bucket could replace it.
+> - Backend: the "today" totals are all-time totals.
+
+#### ✅ Khata
+> **QA: PASS on round 2** (3 Dec 2026). Round 1 failed with one major: after Mark Paid, Dismiss or Confirm succeeded, keyboard focus fell to `<body>`, because the button used was replaced or its row moved. Now the route decides where focus lands when the action starts, and moves it when the server accepts:
+> - Mark Paid → the same row;
+> - Dismiss / Confirm → the next row in that list;
+> - the last unsure row confirmed → that row in All entries;
+> - nothing left → the All entries heading.
+>
+> 675 frontend tests and the backend tests pass in Docker. Checked in Chromium with /graphql routing (no real mutations): 13 viewports in en plus bn and ta, every state, both dialogs, double clicks, overlapping requests, motion #1 and #2 (with reduced motion), and the accessibility tree.
+>
+> **As built:**
+> - Sections: "Who owes what" (most owed first; "Settled" at zero or below), "Needs your check" (a haldi panel, only while there are unsure rows), and "All entries" (newest first, dd/mm in the ledger margin, the customer's spoken words on each row).
+> - Mark Paid and Dismiss are confirmed in a Dialog first (Cancel sends nothing). The dialog cannot be closed while its request runs.
+> - The PAID / জমা stamp lands only for rows paid in this visit. Rows paid at load show it still.
+> - A dismissed row leaves in a view transition after the dialog closes (`withAsyncListTransition`). On failure the row stays.
+> - One request per row at a time; busy buttons. Demo rows have no actions.
+> - Dues follow the backend rule: credit minus `paidAmount`, payment minus its amount (§6.4).
+> - An empty live ledger is empty. Demo rows appear only after a failed load.
+>
+> **After the PASS:** a failed keyboard Confirm left focus on `<body>` (QA minor). Focus now returns to the row. It is unit-tested and goes to QA again with the next PR.
+>
+> **Left for later:** the dialog's X button is not marked disabled while busy (it does nothing then); rows are stacked cards rather than the Dashboard's table columns.
+
+#### ✅ Demand + Feedback
+> **QA: PASS on round 2** (3 Dec 2026). Round 1 failed with one major: Mark Ordered dropped keyboard focus to `<body>`.
+> - **Root cause, fixed in the UI kit:** a loading `Button` is now `aria-disabled` + `aria-busy` and ignores clicks, instead of `disabled`, so it keeps focus. This also covers Process Now and every Khata action, re-checked with no regression.
+> - **On the page:** after Mark Ordered, focus moves to the next open item, else the previous one, else the "To order" heading. Undo focuses the restored item.
+>
+> 686 frontend tests and the backend tests pass in Docker. Checked in Chromium with /graphql routing: 13 viewports in en and bn plus ta and ml, all states, Mark Ordered and Undo, Copy, the filter, and the accessibility tree.
+>
+> **As built:**
+> - **Mark Ordered is saved:** `setDemandStatus` already existed in the API, so the contract did not change. The board changes only after the server agrees.
+>   - The toast offers Undo (status OPEN) and lasts 10s; toasts with an action live longer.
+>   - One request per item at a time.
+>   - Demo rows have no actions, and Copy is disabled on demo data.
+> - **Demand page:** "To order" (most asked first) and "Already ordered", as ruled Ledgers with "N×" in the margin.
+> - **Copy Order List:** copies open items only.
+> - **Feedback page:**
+>   - three sentiment tiles, then a SegmentedTabs filter with counts;
+>   - the filter is a real tab set (`panelId`, Home/End) over a focusable tabpanel holding the speech bubbles (1/2/3 columns).
+> - **Both boards:** an empty board is empty. Demo rows appear only after a failed load, under a Notice.
+> - **UI kit:** `SegmentedTabs` wraps whole tabs onto a second row on narrow screens; new icon `copy`.
+> - **Removed:** demand-card, use-mark-ordered, feedback-card, demo-note, confidence-badge.
+>
+> **After the PASS:** the feedback tabpanel now takes Tab focus (`tabIndex=0`, focus ring), because nothing inside it is focusable (QA minor). It goes to QA again with the next PR.
+>
+> **Left for later:** an unknown sentiment counts in All but in no tile. The toast timer restarts after hover instead of resuming. Phase 6 deletes the old `.demand-card` / `.feedback-card` CSS.
+
+#### ✅ Device (+ shop-local dates)
+> **QA: PASS on round 1** (3 Dec 2026). No blockers or majors. 692 frontend tests and the backend tests pass in Docker. Checked in Chromium with a fake microphone and real uploads:
+> - 13 viewports in en and bn plus ml;
+> - start / stop / upload, and the shop-closed toggle stopping a recording;
+> - mic release on leaving the page, mic denied, upload failure, slow upload;
+> - reduced motion, keyboard use, and the accessibility tree.
+>
+> **The date fix, end to end:** with the browser clock faked to 00:30, 05:29 and 23:50 IST (browser zone Los Angeles), the header stamp, every query date, and the uploaded chunk's day all agreed on the shop's date.
+>
+> **As built:**
+> - **Dates:**
+>   - `todayISO(shop.timezone)` is the shop's date, not UTC. The dashboard, demand, feedback and Process Now pass it.
+>   - The recorder sends `startedAt` with the shop's offset (`lib/dates isoWithOffset`, e.g. `…T00:30:00+05:30`). The backend's RFC 3339 parse keeps it, so chunks are filed under the shop's day with no backend change.
+>   - This closes the Phase 2 "todayISO uses UTC" note and the header-vs-Process-Now mismatch from Phase 4.
+> - **Page:**
+>   - The status Sticker is in `role="status"`.
+>   - Mic panel: the Waveform moves only while recording (§6.3); a 52px switch row; Start / Stop.
+>   - The chunk list is a Ledger with "#seq" in the margin, the shop-zone time, duration and size, and a translated status sticker.
+>
+> **After the PASS (QA minors):**
+> - bn idle status is now "মাইক বন্ধ";
+> - a chunk shows "Uploading" while its request runs;
+> - the upload-failure toast is one translated sentence;
+> - the switch label is "Shop open".
+>
+> **Left for later:**
+> - A duplicate upload (backend `duplicate: true`) shows as "Stored".
+> - The chunk list and `#seq` restart every visit (predates this PR).
+> - The audio note shows API internals.
+> - The boards don't refetch at shop midnight until something triggers them.
+
+#### ✅ Reports
+> **QA: PASS on round 1** (3 Dec 2026). No blockers or majors. 701 frontend tests and the backend tests pass in Docker. Checked in Chromium with routed fixtures:
+> - 68 viewport × language checks (en, bn, ta, ml);
+> - every state, and fast period switching (no other period's figures ever shown);
+> - the accessibility tree and the keyboard;
+> - no running animations.
+>
+> **As built:**
+> - **Live data:** the report query asks for every field it shows (range, score, breakdown, payload). This closes the Phase 2 note that report figures were always demo.
+> - **States:** live data is shown as sent (missing fields become 0 or empty). The period's demo report appears only after a failure, under a Notice. A skeleton shows while loading; `keepPreviousData` was dropped.
+> - **Removed:** the invented score-trend line.
+> - **Layout:** period tabs over a focusable tabpanel. The score card has the badge, the period range, and the translated factors with static `Meter` bars (new UI kit component; `scaleX`, no motion). Khata Given / Recovered tiles. Top Demand and Feedback Themes as chips (repeats as "×n").
+>
+> **After the PASS (QA minors):**
+> - The page now uses `report(shopId, period, date: todayISO(shop.timezone))`, which the schema already had, instead of `reports(shopId, period)`, which made the server pick a UTC date. Checked live: Daily is 3 Dec, Weekly 30 Nov – 6 Dec.
+> - Top Demand and Feedback Themes are h2s.
+> - `Meter` sets `aria-valuetext` to the real value.
+> - The range uses Latin digits; the bn Device switch reads "দোকান খোলা".
+>
+> **Left for later:** demo breakdown labels repeat the weight; an empty breakdown shows nothing under the score.
+
+#### ✅ Chat
+> **QA: PASS on round 2** (3 Dec 2026). Round 1 failed with one major: on laptop widths, error toasts piled up over the Send button, just when the owner wanted to try again. Chat now uses no toasts:
+> - a failure is one inline `Notice` (role alert) above the form, replaced by the next send, and the question is marked "No answer";
+> - a reply is announced by the log, not a toast.
+>
+> 711 frontend tests and the backend tests pass in Docker. Checked in Chromium with routed fixtures plus one real round trip: 13 viewports in en and bn plus ml, every history and send state, overlapping questions, revisits, motion #4 (with reduced motion), scrolling, the accessibility tree and the keyboard.
+>
+> **As built:**
+> - **History:** the page starts from the stored `chatHistory` (no invented MOCK_CHAT). It is loaded once per visit, so it never reloads under the visit's messages.
+> - **Thread:** `role="log"` with polite announcements.
+>   - New bubbles enter (motion #4); history doesn't move.
+>   - A pending "Thinking…" Spinner bubble shows while answers are on the way.
+>   - Each reply is placed right after its own question.
+>   - Auto-scroll only happens when the owner is already at the bottom.
+> - **Form:** a labelled ui Input and a Send Button. On phones the form sticks above the bottom bar, and the thread is capped so the box is on screen at open.
+> - **Suggestions:** they fill and focus the box.
+>
+> **Deliberate deviation:** no success or error toasts on this page (§8 asks for toasts on every action), because a toast there sits on the Send button. The inline alert and the log carry the same information.
+>
+> **Left for later (Phase 6 small-screen pass):**
+> - On 320x568 and short-landscape phones the sticky form covers the newest message until the page is scrolled once.
+> - Sources show raw session ids.
+> - A question asked while the history loads is hidden behind the skeleton.
+
+#### ✅ Settings
+> **QA: PASS on round 1** (3 Dec 2026). No blockers or majors. 714 frontend tests and the backend tests pass in Docker. Checked in Chromium with routed saves (shop-1 unchanged):
+> - 13 viewports in en and bn plus ta, with errors showing;
+> - success, validation and failure;
+> - signing out during a slow save;
+> - a time-zone change moving the header date and query dates at once;
+> - the accessibility tree and the keyboard.
+>
+> **As built:**
+> - Two fieldset cards ("Shop", "Language and time") built from ui Field + Input / Select.
+> - Checks on submit: shop name required; the time zone must be one Intl knows. On failure nothing is sent.
+> - A busy Save Button. Success is a toast. A failure is an inline error Notice above Save, so nothing persistent covers the button (same reasoning as Chat).
+>
+> **After the PASS (QA minors):**
+> - `Field` links its hint and error to the control (`aria-describedby`, `aria-errormessage`).
+> - A failed check moves focus to the first field to fix.
+> - The zone is trimmed before the check and saved trimmed. It is not rewritten to a "canonical" name, because ICU builds disagree (Asia/Kolkata vs Asia/Calcutta).
+> - The session stores the shop the server answered with, not the typed values.
+> - The form's language follows the header picker.
+> - "Auto-detect" no longer repeats itself; fieldsets are named by their legends only.
+
+#### ✅ Login (and the end of Phase 5)
+> **QA: PASS on round 1** (3 Dec 2026). No blockers or majors. 718 frontend tests and the backend tests pass in Docker. Checked in Chromium:
+> - 13 viewports in en and bn plus ml;
+> - real login, wrong password, unreachable server, double tap, language carried into the app, the logout round trip;
+> - password-manager attributes, keyboard and the accessibility tree;
+> - a whole-app sweep: 8 routes × 390 / 1280 × en / bn on live data, with no dark legacy panel, no legacy class, no overflow, and no text below 4.5:1 contrast.
+>
+> **As built:**
+> - The page is a paper card on the red binding (safe-area padding): হালখাতা + language picker, h1, shop name, a static Waveform (§6.3), labelled Email / Password fields (`autocomplete` username / current-password), an error Notice, and a busy Login Button.
+> - Cleanup: every page is rebuilt, so the router's `.legacy-page` wrapper, `components/page-head`, and LanguageSelect's old `field` variant are gone.
+>
+> **After the PASS (QA minors):**
+> - Focus goes to the page after login, and to Email after logout (not `<body>`).
+> - Login uses `noValidate` with the app's own translated "Enter…" messages; the inputs have `name`s.
+> - The Dashboard's To restock merges repeat signals for one item into one line.
+>
+> **Phase 5 sign-off: the app against reference demo option C.**
+> - **Matches:**
+>   - **Shell:** red binding, shop name + হালখাতা, rotated date stamp, folder tabs merging into the paper book.
+>   - **Dashboard:** sticker KPIs, the ruled "Today's khata" ledger with margin times and a totals strip, the haldi score badge, To restock chips, Customers said bubbles.
+>   - **Other pages:** the same ledger language on Khata, Demand and Device; the green PAID জমা stamp; sentiment bubbles on Feedback; paper cards on Settings and Login.
+>   - **Type:** Tiro Bangla accents and Hind Siliguri for Bangla.
+> - **Deliberate differences:** an h1 on every page; a full language select instead of the বাং toggle; "Dashboard" / "AI Chat" tab labels; the phone bottom bar; invented figures dropped (44% back, ▲ 4 this week, trend line, Balance); restock as a saved ledger instead of a checklist.
+>
+> **Carried into Phase 6:**
+> - delete `main.scss`, `_variables.scss` and the legacy classes, including the `.legacy-page` rule;
+> - the ui-gallery's inline styles;
+> - the 14 files prettier flagged before this work;
+> - the large-text pass (KPI tiles and the score card at 150–200%, small-phone chat);
+> - real devices, WebKit / Firefox and real screen readers;
+> - the demo credentials on Login, which must be removed before real use.
 For each page:
 - Remove every inline `style={{}}` (68 today, 66 without the old demos; target 0 in `features/` and `app/`) and every emoji icon.
 - Use `Notice` for load failures and `Toast` for action results.

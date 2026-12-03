@@ -275,9 +275,11 @@ describe("useRecorder: uploads", () => {
     await settle();
     const field = (name: string) => uploads.map((u) => u.form.get(name));
     expect(field("chunkSeq")).toEqual(["0", "1"]);
+    // The shop's local time with its offset (TEST_SHOP is in Asia/Kolkata), so
+    // the backend files each chunk under the shop's own day.
     expect(field("startedAt")).toEqual([
-      "2026-12-01T04:00:00.000Z",
-      "2026-12-01T04:00:45.300Z",
+      "2026-12-01T09:30:00+05:30",
+      "2026-12-01T09:30:45+05:30",
     ]);
     expect(field("durationSec")).toEqual(["45", "40"]);
     expect(field("shopId")).toEqual(["shop-9", "shop-9"]);
@@ -289,7 +291,7 @@ describe("useRecorder: uploads", () => {
     ]);
     expect(result.current.status).toBe("idle");
   });
-  it("shows a chunk as queued until the server has it", async () => {
+  it("shows a chunk as uploading until the server has it", async () => {
     let finish = (_: Response) => {};
     uploadReply = () => new Promise((r) => (finish = r));
     const { result } = setup();
@@ -297,7 +299,7 @@ describe("useRecorder: uploads", () => {
     await advance(40_000);
     act(() => result.current.stop());
     await settle();
-    expect(result.current.chunks[0].status).toBe("queued");
+    expect(result.current.chunks[0].status).toBe("uploading");
     expect(result.current.status).toBe("uploading");
     await act(async () => finish(new Response("{}", { status: 201 })));
     await settle();

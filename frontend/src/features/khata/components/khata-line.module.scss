@@ -1,0 +1,64 @@
+@use "../../../design/mixins" as *;
+
+// Phone: who + amount, then what, the spoken words, and sticker + action.
+// From 768px the action sits at the end of the first line.
+.khata-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "who amt"
+    "what what"
+    "said said"
+    "foot foot";
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+}
+.khata-line__who {
+  grid-area: who;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.khata-line__amount {
+  grid-area: amt;
+  font: 600 var(--fs-17)/1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  &[data-type="CREDIT"] {
+    color: var(--color-credit);
+  }
+  &[data-type="PAYMENT"] {
+    color: var(--color-payment);
+  }
+}
+.khata-line__what {
+  grid-area: what;
+  font-size: var(--fs-14);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.khata-line__said {
+  grid-area: said;
+  font-size: var(--fs-13);
+  font-style: italic;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.khata-line__foot {
+  grid-area: foot;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.khata-line__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.khata-line__deco {
+  font-family: var(--font-bangla);
+  letter-spacing: 0;
+}

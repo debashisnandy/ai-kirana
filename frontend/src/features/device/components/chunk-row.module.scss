@@ -1,0 +1,11 @@
+.chunk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.chunk-row__facts {
+  font: 600 var(--fs-14)/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

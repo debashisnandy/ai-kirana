@@ -1,0 +1,53 @@
+@use "../../design/mixins" as *;
+
+// Shared by the Demand and Feedback pages.
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.board__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.board__title {
+  margin: 0;
+  font: 800 var(--fs-20)/1.2 var(--font-display);
+}
+.board__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board__stat {
+  display: grid;
+  min-width: 0;
+}
+.board__bubbles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  @include from($bp-md) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @include from($bp-xl) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.board__panel {
+  border-radius: var(--radius-md);
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    @include focus-ring;
+  }
+}

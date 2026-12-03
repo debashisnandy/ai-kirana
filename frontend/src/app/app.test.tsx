@@ -114,6 +114,11 @@ describe("App", () => {
       </StrictMode>,
     );
     await screen.findByText("₹5");
-    expect(calls.map((c) => c.field)).toEqual(["dashboard"]);
+    // The dashboard also writes today's khata page: still one request each.
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls.map((c) => c.field).sort()).toEqual([
+      "dashboard",
+      "khataLedger",
+    ]);
   });
 });

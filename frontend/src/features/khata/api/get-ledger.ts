@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { gql, OPS } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import { MOCK_KHATA } from "@/lib/mock";
 import { useSession } from "@/lib/session/session-context";
 import type { KhataEntry } from "@/lib/types";
@@ -14,6 +15,7 @@ interface RawEntry {
   confirmed?: boolean;
   paidAmount?: number;
   dueHint?: string;
+  createdAt?: string;
   customer?: { name?: string };
   items?: { name: string; quantity?: string }[];
 }
@@ -30,31 +32,37 @@ const toEntry = (raw: RawEntry): KhataEntry => ({
   needsReview: raw.needsReview,
   confirmed: !!raw.confirmed,
   paidAmount: raw.paidAmount,
-  createdAt: "",
+  createdAt: raw.createdAt ?? "",
 });
 
-/** `isDemo` is stored with the rows: a cached copy can't be recognized by identity. */
+/** `isDemo` stays false for a live answer; demo rows are only shown after a failure. */
 export interface LedgerData {
   rows: KhataEntry[];
   isDemo: boolean;
 }
+/** Shown only when the ledger failed to load, under a notice that says so. */
 export const DEMO_LEDGER: LedgerData = { rows: MOCK_KHATA, isDemo: true };
 
-// An empty ledger shows demo rows. That is decided here, once, so dismissing the
-// last real row leaves an empty list instead of bringing demo rows back.
-async function getLedger(shopId: string): Promise<LedgerData> {
-  const r = await gql<{ khataLedger?: RawEntry[] }>(OPS.khata, { shopId });
-  return r?.khataLedger?.length
-    ? { rows: r.khataLedger.map(toEntry), isDemo: false }
-    : DEMO_LEDGER;
+// An empty ledger is empty: demo rows never stand in for a shop's real, empty book.
+// No answer at all is a failure, not an empty book.
+async function getLedger(
+  shopId: string,
+  emptyReply: string,
+): Promise<LedgerData> {
+  const r = await gql<{ khataLedger?: RawEntry[] | null }>(OPS.khata, {
+    shopId,
+  });
+  if (!r || !Array.isArray(r.khataLedger)) throw new Error(emptyReply);
+  return { rows: r.khataLedger.map(toEntry), isDemo: false };
 }
 
 export const ledgerKey = (shopId: string) => ["khata", shopId] as const;
 
 export function useLedger() {
   const { shop } = useSession();
+  const { t } = useLanguage();
   return useQuery({
     queryKey: ledgerKey(shop.id),
-    queryFn: () => getLedger(shop.id),
+    queryFn: () => getLedger(shop.id, t("common.emptyReply")),
   });
 }

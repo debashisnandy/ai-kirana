@@ -141,6 +141,35 @@ describe("device status + khata dues", () => {
     ]);
     expect(dues).toEqual({ "Ramesh-da": 340 });
   });
+  it("subtracts what was marked paid on a credit row, like the backend (§6.4)", () => {
+    const dues = computeCustomerDues([
+      {
+        customerName: "A",
+        type: "CREDIT",
+        amount: 640,
+        paidAmount: 640,
+        confirmed: true,
+        needsReview: false,
+      },
+      {
+        customerName: "B",
+        type: "CREDIT",
+        amount: 500,
+        paidAmount: 200,
+        confirmed: true,
+        needsReview: false,
+      },
+      // A payment row counts its own amount.
+      {
+        customerName: "B",
+        type: "PAYMENT",
+        amount: 100,
+        confirmed: true,
+        needsReview: false,
+      },
+    ]);
+    expect(dues).toEqual({ A: 0, B: 200 });
+  });
 });
 
 describe("edge cases (checker additions)", () => {

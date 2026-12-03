@@ -11,7 +11,8 @@ const open = () => {
   localStorage.removeItem("vbk_token");
   return view;
 };
-const button = () => screen.getByRole<HTMLButtonElement>("button");
+const button = () =>
+  screen.getByRole<HTMLButtonElement>("button", { name: /Login|Logging in/ });
 const fill = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const WRONG = /Wrong email\/password/;
@@ -44,7 +45,7 @@ describe("LoginRoute", () => {
     fireEvent.click(button());
     await screen.findByText(WRONG);
     expect(localStorage.getItem("vbk_token")).toBeNull();
-    expect(button().disabled).toBe(false);
+    expect(button().getAttribute("aria-busy")).toBeNull();
   });
   it("tells an unreachable server from a wrong password", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("down")));
@@ -59,7 +60,10 @@ describe("LoginRoute", () => {
     open();
     fireEvent.click(button());
     fireEvent.click(button());
-    await waitFor(() => expect(button().disabled).toBe(true));
+    // Busy, not disabled: the button keeps focus.
+    await waitFor(() =>
+      expect(button().getAttribute("aria-busy")).toBe("true"),
+    );
     expect(button().textContent).toBe("Logging in…");
     expect(calls).toHaveLength(1);
     finish({ token: "tok", shop: TEST_SHOP });
@@ -102,5 +106,16 @@ describe("LoginRoute", () => {
     fireEvent.click(screen.getByRole("button", { name: "Other" }));
     fireEvent.click(screen.getByRole("button", { name: "Login" }));
     await waitFor(() => expect(calls).toHaveLength(1));
+  });
+  it("asks for blank fields in the app's own words, and sends nothing", async () => {
+    const calls = mockGql({});
+    renderPage(<LoginRoute />);
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "" },
+    });
+    fireEvent.click(button());
+    expect(screen.getByText("Enter your password.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
+    expect(calls).toHaveLength(0);
   });
 });

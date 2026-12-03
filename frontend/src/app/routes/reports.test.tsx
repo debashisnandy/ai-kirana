@@ -1,104 +1,176 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { OPS } from "@/lib/api";
+import { MOCK_REPORTS } from "@/lib/mock";
+import { todayISO } from "@/lib/types";
 import { mockGql } from "@/testing/mock-gql";
-import { renderPage } from "@/testing/render-page";
+import { renderPage, TEST_SHOP } from "@/testing/render-page";
 import { Reload, reload } from "@/testing/reload";
 import { ReportsRoute } from "./reports";
 
-const report = (score: number) => [{ id: "r", improvementScore: score }];
-const tap = (name: string) =>
-  fireEvent.click(screen.getByRole("button", { name }));
+const never = () => new Promise(() => {});
+const report = (score: number, more: object = {}) => [
+  {
+    id: "r",
+    periodStart: "2026-12-01",
+    periodEnd: "2026-12-07",
+    improvementScore: score,
+    scoreBreakdown: [
+      {
+        key: "khataRecovery",
+        label: "Khata recovery",
+        weight: 0.15,
+        value: 64,
+      },
+      { key: "newThing", label: "Server label", weight: 0.1, value: 30 },
+    ],
+    payload: {
+      totalKhataGiven: 4500,
+      totalRecovered: 1200,
+      topDemand: ["Horlicks", "Boost", "Horlicks"],
+      feedbackThemes: [],
+    },
+    ...more,
+  },
+];
+const tab = (name: string) => screen.getByRole("tab", { name });
+const score = (n: number) =>
+  screen.findByRole("img", { name: `Improvement Score: ${n} / 100` });
 
 describe("ReportsRoute", () => {
+  it("asks for every figure it shows", () => {
+    for (const field of [
+      "periodStart",
+      "periodEnd",
+      "scoreBreakdown{",
+      "payload",
+    ])
+      expect(OPS.reports).toContain(field);
+  });
+
   it("loads the period that is chosen", async () => {
     const calls = mockGql({
-      reports: ({ period }: Record<string, unknown>) =>
+      report: ({ period }: Record<string, unknown>) =>
         report(period === "WEEKLY" ? 41 : 40),
     });
     renderPage(<ReportsRoute />);
-    await screen.findByText("40");
-    tap("Weekly");
-    await screen.findByText("41");
+    await score(40);
+    fireEvent.click(tab("Weekly"));
+    await score(41);
     expect(calls.map((c) => c.variables)).toEqual([
-      { shopId: "shop-9", period: "DAILY" },
-      { shopId: "shop-9", period: "WEEKLY" },
+      { shopId: "shop-9", period: "DAILY", date: todayISO(TEST_SHOP.timezone) },
+      {
+        shopId: "shop-9",
+        period: "WEEKLY",
+        date: todayISO(TEST_SHOP.timezone),
+      },
     ]);
   });
-  it("accepts a single report as well as a list", async () => {
-    mockGql({ reports: { improvementScore: 43 } });
+
+  it("shows the live report: range, money, factors and lists", async () => {
+    mockGql({ report: report(44) });
     renderPage(<ReportsRoute />);
-    await screen.findByText("43");
+    await score(44);
+    expect(screen.getByText("1 Dec – 7 Dec")).toBeTruthy();
+    expect(screen.getByText("₹4,500")).toBeTruthy();
+    expect(screen.getByText("₹1,200")).toBeTruthy();
+    // A translated factor, and the server's label for one with no translation.
+    expect(
+      screen
+        .getByRole("meter", { name: "Khata recovered" })
+        .getAttribute("aria-valuenow"),
+    ).toBe("64");
+    expect(screen.getByRole("meter", { name: "Server label" })).toBeTruthy();
+    const demand = screen
+      .getByRole("heading", { name: "Top Demand" })
+      .closest("section") as HTMLElement;
+    expect(
+      within(demand)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Horlicks ×2", "Boost"]);
+    const themes = screen
+      .getByRole("heading", { name: "Feedback Themes" })
+      .closest("section") as HTMLElement;
+    expect(themes.textContent).toContain("None in this period.");
+    // Nothing from the demo report, nor the invented score trend.
+    expect(screen.queryByText(/Feedback sentiment/)).toBeNull();
+    expect(screen.queryByText(/Score trend/)).toBeNull();
   });
-  it("uses live figures and factors when the API has them", async () => {
+
+  it("accepts a single report as well as a list", async () => {
+    mockGql({ report: report(43)[0] });
+    renderPage(<ReportsRoute />);
+    await score(43);
+  });
+
+  it("fills fields the server left out with nothing, not demo figures", async () => {
+    mockGql({ report: [{ improvementScore: 42 }] });
+    renderPage(<ReportsRoute />);
+    await score(42);
+    expect(screen.getAllByText("₹0")).toHaveLength(2);
+    expect(screen.queryByText(/Horlicks/)).toBeNull();
+  });
+
+  it("shows a skeleton while loading, and never another period's figures", async () => {
     mockGql({
-      reports: [
-        {
-          periodStart: "2026-12-01",
-          improvementScore: 44,
-          scoreBreakdown: [
-            { key: "k", label: "Live factor", weight: 1, value: 9 },
-          ],
-          payload: { totalKhataGiven: 1234 },
-        },
-      ],
+      report: ({ period }: Record<string, unknown>) =>
+        period === "DAILY" ? report(48) : never(),
     });
     renderPage(<ReportsRoute />);
-    await screen.findByText("Live factor");
-    expect(screen.getByText("₹1234")).toBeTruthy();
-    // Not in the reply, so from the demo report.
-    expect(screen.getByText("₹1850")).toBeTruthy();
-    expect(screen.queryByText(/Feedback sentiment/)).toBeNull();
+    await score(48);
+    fireEvent.click(tab("Monthly"));
+    expect(
+      screen.getByRole("status", { name: "Loading the report" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("img", { name: /Improvement Score: 48/ }),
+    ).toBeNull();
   });
-  it("tapping the current period tries again after a failure", async () => {
-    const replies: Record<string, unknown> = { reports: new Error("boom") };
-    mockGql(replies);
-    renderPage(<ReportsRoute />);
-    const error = await screen.findByText(/Could not load DAILY report: boom/);
-    expect(error.textContent).toContain("Showing demo data");
-    replies.reports = report(45);
-    tap("Daily");
-    await screen.findByText("45");
-    expect(screen.queryByText(/Could not load/)).toBeNull();
-  });
-  it.each([
-    ["no data", { "*": null }],
-    ["null", { reports: null }],
-    ["none", { reports: [] }],
-  ])("shows demo figures for %s", async (_, replies) => {
-    const calls = mockGql(replies);
-    renderPage(<ReportsRoute />);
-    await waitFor(() => expect(calls).toHaveLength(1));
-    expect(await screen.findByText(/Feedback sentiment/)).toBeTruthy();
-    expect(screen.queryByText(/Could not load|destructure/)).toBeNull();
-  });
+
   it("a slow earlier period can't replace the chosen one", async () => {
     let finishDaily = (_: unknown) => {};
     mockGql({
-      reports: ({ period }: Record<string, unknown>) =>
+      report: ({ period }: Record<string, unknown>) =>
         period === "DAILY" ? new Promise((r) => (finishDaily = r)) : report(46),
     });
     renderPage(<ReportsRoute />);
-    tap("Weekly");
-    await screen.findByText("46");
+    fireEvent.click(tab("Weekly"));
+    await score(46);
     finishDaily(report(99));
-    await waitFor(() => expect(screen.queryByText("99")).toBeNull());
-    expect(screen.getByText("46")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByRole("img", { name: /: 99 \// })).toBeNull(),
+    );
+    expect(await score(46)).toBeTruthy();
   });
+
   it.each([
-    ["while any of the figures are demo", report(47), true],
-    [
-      "unless every figure is live",
-      [
-        {
-          improvementScore: 47,
-          scoreBreakdown: [{ key: "k", label: "Live", weight: 1, value: 9 }],
-          payload: { totalKhataGiven: 1 },
-        },
-      ],
-      false,
-    ],
-  ])("says figures are demo %s", async (_, first, labelled) => {
-    const replies: Record<string, unknown> = { reports: first };
+    ["an error", { report: new Error("boom") }, "boom"],
+    ["no data", { "*": null }, "Empty reply"],
+    ["no report", { report: [] }, "Empty reply"],
+  ])("labels the period's demo report after %s", async (_, replies, text) => {
+    mockGql(replies);
+    renderPage(<ReportsRoute />);
+    const note = await screen.findByText(
+      new RegExp(`Could not load the Daily report: ${text}`),
+    );
+    expect(note.textContent).toContain("Showing demo data");
+    await score(MOCK_REPORTS.DAILY.improvementScore);
+  });
+
+  it("choosing the current period tries again after a failure", async () => {
+    const replies: Record<string, unknown> = { report: new Error("boom") };
+    mockGql(replies);
+    renderPage(<ReportsRoute />);
+    await screen.findByText(/Could not load/);
+    replies.report = report(45);
+    fireEvent.click(tab("Daily"));
+    await score(45);
+    expect(screen.queryByText(/Could not load/)).toBeNull();
+  });
+
+  it("keeps the owner's figures after a later failure, without the demo label", async () => {
+    const replies: Record<string, unknown> = { report: report(47) };
     mockGql(replies);
     renderPage(
       <>
@@ -106,21 +178,21 @@ describe("ReportsRoute", () => {
         <Reload />
       </>,
     );
-    await screen.findByText("47");
-    replies.reports = new Error("down");
+    await score(47);
+    replies.report = new Error("down");
     await reload();
-    const error = await screen.findByText(/Could not load/);
-    expect(error.textContent?.includes("demo data")).toBe(labelled);
+    const note = await screen.findByText(/Could not load/);
+    expect(note.textContent).not.toContain("demo data");
+    expect(await score(47)).toBeTruthy();
   });
-  it("uses the chosen period's demo figures, and keeps the last score meanwhile", async () => {
-    mockGql({
-      reports: ({ period }: Record<string, unknown>) =>
-        period === "DAILY" ? report(48) : new Promise(() => {}),
-    });
+
+  it("the period tabs control a focusable tab panel", async () => {
+    mockGql({ report: report(40) });
     renderPage(<ReportsRoute />);
-    await screen.findByText("48");
-    tap("Monthly");
-    expect(await screen.findByText("₹112000")).toBeTruthy();
-    expect(screen.getByText("48")).toBeTruthy();
+    await score(40);
+    const panel = screen.getByRole("tabpanel");
+    expect(tab("Daily").getAttribute("aria-controls")).toBe(panel.id);
+    expect(panel.getAttribute("aria-labelledby")).toBe(tab("Daily").id);
+    expect(panel.tabIndex).toBe(0);
   });
 });

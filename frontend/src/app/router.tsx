@@ -43,11 +43,7 @@ export function AppRouter() {
   const Page = PAGES[route];
   return (
     <AppShell actions={<ProcessNowButton />}>
-      {/* Pages not yet rebuilt are dark with light text. This keeps them legible on
-          the paper book until Phase 5 rebuilds each one and drops the wrapper. */}
-      <div className="legacy-page">
-        <Page />
-      </div>
+      <Page />
     </AppShell>
   );
 }

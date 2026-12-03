@@ -9,14 +9,27 @@ type Props = {
   value: string;
   onChange: (id: string) => void;
   label: string;
+  /** Id of the element the tabs filter: makes it their tabpanel. */
+  panelId?: string;
 };
 
-export function SegmentedTabs({ items, value, onChange, label }: Props) {
+/** Id of one tab, so its panel can be labelled by it. */
+export const tabId = (panelId: string, id: string) => `${panelId}-tab-${id}`;
+
+export function SegmentedTabs({
+  items,
+  value,
+  onChange,
+  label,
+  panelId,
+}: Props) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   function onKey(e: KeyboardEvent, i: number) {
     let next: number | null = null;
     if (e.key === "ArrowRight") next = (i + 1) % items.length;
     if (e.key === "ArrowLeft") next = (i - 1 + items.length) % items.length;
+    if (e.key === "Home") next = 0;
+    if (e.key === "End") next = items.length - 1;
     if (next === null) return;
     e.preventDefault();
     onChange(items[next].id);
@@ -31,6 +44,8 @@ export function SegmentedTabs({ items, value, onChange, label }: Props) {
             refs.current[i] = el;
           }}
           role="tab"
+          id={panelId ? tabId(panelId, item.id) : undefined}
+          aria-controls={panelId}
           aria-selected={item.id === value}
           tabIndex={item.id === value ? 0 : -1}
           className={s["segmented-tabs__tab"]}

@@ -1,0 +1,10 @@
+.confirm__body {
+  margin: 0 0 var(--space-4);
+  max-width: 32rem;
+}
+.confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}

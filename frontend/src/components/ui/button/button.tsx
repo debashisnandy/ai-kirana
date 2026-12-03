@@ -22,9 +22,12 @@ export function Button({
   block,
   children,
   disabled,
+  onClick,
   ref,
   ...rest
 }: Props) {
+  // While loading the button keeps focus: a disabled button drops it to <body>,
+  // which loses a keyboard or screen-reader user's place. It ignores clicks instead.
   return (
     <button
       ref={ref}
@@ -33,7 +36,15 @@ export function Button({
       data-size={size}
       data-block={block || undefined}
       aria-busy={loading || undefined}
-      disabled={disabled || loading}
+      aria-disabled={loading || undefined}
+      disabled={disabled}
+      onClick={(e) => {
+        if (loading) {
+          e.preventDefault();
+          return;
+        }
+        onClick?.(e);
+      }}
       {...rest}
     >
       {loading ? (

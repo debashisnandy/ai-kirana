@@ -10,6 +10,9 @@
   box-shadow: var(--shadow-hard-md);
   background: var(--color-highlight);
   color: var(--color-text);
+  // A sticker slapped on the page, as in the reference. Static.
+  rotate: -8deg;
+  flex: none;
 }
 .score-badge__value {
   font-family: var(--font-mono);

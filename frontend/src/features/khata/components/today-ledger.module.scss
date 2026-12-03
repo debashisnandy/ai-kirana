@@ -1,0 +1,129 @@
+@use "../../../design/mixins" as *;
+
+// One ink box, as in the reference: title row, ruled lines, then the totals.
+.today-ledger {
+  min-width: 0;
+  border: var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-surface-raised);
+}
+// Text starts past the red margin rule (56px), like the ruled lines below it.
+.today-ledger__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-2) 56px;
+  border-bottom: var(--border);
+}
+.today-ledger__state {
+  padding: var(--space-4);
+}
+.today-ledger__title {
+  margin: 0;
+  font: 800 var(--fs-20)/1.2 var(--font-display);
+}
+.today-ledger__deco {
+  font: 400 var(--fs-15)/1.2 var(--font-bangla);
+  color: var(--color-credit);
+}
+.today-ledger__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-sm);
+  margin-left: auto;
+  font-weight: 700;
+  font-size: var(--fs-14);
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+// Phone: who + amount on one line, then what, then the sticker. The sticker can
+// be long ("42% sure • Needs Review"), so it never shares a line with the name.
+.today-ledger__line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "who amt"
+    "what what"
+    "sure sure";
+  gap: 2px var(--space-3);
+  align-items: center;
+  // The head row's columns only make sense in the table layout.
+  li[aria-hidden] & {
+    display: none;
+  }
+  @include from($bp-md) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) 6.5rem 7rem;
+    grid-template-areas: none;
+    li[aria-hidden] & {
+      display: grid;
+    }
+  }
+}
+.today-ledger__who {
+  grid-area: who;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  @include from($bp-md) {
+    grid-area: auto;
+  }
+}
+.today-ledger__what {
+  grid-area: what;
+  color: var(--color-text-muted);
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+  @include from($bp-md) {
+    grid-area: auto;
+  }
+}
+.today-ledger__amount {
+  grid-area: amt;
+  justify-self: end;
+  font: 600 var(--fs-15)/1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  &[data-type="CREDIT"] {
+    color: var(--color-credit);
+  }
+  &[data-type="PAYMENT"] {
+    color: var(--color-payment);
+  }
+  @include from($bp-md) {
+    grid-area: auto;
+  }
+}
+.today-ledger__amount-head {
+  justify-self: end;
+}
+.today-ledger__sure {
+  grid-area: sure;
+  justify-self: start;
+  margin-top: 2px;
+  @include from($bp-md) {
+    grid-area: auto;
+    margin-top: 0;
+  }
+}
+.today-ledger__total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-3) 56px;
+  border-top: var(--border);
+  background: var(--color-total);
+  font: 700 var(--fs-14)/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-credit);
+  [data-type="PAYMENT"] {
+    color: var(--color-payment);
+  }
+}

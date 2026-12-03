@@ -1,0 +1,45 @@
+.khata {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.khata__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  // The review queue sits on a haldi wash so it reads as "act on these".
+  &[data-tone="review"] {
+    padding: var(--space-4);
+    border: var(--border);
+    border-radius: var(--radius-md);
+    background: var(--color-review-bg);
+  }
+}
+.khata__title {
+  // Focus lands here when a list runs out of rows after an action.
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: 800 var(--fs-20)/1.2 var(--font-display);
+}
+.khata__count {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+  color: var(--color-surface-raised);
+  font: 600 var(--fs-14)/1.5 var(--font-mono);
+}
+.khata__help {
+  margin: 0;
+  font-size: var(--fs-14);
+  color: var(--color-text-muted);
+}

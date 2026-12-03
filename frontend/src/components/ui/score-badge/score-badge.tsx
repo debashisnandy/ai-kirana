@@ -9,7 +9,8 @@ export function ScoreBadge({ score, label }: Props) {
       aria-label={`${label}: ${value} / 100`}
     >
       <span className={s["score-badge__value"]}>{value}</span>
-      <span className={s["score-badge__label"]}>{label}</span>
+      {/* The label names the badge for screen readers; the card beside it shows it. */}
+      <span className={s["score-badge__label"]}>/ 100</span>
     </div>
   );
 }

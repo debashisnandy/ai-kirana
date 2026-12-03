@@ -1,0 +1,65 @@
+@use "../../design/mixins" as *;
+
+.device {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+// Mic panel and chunk list stack on phones; side by side from laptop.
+.device__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  @include from($bp-lg) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  }
+}
+.device__mic {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-md);
+  background: var(--color-surface-raised);
+}
+.device__chunks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.device__title {
+  margin: 0;
+  font: 800 var(--fs-20)/1.2 var(--font-display);
+}
+// The whole row is the tap target, not just the small box.
+.device__switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: var(--border-w-thin) solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  cursor: pointer;
+  input {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: var(--color-payment);
+    flex: none;
+  }
+  &:focus-within {
+    @include focus-ring;
+  }
+}
+.device__note {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--color-text-muted);
+}

@@ -16,17 +16,21 @@ export function useReviewEntry(
   return useMutation({
     mutationFn: ({ id, accept }: Review) =>
       gql(accept ? OPS.confirm : OPS.dismiss, { id, kind: "KHATA" }),
+    // The caller hears first (its confirm dialog closes), then the row changes:
+    // server confirms, dialog closes, then a dismissed row leaves (§6.5).
     onSuccess: (_, review) => {
-      updateLedger((rows) =>
-        review.accept
-          ? rows.map((r) =>
-              r.id === review.id
-                ? { ...r, needsReview: false, confirmed: true }
-                : r,
-            )
-          : rows.filter((r) => r.id !== review.id),
-      );
       onSuccess?.(review);
+      void updateLedger(
+        (rows) =>
+          review.accept
+            ? rows.map((r) =>
+                r.id === review.id
+                  ? { ...r, needsReview: false, confirmed: true }
+                  : r,
+              )
+            : rows.filter((r) => r.id !== review.id),
+        { animate: !review.accept },
+      );
     },
     onError,
   });

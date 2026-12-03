@@ -1,0 +1,57 @@
+@use "../../../design/mixins" as *;
+
+.chat-bubble {
+  --bubble-bg: var(--color-surface-raised);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: min(85%, 36rem);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border);
+  border-radius: var(--radius-md) var(--radius-md) var(--radius-md) 2px;
+  box-shadow: var(--shadow-hard-sm);
+  background: var(--bubble-bg);
+  color: var(--color-text);
+  align-self: flex-start;
+  // The owner's own words sit on the right, the speaker's corner square.
+  &[data-role="user"] {
+    --bubble-bg: var(--color-highlight);
+    align-self: flex-end;
+    border-radius: var(--radius-md) var(--radius-md) 2px var(--radius-md);
+  }
+  // Motion #4: only a bubble added in this visit enters; history stays put.
+  &[data-enter] {
+    transition: opacity var(--motion-enter) var(--ease-out);
+    @starting-style {
+      opacity: 0;
+    }
+    @include motion-ok {
+      transition-property: opacity, translate;
+      @starting-style {
+        translate: 0 8px;
+      }
+    }
+  }
+}
+.chat-bubble__who {
+  font-size: var(--fs-12);
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.chat-bubble__text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-bubble__sources {
+  margin: 0;
+  font: 600 var(--fs-12)/1.3 var(--font-mono);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.chat-bubble__failed {
+  margin: 0;
+  font-size: var(--fs-13);
+  font-weight: 700;
+  color: var(--color-credit);
+}

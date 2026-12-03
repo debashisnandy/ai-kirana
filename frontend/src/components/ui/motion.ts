@@ -22,6 +22,25 @@ export function withListTransition(update: () => void): void {
   doc.startViewTransition(() => flushSync(update));
 }
 
+/**
+ * Like withListTransition, for an update that reaches the DOM later (a query-cache
+ * write renders on the next task). The new state is captured after `update`
+ * settles. Runs `update` directly when reduced motion is on or unsupported.
+ */
+export function withAsyncListTransition(update: () => Promise<unknown>): void {
+  const doc =
+    typeof document === "undefined"
+      ? undefined
+      : (document as ViewTransitionDoc & {
+          startViewTransition?: (cb: () => Promise<unknown>) => unknown;
+        });
+  if (!doc?.startViewTransition || reduced()) {
+    void update();
+    return;
+  }
+  doc.startViewTransition(update);
+}
+
 /** Resolves after the element's exit animations finish (at once if none). */
 export const afterExit = (el: Element): Promise<unknown> =>
   Promise.race([

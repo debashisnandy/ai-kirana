@@ -174,14 +174,23 @@ describe("contrast (WCAG AA)", () => {
     return (hi + 0.05) / (lo + 0.05);
   };
   it.each([
-    ...["surface", "surface-raised", "highlight", "ok", "info"].map((bg) => [
-      "text",
-      bg,
-    ]),
+    ...[
+      "surface",
+      "surface-raised",
+      "highlight",
+      "ok",
+      "info",
+      "attention",
+    ].map((bg) => ["text", bg]),
     ...["danger-bg", "ok-bg", "review-bg", "total"].map((bg) => ["text", bg]),
-    ...["surface", "surface-raised", "ok-bg", "review-bg", "total"].map(
-      (bg) => ["text-muted", bg],
-    ),
+    ...[
+      "surface",
+      "surface-raised",
+      "ok-bg",
+      "review-bg",
+      "total",
+      "highlight",
+    ].map((bg) => ["text-muted", bg]),
     ...["surface", "surface-raised", "danger-bg", "total"].map((bg) => [
       "credit",
       bg,

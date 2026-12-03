@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { LanguageSelect } from "@/components/language-select/language-select";
 import { FolderTabs } from "@/components/ui/folder-tabs/folder-tabs";
 import { IconButton } from "@/components/ui/icon-button/icon-button";
@@ -30,6 +30,10 @@ export function AppShell({ actions, children }: Props) {
   // A new page starts at its top. Hash routing keeps the old scroll position, and
   // from the phone bottom bar that would land mid-page.
   const shown = useRef(route);
+  // The shell appears after signing in: take focus to the page, not <body>.
+  useEffect(() => {
+    page.current?.focus({ preventScroll: true });
+  }, []);
   // Before paint, so the new page never flashes at the old position.
   useLayoutEffect(() => {
     if (shown.current === route) return;
@@ -62,7 +66,7 @@ export function AppShell({ actions, children }: Props) {
           <DateStamp />
         </div>
         <div className={s["app-shell__actions"]}>
-          <LanguageSelect variant="compact" />
+          <LanguageSelect />
           {actions ? (
             <div className={s["app-shell__primary"]}>{actions}</div>
           ) : null}

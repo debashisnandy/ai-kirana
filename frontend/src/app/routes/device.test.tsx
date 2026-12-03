@@ -44,11 +44,11 @@ describe("DeviceRoute", () => {
   it("starts, stops and lists the uploaded chunk", async () => {
     renderPage(<DeviceRoute />);
     expect(screen.getByText(/No chunks yet/)).toBeTruthy();
-    expect(screen.getByText("○ Idle")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Idle");
     await click(/Start Recording/);
-    expect(screen.getByText("● Recording")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Recording");
     await click(/Stop/);
-    expect(await screen.findByText("uploaded")).toBeTruthy();
+    expect(await screen.findByText("Stored")).toBeTruthy();
     expect(screen.getByText("#0")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /Start Recording/ }),
@@ -58,7 +58,9 @@ describe("DeviceRoute", () => {
     renderPage(<DeviceRoute />);
     await click(/Start Recording/);
     await act(async () => void fireEvent.click(screen.getByRole("checkbox")));
-    await waitFor(() => expect(screen.queryByText("● Recording")).toBeNull());
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).not.toBe("Recording"),
+    );
     expect(screen.getByRole("heading", { name: "Shop Closed" })).toBeTruthy();
     await click(/Start Recording/);
     expect(screen.getByText("Shop is closed")).toBeTruthy();
@@ -69,5 +71,29 @@ describe("DeviceRoute", () => {
     renderPage(<DeviceRoute />);
     await click(/Start Recording/);
     expect(screen.getByText(/Mic permission denied/)).toBeTruthy();
+  });
+  it("files a chunk under the shop's own day: startedAt carries its offset", async () => {
+    const fetch = vi.fn(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetch);
+    renderPage(<DeviceRoute />);
+    await click(/Start Recording/);
+    await click(/Stop/);
+    await screen.findByText("Stored");
+    const init = (
+      fetch.mock.calls.at(-1) as unknown as [string, RequestInit]
+    )[1];
+    // TEST_SHOP is in Asia/Kolkata.
+    expect(String((init.body as FormData).get("startedAt"))).toMatch(
+      /\+05:30$/,
+    );
+  });
+  it("the waveform moves only while recording (§6.3)", async () => {
+    renderPage(<DeviceRoute />);
+    const wave = () => document.querySelector("[data-active]");
+    expect(wave()).toBeNull();
+    await click(/Start Recording/);
+    expect(wave()).not.toBeNull();
+    await click(/Stop/);
+    expect(wave()).toBeNull();
   });
 });

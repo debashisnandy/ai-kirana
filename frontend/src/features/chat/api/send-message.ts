@@ -8,9 +8,15 @@ interface Response {
   sendChatMessage?: Partial<ChatMsg> | null;
 }
 
+export interface Question {
+  /** The question's own id in the thread, so a failure can mark it. */
+  id: string;
+  text: string;
+}
+
 interface Options {
-  onReply: (reply: ChatMsg) => void;
-  onError: (error: Error) => void;
+  onReply: (reply: ChatMsg, question: Question) => void;
+  onError: (error: Error, question: Question) => void;
 }
 
 // The callbacks belong to the hook, not to mutate(): per-call callbacks are dropped
@@ -19,9 +25,9 @@ export function useSendMessage({ onReply, onError }: Options) {
   const { t } = useLanguage();
   const { shop } = useSession();
   return useMutation({
-    mutationFn: async (message: string): Promise<ChatMsg> => {
+    mutationFn: async ({ text }: Question): Promise<ChatMsg> => {
       const reply = (
-        await gql<Response>(OPS.sendChat, { shopId: shop.id, message })
+        await gql<Response>(OPS.sendChat, { shopId: shop.id, message: text })
       )?.sendChatMessage;
       if (!reply?.content) throw new Error(t("chat.emptyReply"));
       return {

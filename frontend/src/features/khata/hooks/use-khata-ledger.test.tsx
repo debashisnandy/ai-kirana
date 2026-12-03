@@ -6,7 +6,7 @@ import { writeShop } from "@/lib/session/stored-shop";
 import { deferred, mockGql } from "@/testing/mock-gql";
 import { TEST_SHOP } from "@/testing/render-page";
 import { TestProvider } from "@/testing/test-provider";
-import { KhataEntryCard } from "../components/khata-entry-card";
+import { KhataLine } from "../components/khata-line";
 import { useKhataLedger } from "./use-khata-ledger";
 
 const row = (id: string, more: object = {}) => ({
@@ -76,7 +76,8 @@ describe("useKhataLedger: loading", () => {
       type: "CREDIT",
       confirmed: false,
     });
-    expect(result.current.dues).toEqual({ Rina: 100 });
+    // 100 on credit, 40 of it marked paid: 60 due, as the backend counts it (§6.4).
+    expect(result.current.dues).toEqual({ Rina: 60 });
     expect(result.current.isDemo).toBe(false);
   });
   it("keeps each shop's rows apart", async () => {
@@ -89,11 +90,27 @@ describe("useKhataLedger: loading", () => {
       .map((q) => q.queryKey);
     expect(keys).toEqual([["khata", "shop-9"]]);
   });
+  it("shows an empty ledger as empty, never as demo rows", async () => {
+    const calls = mockGql({ khataLedger: [] });
+    const result = setup();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.rows).toEqual([]);
+    expect(result.current.isDemo).toBe(false);
+    expect(result.current.error).toBe("");
+  });
+  it("shows no rows at all while loading", () => {
+    mockGql({ khataLedger: () => new Promise(() => {}) });
+    const result = setup();
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.rows).toEqual([]);
+    expect(result.current.isDemo).toBe(false);
+  });
   it.each([
     ["an error", { khataLedger: new Error("boom") }],
-    ["an empty ledger", { khataLedger: [] }],
     ["no data", { "*": null }],
-  ])("shows demo rows for %s", async (_, replies) => {
+    ["a null ledger", { khataLedger: null }],
+  ])("shows labelled demo rows for %s", async (_, replies) => {
     const calls = mockGql(replies);
     const result = setup();
     await waitFor(() => expect(calls).toHaveLength(1));
@@ -123,35 +140,37 @@ describe("useKhataLedger: loading", () => {
 
 describe("useKhataLedger: demo rows are always labelled", () => {
   const reload = (r: Result) => act(() => r.current.client.refetchQueries());
-  it("when real rows give way to an empty ledger, then loading fails", async () => {
+  it("an empty ledger after real rows stays empty, even when a later load fails", async () => {
     const replies: Record<string, unknown> = { khataLedger: [row("a")] };
     mockGql(replies);
     const result = setup();
     await loaded(result, ["a"]);
     replies.khataLedger = [];
     await reload(result);
-    await waitFor(() => expect(result.current.isDemo).toBe(true));
+    await loaded(result, []);
     replies.khataLedger = new Error("down");
     await reload(result);
+    await waitFor(() => expect(result.current.error).toContain("down"));
+    expect(result.current.rows).toEqual([]);
+    expect(result.current.isDemo).toBe(false);
+  });
+  it("an action on a demo row changes nothing", async () => {
+    const calls = mockGql({
+      khataLedger: new Error("boom"),
+      confirmExtraction: true,
+    });
+    const result = setup();
+    await waitFor(() => expect(result.current.isDemo).toBe(true));
+    act(() => result.current.review("k2", true));
+    await waitFor(() => expect(calls).toHaveLength(2));
     expect(result.current.rows).toEqual(MOCK_KHATA);
     expect(result.current.isDemo).toBe(true);
   });
-  it("after a demo row is changed", async () => {
-    const calls = mockGql({ khataLedger: [], confirmExtraction: true });
-    const result = setup();
-    await waitFor(() => expect(calls).toHaveLength(1));
-    await waitFor(() => expect(result.current.client.isFetching()).toBe(0));
-    act(() => result.current.review("k2", true));
-    await waitFor(() =>
-      expect(result.current.rows[1]).toMatchObject({ confirmed: true }),
-    );
-    expect(result.current.isDemo).toBe(true);
-  });
   it("and real rows stop being demo", async () => {
-    const replies: Record<string, unknown> = { khataLedger: [] };
-    const calls = mockGql(replies);
+    const replies: Record<string, unknown> = { khataLedger: new Error("boom") };
+    mockGql(replies);
     const result = setup();
-    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(result.current.isDemo).toBe(true));
     replies.khataLedger = [row("a")];
     await reload(result);
     await loaded(result, ["a"]);
@@ -355,5 +374,5 @@ it("only changed rows re-render: stable callbacks, memoized cards", async () => 
   await loaded(result, ["a"]);
   expect(result.current.markPaid).toBe(markPaid);
   expect(result.current.review).toBe(review);
-  expect(KhataEntryCard).toMatchObject({ $$typeof: Symbol.for("react.memo") });
+  expect(KhataLine).toMatchObject({ $$typeof: Symbol.for("react.memo") });
 });

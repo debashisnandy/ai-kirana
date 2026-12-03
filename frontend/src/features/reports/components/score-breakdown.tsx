@@ -1,29 +1,33 @@
-import { clampScore } from "@/lib/helpers";
+import { Meter } from "@/components/ui/meter/meter";
+import { useLanguage } from "@/lib/i18n";
 import type { ScoreFactor } from "@/lib/types";
+import s from "./report-cards.module.scss";
 
+/** What the score is made of: each factor's value out of 100 and its weight. */
 export function ScoreBreakdown({ factors }: { factors: ScoreFactor[] }) {
+  const { t } = useLanguage();
+  // The server's English label stands in for a factor without a translation.
+  const name = (f: ScoreFactor) => {
+    const key = `score.factor.${f.key}`;
+    const text = t(key);
+    return text === key ? f.label : text;
+  };
   return (
-    <>
+    <ul className={s.factors}>
       {factors.map((f) => (
-        <div key={f.key} style={{ textAlign: "left", marginTop: 8 }}>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              fontSize: 13,
-            }}
-          >
-            <span>{f.label}</span>
-            <b>{f.value}</b>
-          </div>
-          <div className="progress">
-            <div
-              className="progress__bar"
-              style={{ width: `${clampScore(f.value)}%` }}
-            />
-          </div>
-        </div>
+        <li key={f.key} className={s.factors__item}>
+          <span className={s.factors__name}>
+            {name(f)}{" "}
+            <span className={s.factors__weight}>
+              {Math.round(f.weight * 100)}%
+            </span>
+          </span>
+          <span className={s.factors__value}>{Math.round(f.value)}</span>
+          <span className={s.factors__bar}>
+            <Meter value={f.value} label={name(f)} />
+          </span>
+        </li>
       ))}
-    </>
+    </ul>
   );
 }

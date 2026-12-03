@@ -1,19 +1,28 @@
+// Tabs keep their words whole. When they don't fit on one line (a narrow phone, a
+// long language), they wrap onto a second row inside the box instead of pushing
+// the page sideways.
 .segmented-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  // Its own width, even inside a stretching flex column.
+  align-self: flex-start;
   gap: var(--space-1);
   padding: var(--space-1);
   border: var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
 }
 .segmented-tabs__tab {
+  flex: 1 1 auto;
   min-height: var(--tap-sm);
   padding: 0 var(--space-4);
   background: transparent;
   color: var(--color-text);
   border: none;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   font: 700 var(--fs-14)/1 var(--font-body);
+  white-space: nowrap;
   cursor: pointer;
   &[data-active] {
     background: var(--color-highlight);

@@ -1,0 +1,96 @@
+@use "../../../design/mixins" as *;
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+.card__title {
+  margin: 0;
+  font: 800 var(--fs-17)/1.25 var(--font-display);
+}
+
+.factors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.factors__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name value"
+    "bar bar";
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+}
+.factors__name {
+  grid-area: name;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.factors__weight {
+  font-size: var(--fs-12);
+  color: var(--color-text-muted);
+}
+.factors__value {
+  grid-area: value;
+  font: 600 var(--fs-15)/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.factors__bar {
+  grid-area: bar;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.summary__money {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.summary__stat {
+  display: grid;
+  min-width: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chips__chip {
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-w-thin) solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chips__count {
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+}
+.none {
+  margin: 0;
+  color: var(--color-text-muted);
+}

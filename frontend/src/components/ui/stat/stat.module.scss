@@ -1,26 +1,56 @@
+@use "../../../design/mixins" as *;
+
 .stat {
+  --stat-bg: var(--color-surface-raised);
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4);
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
   border: var(--border);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-hard-sm);
-  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-hard-md);
+  background: var(--stat-bg);
+  color: var(--color-text);
+  &[data-tone="highlight"] {
+    --stat-bg: var(--color-highlight);
+  }
+  &[data-tone="ok"] {
+    --stat-bg: var(--color-ok);
+  }
+  &[data-tone="info"] {
+    --stat-bg: var(--color-info);
+  }
+  &[data-tone="attention"] {
+    --stat-bg: var(--color-attention);
+  }
 }
 .stat__label {
   font-size: var(--fs-13);
-  color: var(--color-text-muted);
   font-weight: 700;
 }
+// A figure is never split across lines: a split amount can be misread. Its size
+// fits the tile instead: tile width over the number of characters, where a mono
+// character is about 0.62em wide (0.66 leaves room for the wider ₹).
 .stat__value {
+  --stat-chars: 6;
+  --stat-max: var(--fs-24);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: var(--fs-24);
-  font-weight: 800;
-  color: var(--color-text);
+  font-size: clamp(
+    var(--fs-13),
+    calc(100cqi / (var(--stat-chars) * 0.66)),
+    var(--stat-max)
+  );
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  @include from($bp-lg) {
+    --stat-max: var(--fs-32);
+  }
 }
 .stat__sub {
-  font-size: var(--fs-13);
-  color: var(--color-text-muted);
+  font-size: var(--fs-12);
+  font-weight: 500;
 }

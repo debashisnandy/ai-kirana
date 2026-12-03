@@ -58,28 +58,98 @@ describe("SettingsRoute", () => {
     expect(localStorage.getItem("vbk_lang")).toBe("bn-IN");
     expect(readShop().preferredLanguage).toBe("bn-IN");
   });
-  it.each([
-    ["success", {}, "Saved"],
-    ["failure", new Error("boom"), "boom"],
-  ])(
-    "clears the last %s message before saving again",
-    async (_, first, text) => {
-      const replies: Record<string, unknown> = { updateShopSettings: first };
-      mockGql(replies);
-      view();
-      save();
-      // The result is a toast now: assert it, dismiss it, then re-save.
-      await waitFor(() => expect(page()).toContain(text));
-      const toastEl = screen
-        .getAllByRole("button", { name: "Dismiss" })
-        .find((b) => b.closest("[role='status'], [role='alert']"));
-      if (toastEl) fireEvent.click(toastEl);
-      await waitFor(() => expect(page()).not.toContain(text));
-      replies.updateShopSettings = () => new Promise(() => {});
-      save();
-      expect(page()).not.toContain(text);
-    },
-  );
+  it("clears the last success toast before saving again", async () => {
+    const replies: Record<string, unknown> = { updateShopSettings: {} };
+    mockGql(replies);
+    view();
+    save();
+    await waitFor(() => expect(page()).toContain("Saved"));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(page()).not.toContain("Saved"));
+    replies.updateShopSettings = () => new Promise(() => {});
+    save();
+    expect(page()).not.toContain("Saved");
+  });
+  it("shows a failure inline, beside Save, and clears it on the next try", async () => {
+    const replies: Record<string, unknown> = {
+      updateShopSettings: new Error("boom"),
+    };
+    mockGql(replies);
+    view();
+    save();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "Save failed. Settings were NOT saved. boom",
+    );
+    // Not a toast, which could cover the Save button until dismissed.
+    expect(
+      screen.getByRole("region", { name: "Notifications" }).textContent,
+    ).toBe("");
+    replies.updateShopSettings = () => new Promise(() => {});
+    save();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("checks the name and the time zone before sending anything", async () => {
+    const calls = mockGql({ updateShopSettings: {} });
+    view();
+    type("   ");
+    fireEvent.change(screen.getByDisplayValue("Asia/Kolkata"), {
+      target: { value: "Mars/Olympus" },
+    });
+    save();
+    expect(screen.getByText("Enter the shop name.")).toBeTruthy();
+    expect(screen.getByText(/does not know this time zone/)).toBeTruthy();
+    expect(
+      screen.getByLabelText("Shop Name").getAttribute("aria-invalid"),
+    ).toBe("true");
+    expect(calls).toHaveLength(0);
+  });
+  it("moves focus to the first field to fix, and links its message", () => {
+    mockGql({ updateShopSettings: {} });
+    view();
+    type("   ");
+    save();
+    const field = screen.getByLabelText("Shop Name");
+    expect(document.activeElement).toBe(field);
+    const error = document.getElementById(
+      field.getAttribute("aria-errormessage") ?? "",
+    );
+    expect(error?.textContent).toBe("Enter the shop name.");
+  });
+  it("accepts a zone with stray spaces, and saves it trimmed", async () => {
+    const calls = mockGql({ updateShopSettings: {} });
+    view();
+    fireEvent.change(screen.getByDisplayValue("Asia/Kolkata"), {
+      target: { value: " Asia/Kathmandu " },
+    });
+    save();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect((calls[0].variables.input as { timezone: string }).timezone).toBe(
+      "Asia/Kathmandu",
+    );
+  });
+  it("keeps what the server kept, not what was typed", async () => {
+    mockGql({ updateShopSettings: { ...TEST_SHOP, ownerName: "Rina Das" } });
+    view();
+    fireEvent.change(screen.getByLabelText("Owner Name"), {
+      target: { value: "" },
+    });
+    save();
+    await waitFor(() => expect(page()).toContain("Saved"));
+    expect(readShop().ownerName).toBe("Rina Das");
+  });
+  it("the Save button waits while saving", async () => {
+    mockGql({ updateShopSettings: () => new Promise(() => {}) });
+    view();
+    save();
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: /Save Settings/ })
+          .getAttribute("aria-busy"),
+      ).toBe("true"),
+    );
+  });
   it("doesn't reload the page", () => {
     mockGql({ updateShopSettings: {} });
     view();

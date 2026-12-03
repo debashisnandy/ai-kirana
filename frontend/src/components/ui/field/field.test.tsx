@@ -12,4 +12,29 @@ describe("Field", () => {
     expect(screen.getByLabelText("Shop name")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("Required");
   });
+  it("links the hint, and then the error, to its control", () => {
+    const { rerender } = render(
+      <Field label="Zone" htmlFor="z" hint="Like Asia/Kolkata">
+        <Input id="z" />
+      </Field>,
+    );
+    const input = screen.getByLabelText("Zone");
+    expect(
+      document.getElementById(input.getAttribute("aria-describedby") ?? "")
+        ?.textContent,
+    ).toBe("Like Asia/Kolkata");
+    rerender(
+      <Field
+        label="Zone"
+        htmlFor="z"
+        hint="Like Asia/Kolkata"
+        error="Unknown zone"
+      >
+        <Input id="z" invalid />
+      </Field>,
+    );
+    const errorId = input.getAttribute("aria-errormessage") ?? "";
+    expect(document.getElementById(errorId)?.textContent).toBe("Unknown zone");
+    expect(input.getAttribute("aria-describedby")).toBe(errorId);
+  });
 });

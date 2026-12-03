@@ -14,16 +14,17 @@
   box-shadow: var(--shadow-hard-md);
   font: 800 var(--fs-15)/1 var(--font-body);
   cursor: pointer;
-  &:disabled {
+  &:disabled,
+  &[aria-disabled="true"] {
     opacity: 0.55;
     cursor: default;
   }
-  &:active:not(:disabled) {
+  &:active:not(:disabled):not([aria-disabled="true"]) {
     box-shadow: 1px 1px 0 var(--color-border);
   }
   @media (prefers-reduced-motion: no-preference) {
     transition: transform var(--motion-press) var(--ease-out);
-    &:active:not(:disabled) {
+    &:active:not(:disabled):not([aria-disabled="true"]) {
       transform: translate(3px, 3px);
     }
   }

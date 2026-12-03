@@ -1,18 +1,78 @@
+@use "../../../design/mixins" as *;
+
+// The margin column is as wide as the paper's red margin rule is far in.
+$margin: 56px;
+
 .ledger {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.ledger__row {
-  padding: var(--space-3);
   border: var(--border);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-hard-sm);
-  background: var(--color-surface-raised);
+  overflow: hidden;
   color: var(--color-text);
-  font-family: var(--font-mono);
+  // Double red margin line, as on a real khata page.
+  background:
+    linear-gradient(
+      to right,
+      transparent calc($margin - 13px),
+      var(--color-margin-line) calc($margin - 13px),
+      var(--color-margin-line) calc($margin - 11px),
+      transparent calc($margin - 11px),
+      transparent calc($margin - 8px),
+      var(--color-margin-line) calc($margin - 8px),
+      var(--color-margin-line) calc($margin - 7px),
+      transparent calc($margin - 7px)
+    ),
+    var(--color-surface-raised);
+  &[data-variant="inset"] {
+    border: none;
+    border-radius: 0;
+  }
+}
+// A row takes focus only when the page moves it there (after an action).
+.ledger__row {
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: -3px;
+  }
+}
+.ledger__row,
+.ledger__head {
+  display: grid;
+  grid-template-columns: $margin minmax(0, 1fr);
+  align-items: center;
+  padding: var(--space-3) var(--space-4) var(--space-3) 0;
+  border-bottom: var(--border-w-thin) solid var(--color-rule);
+  &:last-child {
+    border-bottom: none;
+  }
+}
+// Phones stack each row's columns, so column titles would not line up.
+.ledger__head {
+  display: none;
+  @include from($bp-md) {
+    display: grid;
+  }
+  padding-block: var(--space-2);
+  background: var(--color-surface);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.ledger__margin {
+  padding-inline: var(--space-1) var(--space-4);
+  font: 600 var(--fs-12)/1.2 var(--font-mono);
   font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ledger__body {
+  min-width: 0;
 }

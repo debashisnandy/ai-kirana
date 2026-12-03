@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { gql, OPS } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import { MOCK_DASHBOARD } from "@/lib/mock";
 import { useSession } from "@/lib/session/session-context";
 import { todayISO, type Dashboard } from "@/lib/types";
@@ -8,43 +9,50 @@ interface Response {
   dashboard?: Partial<Dashboard> | null;
 }
 
-/** `isDemo` is stored with the figures: a cached copy can't be recognized by identity. */
-interface DashboardData {
-  dashboard: Dashboard;
-  isDemo: boolean;
-}
-const DEMO_DASHBOARD: DashboardData = {
-  dashboard: MOCK_DASHBOARD,
-  isDemo: true,
+const EMPTY: Dashboard = {
+  totalKhataGivenToday: 0,
+  totalRecoveredToday: 0,
+  openDuesCount: 0,
+  needsReviewCount: 0,
+  improvementScore: null,
+  topDemand: [],
+  latestFeedback: [],
 };
 
 async function getDashboard(
   shopId: string,
   date: string,
-): Promise<DashboardData> {
+  emptyReply: string,
+): Promise<Dashboard> {
   const live = (await gql<Response>(OPS.dashboard, { shopId, date }))
     ?.dashboard;
-  if (!live) return DEMO_DASHBOARD;
-  const dashboard = {
-    ...MOCK_DASHBOARD,
+  // No answer is a failure, not an empty shop: say so instead of inventing data.
+  if (!live) throw new Error(emptyReply);
+  return {
+    ...EMPTY,
     ...live,
-    topDemand: live.topDemand?.length
-      ? live.topDemand
-      : MOCK_DASHBOARD.topDemand,
-    latestFeedback: live.latestFeedback?.length
-      ? live.latestFeedback
-      : MOCK_DASHBOARD.latestFeedback,
+    topDemand: live.topDemand ?? [],
+    latestFeedback: live.latestFeedback ?? [],
   };
-  return { dashboard, isDemo: false };
 }
 
-/** Today's dashboard. Demo data stands in until the request settles or if it fails. */
+/**
+ * Today's dashboard.
+ * - Loading: `dashboard` is null, so the page shows a skeleton, never invented figures.
+ * - Live: the server's figures and lists as they are. An empty list stays empty.
+ * - Failed before any live answer: demo figures, flagged `isDemo`, under a notice.
+ * - Failed after one: the last live figures stay, with the error.
+ */
 export function useDashboard() {
   const { shop } = useSession();
-  const date = todayISO();
+  const { t } = useLanguage();
+  const date = todayISO(shop.timezone);
   const { data, error } = useQuery({
     queryKey: ["dashboard", shop.id, date],
-    queryFn: () => getDashboard(shop.id, date),
+    queryFn: () => getDashboard(shop.id, date, t("common.emptyReply")),
   });
-  return { ...(data ?? DEMO_DASHBOARD), loadError: error };
+  if (data) return { dashboard: data, isDemo: false, loadError: error };
+  if (error)
+    return { dashboard: MOCK_DASHBOARD, isDemo: true, loadError: error };
+  return { dashboard: null, isDemo: false, loadError: null };
 }

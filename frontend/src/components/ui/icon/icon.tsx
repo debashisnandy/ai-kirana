@@ -19,7 +19,8 @@ export type IconName =
   | "spinner"
   | "play"
   | "more"
-  | "spark";
+  | "spark"
+  | "copy";
 
 const PATHS: Record<IconName, string[]> = {
   home: ["M3 11 12 4l9 7", "M6 10v9h12v-9"],
@@ -67,6 +68,7 @@ const PATHS: Record<IconName, string[]> = {
     "M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0",
   ],
   spark: ["M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"],
+  copy: ["M9 9h11v11H9Z", "M5 15H4V4h11v1"],
 };
 
 type Props = Omit<SVGProps<SVGSVGElement>, "name"> & {

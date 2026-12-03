@@ -1,0 +1,139 @@
+@use "../../../design/mixins" as *;
+
+.kpi-row {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  @include from($bp-md) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+}
+
+.dash-card,
+.score-card {
+  min-width: 0;
+  padding: var(--space-4);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+.dash-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.dash-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.dash-card__title {
+  margin: 0;
+  font: 800 var(--fs-17)/1.25 var(--font-display);
+}
+.dash-card__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-sm);
+  font-weight: 700;
+  font-size: var(--fs-14);
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.score-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  box-shadow: var(--shadow-hard-md);
+}
+.score-card__help {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-13);
+  color: var(--color-text-muted);
+}
+
+.restock-list,
+.said-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.restock-list__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-sm);
+  border-bottom: var(--border-w-thin) solid var(--color-rule);
+  &:last-child {
+    border-bottom: none;
+  }
+}
+.restock-list__name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.restock-list__count {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+  color: var(--color-surface-raised);
+  font: 600 var(--fs-13)/1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+// Speech bubbles: the corner nearest the speaker is square.
+.said-list__quote {
+  --said-bg: var(--color-review-bg);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-w) solid var(--color-border);
+  border-radius: var(--radius-md) var(--radius-md) var(--radius-md) 2px;
+  background: var(--said-bg);
+  font-size: var(--fs-14);
+  overflow-wrap: anywhere;
+  &[data-sentiment="NEGATIVE"] {
+    --said-bg: var(--color-danger-bg);
+  }
+  &[data-sentiment="POSITIVE"] {
+    --said-bg: var(--color-ok-bg);
+  }
+}
+.said-list__meta {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-12);
+  font-weight: 700;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.kpi-row__item {
+  display: grid; // the tile fills its cell
+  min-width: 0;
+}

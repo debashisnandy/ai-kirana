@@ -1,0 +1,30 @@
+// A speech bubble: the corner nearest the speaker is square.
+.feedback-bubble {
+  --bubble-bg: var(--color-review-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  height: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border);
+  border-radius: var(--radius-md) var(--radius-md) var(--radius-md) 2px;
+  box-shadow: var(--shadow-hard-sm);
+  background: var(--bubble-bg);
+  color: var(--color-text);
+  &[data-sentiment="NEGATIVE"] {
+    --bubble-bg: var(--color-danger-bg);
+  }
+  &[data-sentiment="POSITIVE"] {
+    --bubble-bg: var(--color-ok-bg);
+  }
+}
+.feedback-bubble__said {
+  font-size: var(--fs-15);
+  overflow-wrap: anywhere;
+}
+.feedback-bubble__meta {
+  margin: 0;
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}

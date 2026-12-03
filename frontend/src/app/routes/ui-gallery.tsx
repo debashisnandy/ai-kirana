@@ -119,7 +119,21 @@ export function UiGalleryRoute() {
           <Sticker tone="neutral">Neutral</Sticker>
         </div>
         <div style={row}>
-          <Stat label="Khata given" value="₹1,240" sub="today" />
+          <Stat label="Plain" value="₹1,240" sub="today" />
+          <Stat
+            tone="highlight"
+            label="Khata given"
+            value="₹4,210"
+            sub="today"
+          />
+          <Stat tone="ok" label="Recovered" value="₹1,850" sub="today" />
+          <Stat tone="info" label="Open dues" value="18" sub="customers" />
+          <Stat
+            tone="attention"
+            label="Needs review"
+            value="3"
+            sub="check these"
+          />
           <ScoreBadge score={72} label="Score" />
           <span key={stampKey}>
             <Stamp enter>PAID</Stamp>{" "}
@@ -205,8 +219,13 @@ export function UiGalleryRoute() {
       <section>
         <h2>Ledger / Waveform</h2>
         <Ledger label="Entries">
-          <Ledger.Row entryId="1">Rina — ₹640 due</Ledger.Row>
-          <Ledger.Row entryId="2">Abdul — ₹200 paid</Ledger.Row>
+          <Ledger.Head margin="Time">Customer — amount</Ledger.Head>
+          <Ledger.Row entryId="1" margin="2:42">
+            Rina — ₹640 due
+          </Ledger.Row>
+          <Ledger.Row entryId="2" margin="3:35">
+            Abdul — ₹200 paid
+          </Ledger.Row>
         </Ledger>
         <p>Static waveform:</p>
         <Waveform />

@@ -1,39 +1,44 @@
 import { useQuery } from "@tanstack/react-query";
 import { gql, OPS } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import { MOCK_DEMAND } from "@/lib/mock";
 import { useSession } from "@/lib/session/session-context";
 import { todayISO, type DemandSignal } from "@/lib/types";
 
-/** `isDemo` is stored with the rows: a cached copy can't be recognized by identity. */
-interface BoardData {
-  rows: DemandSignal[];
-  isDemo: boolean;
-}
-const DEMO_BOARD: BoardData = { rows: MOCK_DEMAND, isDemo: true };
-
 async function getDemandBoard(
   shopId: string,
   date: string,
-): Promise<BoardData> {
-  const r = await gql<{ demandBoard?: DemandSignal[] }>(OPS.demand, {
+  emptyReply: string,
+): Promise<DemandSignal[]> {
+  const r = await gql<{ demandBoard?: DemandSignal[] | null }>(OPS.demand, {
     shopId,
     period: "DAILY",
     date,
   });
-  return r?.demandBoard?.length
-    ? { rows: r.demandBoard, isDemo: false }
-    : DEMO_BOARD;
+  // No answer is a failure; an empty board is an empty board.
+  if (!r || !Array.isArray(r.demandBoard)) throw new Error(emptyReply);
+  return r.demandBoard;
 }
 
 export const demandKey = (shopId: string, date: string) =>
   ["demand", shopId, date] as const;
 
+/**
+ * Today's demand board. Loading: no rows (the page shows a skeleton). Live: the
+ * shop's rows, empty included. Failed before any live answer: demo rows, `isDemo`.
+ */
 export function useDemandBoard() {
   const { shop } = useSession();
-  const date = todayISO();
+  const { t } = useLanguage();
+  const date = todayISO(shop.timezone);
   const { data, error } = useQuery({
     queryKey: demandKey(shop.id, date),
-    queryFn: () => getDemandBoard(shop.id, date),
+    queryFn: () => getDemandBoard(shop.id, date, t("common.emptyReply")),
   });
-  return { ...(data ?? DEMO_BOARD), loadError: error };
+  return {
+    rows: data ?? (error ? MOCK_DEMAND : []),
+    isDemo: !data && !!error,
+    isLoading: !data && !error,
+    loadError: error,
+  };
 }

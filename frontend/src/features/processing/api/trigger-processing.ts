@@ -26,11 +26,13 @@ export function useTriggerProcessing() {
     mutationFn: async () => {
       const r = await gql<{ triggerProcessing?: ProcessingJob | null } | null>(
         OPS.trigger,
-        { shopId: shop.id, date: todayISO() },
+        { shopId: shop.id, date: todayISO(shop.timezone) },
       );
       if (!r?.triggerProcessing) throw new Error(t("common.emptyReply"));
       return r.triggerProcessing;
     },
+    // A run rewrites the day's khata, demand, feedback and reports.
+    onSuccess: () => queryClient.invalidateQueries(),
   });
   function trigger() {
     // Asked directly: `isPending` is one render behind a fast double tap.

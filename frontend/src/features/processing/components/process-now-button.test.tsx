@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { todayISO } from "@/lib/types";
 import { mockGql } from "@/testing/mock-gql";
-import { renderPage } from "@/testing/render-page";
+import { renderPage, TEST_SHOP } from "@/testing/render-page";
 import { ProcessNowButton } from "./process-now-button";
 
 // Moved from the dashboard tests: Process Now now lives in the app shell.
@@ -29,7 +29,7 @@ describe("ProcessNowButton", () => {
     expect(calls.filter((c) => c.field === "triggerProcessing")).toEqual([
       {
         field: "triggerProcessing",
-        variables: { shopId: "shop-9", date: todayISO() },
+        variables: { shopId: "shop-9", date: todayISO(TEST_SHOP.timezone) },
       },
     ]);
     finish({ state: "DONE", message: "2 chunks" });

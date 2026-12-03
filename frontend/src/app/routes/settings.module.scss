@@ -1,0 +1,40 @@
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.settings__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: 40rem;
+}
+.settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-md);
+  background: var(--color-surface-raised);
+}
+.settings__legend {
+  padding: 0 var(--space-2);
+  font: 800 var(--fs-17)/1.2 var(--font-display);
+}
+// The options list every Indian script: the platform's fonts draw them, so no
+// self-hosted face is downloaded for a script the owner doesn't use.
+.settings__form select {
+  font-family: system-ui, sans-serif;
+}
+.settings__note {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--color-text-muted);
+}
+.settings__actions {
+  display: flex;
+}

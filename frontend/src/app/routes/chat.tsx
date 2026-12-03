@@ -1,61 +1,126 @@
-import { useState, type FormEvent } from "react";
-import { PageHead } from "@/components/page-head/page-head";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { PageHeader } from "@/components/page-header/page-header";
+import { Button } from "@/components/ui/button/button";
+import { EmptyState } from "@/components/ui/empty-state/empty-state";
+import { Input } from "@/components/ui/input/input";
+import { Notice } from "@/components/ui/notice/notice";
+import { Skeleton } from "@/components/ui/skeleton/skeleton";
+import { Spinner } from "@/components/ui/spinner/spinner";
 import { ChatBubble } from "@/features/chat/components/chat-bubble";
 import { useChat } from "@/features/chat/hooks/use-chat";
+import { errorMessage } from "@/lib/errors";
 import { useLanguage } from "@/lib/i18n";
+import s from "./chat.module.scss";
 
 export function ChatRoute() {
   const { t } = useLanguage();
-  const { messages: msgs, send: ask } = useChat();
+  const {
+    messages,
+    isLoading,
+    historyError,
+    waiting,
+    error,
+    send: ask,
+  } = useChat();
   const [q, setQ] = useState("");
+  const inputId = useId();
+  const thread = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLInputElement>(null);
+  // Keep the newest message in view as the conversation grows, unless the owner
+  // has scrolled up to read something.
+  const atBottom = useRef(true);
+  useEffect(() => {
+    const el = thread.current;
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+  }, [messages.length, waiting]);
   function send(e: FormEvent) {
     e.preventDefault();
     if (!q.trim()) return;
     ask(q);
     setQ("");
   }
+  const suggest = (text: string) => {
+    setQ(text);
+    box.current?.focus();
+  };
   return (
-    <div>
-      <PageHead title={t("chat.title")} sub={t("chat.sub")} />
-      <div className="card">
+    <div className={s.chat}>
+      <PageHeader title={t("chat.title")} sub={t("chat.sub")} />
+      {historyError ? (
+        <Notice tone="warning">
+          {t("chat.historyFailed", { error: errorMessage(historyError) })}
+        </Notice>
+      ) : null}
+      {isLoading ? (
+        <Skeleton rows={3} label={t("chat.loading")} />
+      ) : (
+        // A log: screen readers announce each new message as it arrives.
         <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 10,
-            maxHeight: 420,
-            overflow: "auto",
+          ref={thread}
+          className={s.chat__thread}
+          role="log"
+          aria-live="polite"
+          aria-label={t("chat.thread")}
+          tabIndex={0}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            atBottom.current =
+              el.scrollHeight - el.scrollTop - el.clientHeight < 48;
           }}
         >
-          {msgs.map((m) => (
-            <ChatBubble key={m.id} message={m} />
-          ))}
+          {messages.length === 0 && waiting === 0 ? (
+            <EmptyState icon="spark" title={t("chat.empty")} />
+          ) : (
+            <ul className={s.chat__list}>
+              {messages.map((m) => (
+                <ChatBubble key={m.id} message={m} />
+              ))}
+              {waiting > 0 ? (
+                // Motion #4: a pending bubble holds the reply's place.
+                <li className={s.chat__pending}>
+                  <Spinner size="sm" label={t("chat.thinking")} />
+                  <span aria-hidden="true">{t("chat.thinking")}</span>
+                </li>
+              ) : null}
+            </ul>
+          )}
         </div>
-        <form
-          onSubmit={send}
-          style={{ display: "flex", gap: 8, marginTop: 14 }}
-        >
-          <input
-            className="input"
+      )}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <form onSubmit={send} className={s.chat__form}>
+        <label htmlFor={inputId} className={s["chat__visually-hidden"]}>
+          {t("chat.label")}
+        </label>
+        <span className={s.chat__field}>
+          <Input
+            ref={box}
+            id={inputId}
             value={q}
+            autoComplete="off"
             onChange={(e) => setQ(e.target.value)}
             placeholder={t("chat.placeholder")}
           />
-          <button className="btn">{t("chat.send")}</button>
-        </form>
-        <div
-          style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}
-        >
-          {[t("chat.q1"), t("chat.q2"), t("chat.q3")].map((s) => (
-            <button
-              key={s}
-              className="btn btn--sm btn--ghost"
-              onClick={() => setQ(s)}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
+        </span>
+        <Button type="submit" icon="spark">
+          {t("chat.send")}
+        </Button>
+      </form>
+      <div
+        className={s.chat__suggest}
+        aria-label={t("chat.suggestions")}
+        role="group"
+      >
+        {[t("chat.q1"), t("chat.q2"), t("chat.q3")].map((text) => (
+          <Button
+            key={text}
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => suggest(text)}
+          >
+            {text}
+          </Button>
+        ))}
       </div>
     </div>
   );
