@@ -1,0 +1,7 @@
+{
+  "name": "no-speech",
+  "description": "Silence or background noise only. Transcript must be empty and no record may be created.",
+  "language": "hi-IN",
+  "lines": [],
+  "expected": {"khata": [], "demand": [], "feedback": []}
+}

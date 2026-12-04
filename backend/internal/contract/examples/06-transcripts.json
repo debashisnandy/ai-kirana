@@ -1,0 +1,36 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard"
+  ],
+  "description": "Sessions of the day with the native-script transcript (evidence).",
+  "kind": "graphql",
+  "name": "06-transcripts",
+  "readOnly": true,
+  "request": {
+    "query": "query Transcripts($shopId: ID!, $date: Date!) { transcripts(shopId: $shopId, date: $date) { id date language status transcript audioChunkIds } }",
+    "variables": {
+      "date": "2026-12-04",
+      "shopId": "shop-1"
+    }
+  },
+  "response": {
+    "data": {
+      "transcripts": [
+        {
+          "audioChunkIds": [
+            "chunk-1"
+          ],
+          "date": "2026-12-04",
+          "deviceId": "device-1",
+          "excerptAudioPath": null,
+          "id": "sess-2",
+          "language": "bn-IN",
+          "shopId": "shop-1",
+          "status": "DONE",
+          "transcript": "[A/customer] দাদা, দুই কেজি চাল আর এক লিটার সরষের তেল দিন।\n[B/shopkeeper] রমেশদা, ৪৫০ টাকা খাতায় লিখে রাখলাম।\n[A/customer] মাসের শেষে দিয়ে দেব। Horlicks আছে?\n[B/shopkeeper] Horlicks স্টক শেষ, কাল আনিয়ে রাখব।\n[A/customer] এবারের চিনিটা ভালো না।"
+        }
+      ]
+    }
+  }
+}

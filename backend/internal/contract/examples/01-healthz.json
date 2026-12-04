@@ -1,0 +1,21 @@
+{
+  "auth": false,
+  "consumers": [
+    "dashboard",
+    "mobile",
+    "agent"
+  ],
+  "description": "Liveness. mock=true means a provider is the offline Mock; clients must show a banner.",
+  "kind": "rest",
+  "name": "01-healthz",
+  "readOnly": true,
+  "request": {
+    "method": "GET",
+    "path": "/healthz"
+  },
+  "response": {
+    "gemini": "fake",
+    "mock": false,
+    "status": "ok"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "bn-credit-ramesh",
+  "description": "Bengali. Credit of 450 taka for Ramesh, Horlicks out of stock, negative feedback on sugar.",
+  "language": "bn-IN",
+  "lines": [
+    {"speaker": "A", "role": "CUSTOMER", "text": "দাদা, দুই কেজি চাল আর এক লিটার সরষের তেল দিন।", "overlap": false},
+    {"speaker": "B", "role": "SHOPKEEPER", "text": "রমেশদা, ৪৫০ টাকা খাতায় লিখে রাখলাম।", "overlap": false},
+    {"speaker": "A", "role": "CUSTOMER", "text": "মাসের শেষে দিয়ে দেব। Horlicks আছে?", "overlap": false},
+    {"speaker": "B", "role": "SHOPKEEPER", "text": "Horlicks স্টক শেষ, কাল আনিয়ে রাখব।", "overlap": false},
+    {"speaker": "A", "role": "CUSTOMER", "text": "এবারের চিনিটা ভালো না।", "overlap": false}
+  ],
+  "expected": {
+    "khata": [
+      {"customerName": "Ramesh", "type": "CREDIT", "items": [{"name": "rice", "quantity": "2 kg"}, {"name": "mustard oil", "quantity": "1 litre"}], "amount": 450, "dueHint": "month end", "excerpt": "রমেশদা, ৪৫০ টাকা খাতায় লিখে রাখলাম।", "confidence": 0.9}
+    ],
+    "demand": [
+      {"itemName": "Horlicks", "excerpt": "Horlicks স্টক শেষ, কাল আনিয়ে রাখব।", "confidence": 0.9}
+    ],
+    "feedback": [
+      {"category": "QUALITY", "sentiment": "NEGATIVE", "text": "Customer said the sugar is not good this time.", "excerpt": "এবারের চিনিটা ভালো না।", "confidence": 0.85}
+    ]
+  }
+}

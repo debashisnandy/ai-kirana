@@ -1,0 +1,23 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "mobile"
+  ],
+  "description": "Owner approves one record. kind is KHATA, DEMAND or FEEDBACK. Only approved khata changes a balance.",
+  "kind": "graphql",
+  "name": "07-confirm-extraction",
+  "readOnly": false,
+  "request": {
+    "query": "mutation Confirm($id: ID!, $kind: ExtractionKind!) { confirmExtraction(id: $id, kind: $kind) }",
+    "variables": {
+      "id": "{{pendingKhataId}}",
+      "kind": "KHATA"
+    }
+  },
+  "response": {
+    "data": {
+      "confirmExtraction": true
+    }
+  }
+}

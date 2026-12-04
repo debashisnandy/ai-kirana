@@ -1,0 +1,37 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "agent"
+  ],
+  "description": "Customer comments by category and sentiment.",
+  "kind": "graphql",
+  "name": "11-feedback-board",
+  "readOnly": true,
+  "request": {
+    "query": "query Feedback($shopId: ID!, $period: Period!, $date: Date!) { feedbackBoard(shopId: $shopId, period: $period, date: $date) { id category sentiment text excerpt confidence } }",
+    "variables": {
+      "date": "2026-12-04",
+      "period": "DAILY",
+      "shopId": "shop-1"
+    }
+  },
+  "response": {
+    "data": {
+      "feedbackBoard": [
+        {
+          "category": "QUALITY",
+          "confidence": 0.85,
+          "createdAt": "2026-12-04T16:18:23Z",
+          "excerpt": "এবারের চিনিটা ভালো না।",
+          "id": "fb-sess-2-0",
+          "needsReview": false,
+          "sentiment": "NEGATIVE",
+          "sessionId": "sess-2",
+          "shopId": "shop-1",
+          "text": "Customer said the sugar is not good this time."
+        }
+      ]
+    }
+  }
+}

@@ -44,6 +44,7 @@ vendor/
 backend/data/
 !backend/data/.gitkeep
 data/
+!backend/internal/fixtures/data/
 *.db
 *.sqlite
 *.sqlite3
@@ -93,3 +94,16 @@ Desktop.ini
 .turbo/
 out/
 build/
+
+# Python (agent)
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example

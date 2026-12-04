@@ -360,7 +360,7 @@ Authorization: Bearer <JWT>
   { "chunkId": "uuid", "status": "RECEIVED", "chunkSeq": 12, "clientChunkId": "uuid-or-null", "duplicate": false }
   ```
   Server side effects: bytes written to `backend/data/audio/<shopId>/<date>/<chunkId>.<ext>`, one `audio_chunks` row (`status = RECEIVED`), `devices.last_seen_at` updated. The client may now delete its local copy.
-- **Duplicate — `200 OK`** (same `deviceId` + `chunkSeq` + shop-day, or same `checksum` for that device/day): returns the existing `chunkId` with `"duplicate": true`. **Not an error** — safe to retry uploads blindly. No second row, no second file.
+- **Duplicate — `200 OK`** (same `deviceId` + `chunkSeq` + shop-day **with the same bytes**, or same `checksum` for that device/day): returns the existing `chunkId` with `"duplicate": true`. **Not an error** — safe to retry uploads blindly. No second row, no second file.
 
 ### 5.4 Error responses
 
@@ -372,6 +372,7 @@ All errors: `{ "error": { "code": "...", "message": "..." } }` with these codes/
 | 401 | `UNAUTHENTICATED` | Missing/expired/invalid JWT |
 | 403 | `FORBIDDEN` | `shopId`/`deviceId` not owned by the JWT's shop |
 | 409 | `CHECKSUM_MISMATCH` | Recomputed sha256 ≠ `checksum` (client should re-send the chunk, not a new seq) |
+| 409 | `CHUNK_CONFLICT` | Same `deviceId` + `chunkSeq` + shop-day already stored with **different** bytes. Not an acknowledgement: the client keeps the chunk and alerts (prototype v1, §11.2) |
 | 413 | `TOO_LARGE` | File > 10 MB |
 | 415 | `UNSUPPORTED_CODEC` | Codec outside `audio/webm`, `audio/wav`, `audio/ogg`, `audio/mpeg` |
 | 500 | `INTERNAL` | Storage/DB failure — client retries with backoff |
@@ -621,3 +622,45 @@ Improvement Score v1 formula (locked weights, plan.md S9): sentiment trend 30%, 
 - No app code exists yet by design: this document is the deliverable of the agreement step. F1 scaffolding starts only after this contract is accepted.
 
 *Agreed: Member 1 (Frontend Design) -- Vite React TS, SCSS/BEM, 3D-looking UI, pages/lib/graphql as S7.3. Member 3 (Backend) -- Go + gqlgen, REST ingest, Sarvam mock/real seam, nightly + Process-Now pipeline as S7.2/S6.*
+
+---
+
+## 11. Prototype v1 contract (frozen 4 Dec 2026, hackathon build)
+
+> **Status: frozen.** This section supersedes §6 (Sarvam mock) and any rule above that conflicts with it. Lanes A (backend/dashboard), C (Gemini Enterprise agent) and D (mobile) build against it in parallel (execution-plan §3). A change needs agreement from all three lanes.
+
+### 11.1 Source of truth
+
+The machine-readable contract is [`backend/internal/contract/examples/`](../backend/internal/contract/examples/): one JSON file per call with the request, an example response, `auth`, `readOnly` and `consumers`. The backend test `TestContract_ExamplesMatchServer_EndToEndWithFakeGemini` runs every file in order against the real handler and fails on any shape drift. Regenerate example responses only after an agreed change: `go test ./cmd/server -run TestContract -update`.
+
+| # | Call | Kind | Auth | Read-only | Consumers |
+|---|---|---|---|---|---|
+| 01 | `GET /healthz` → `{status, mock, gemini}` | REST | no | yes | dashboard, mobile, agent |
+| 02 | `login(email, password)` → `{token, expiresAt, shop}` | GraphQL mutation | no | — | dashboard, mobile, agent |
+| 03 | `POST /api/upload/chunk` (multipart) | REST | yes | no | dashboard, mobile |
+| 04 | `triggerProcessing(shopId, date)` → `JobStatus` | GraphQL mutation | yes | no | dashboard, mobile |
+| 05 | `needsReview(shopId)` → `[KhataEntry]` | GraphQL query | yes | yes | dashboard, mobile, agent |
+| 06 | `transcripts(shopId, date)` → `[Session]` | GraphQL query | yes | yes | dashboard |
+| 07 | `confirmExtraction(id, kind)` → `Boolean` | GraphQL mutation | yes | no | dashboard, mobile |
+| 08 | `customerDues(shopId)` → `[CustomerDue]` | GraphQL query | yes | yes | dashboard, mobile, agent |
+| 09 | `khataLedger(shopId)` → `[KhataEntry]` | GraphQL query | yes | yes | dashboard, agent |
+| 10 | `demandBoard(shopId, period, date)` → `[DemandSignal]` | GraphQL query | yes | yes | dashboard, agent |
+| 11 | `feedbackBoard(shopId, period, date)` → `[FeedbackEntry]` | GraphQL query | yes | yes | dashboard, agent |
+| 12 | `dashboard(shopId, date)` → `Dashboard` | GraphQL query | yes | yes | dashboard, mobile, agent |
+| 13 | `dismissExtraction(id, kind)` → `Boolean` | GraphQL mutation | yes | no | dashboard, mobile |
+
+### 11.2 Behaviour rules (all lanes)
+
+1. **Every new khata record is pending** (`needsReview: true`, `confirmed: false`) until the owner calls `confirmExtraction` (ADR-018). Only confirmed records count in `customerDues`.
+2. **No sample data.** If transcription or analysis fails, the job is `state: FAILED` and no records are created for that session (ADR-016, ADR-036). Clients show "Report delayed — retry", never an empty or invented report.
+3. **`/healthz`**: `mock: true` means a provider is the offline Mock. `gemini` is `"google"` (live), `"fake"` (local fake-gemini: real code path, canned model output) or `"mock"`. Clients must show a visible banner for `mock` and `fake` (ADR-036).
+4. **Evidence.** `excerpt` is copied word for word from the native-script transcript; records whose excerpt is not in the transcript are dropped by the backend (ADR-021).
+5. **`amount` may be `null`** when it was unclear in speech. Clients must render "amount unclear" and must not show 0.
+6. **Upload acknowledgement.** HTTP 201, or HTTP 200 with `duplicate: true`, both mean "stored": the client may delete its local copy. Any other status keeps the chunk queued. `checksum` is lowercase hex SHA-256 of the file bytes; a mismatch returns 409 `CHECKSUM_MISMATCH`. Reusing a `chunkSeq` (same device and date) with **different** bytes returns 409 `CHUNK_CONFLICT` and is not an acknowledgement: keep the chunk and alert. `deviceId` must be non-blank and `chunkSeq` an integer ≥ 0 (else 400). A token may upload only to its own shop (else 403).
+7. **Agent (Lane C) uses only `readOnly` calls** plus `login`. It never calls a mutation (ADR-021, ADR-026).
+8. **Shop isolation.** A token may only address its own shop: another `shopId` returns `FORBIDDEN`; a record id that belongs to another shop returns `NOT_FOUND` (its existence is not revealed).
+9. **Errors.** GraphQL errors return `{"errors":[{"message", "extensions":{"code"}}]}` with codes `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `BAD_USER_INPUT`, `UNAVAILABLE` (assistant/model temporarily down).
+
+### 11.3 Local test backend
+
+`docker compose up -d --build` starts `fake-gemini` (:8090), `backend` (:8080) and `frontend` (:5173). The backend runs the real Gemini code path against `fake-gemini`, which returns the golden fixtures in [`backend/internal/fixtures/data/`](../backend/internal/fixtures/data/). Upload a file whose bytes are `FIXTURE:<name>` to select a fixture (`hi-credit-suresh`, `bn-credit-ramesh`, `hi-unclear-amount`, `no-speech`). Failure injection for QA: `POST http://localhost:8090/__admin/failures {"mode":"503","count":1}` (modes: `429`, `500`, `503`, `400`, `empty`, `blocked`, `invalid_json`, `delay`).

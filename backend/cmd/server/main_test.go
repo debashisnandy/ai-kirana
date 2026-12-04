@@ -219,15 +219,20 @@ func TestProcessIdempotent(t *testing.T) {
 	}
 	app.Process(context.Background(), "shop-1", date)
 	t1, c1 := counts()
-	if t1 != 2 || c1 != 1 {
-		t.Fatalf("after run1: khata total=%d confirmed=%d, want 2/1 (0.88 confirmed + 0.42 review)", t1, c1)
+	if t1 != 2 || c1 != 0 {
+		t.Fatalf("after run1: khata total=%d confirmed=%d, want 2/0 (ADR-018: every khata waits for the owner)", t1, c1)
 	}
-	// Owner confirms + pays the confirmed entry; re-run must preserve it.
+	if got := CustomerDues(s, "shop-1"); len(got) != 0 {
+		t.Fatalf("pending khata must not change dues, got %v", got)
+	}
+	// Owner approves + records payment on the high-confidence entry; re-run must preserve it.
 	for _, k := range s.Khata {
-		if k.Confirmed {
+		if k.Confidence >= threshold {
+			k.Confirmed, k.NeedsReview = true, false
 			k.PaidAmount = f64p(450)
 		}
 	}
+	t1, c1 = counts()
 	app.Process(context.Background(), "shop-1", date)
 	t2, c2 := counts()
 	if t2 != t1 || c2 != c1 {

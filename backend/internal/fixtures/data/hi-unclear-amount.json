@@ -1,0 +1,17 @@
+{
+  "name": "hi-unclear-amount",
+  "description": "Hindi. Credit for Ramesh with an unclear amount and overlapping speech: amount must be null and the record must need review.",
+  "language": "hi-IN",
+  "lines": [
+    {"speaker": "A", "role": "CUSTOMER", "text": "दो किलो चीनी और एक साबुन, खाते में लिख देना।", "overlap": false},
+    {"speaker": "B", "role": "SHOPKEEPER", "text": "ठीक है रमेश जी, [unclear] रुपये लिख दिए।", "overlap": true},
+    {"speaker": "C", "role": "UNKNOWN", "text": "[unclear]", "overlap": true}
+  ],
+  "expected": {
+    "khata": [
+      {"customerName": "Ramesh", "type": "CREDIT", "items": [{"name": "sugar", "quantity": "2 kg"}, {"name": "soap", "quantity": "1"}], "amount": null, "dueHint": null, "excerpt": "ठीक है रमेश जी, [unclear] रुपये लिख दिए।", "confidence": 0.4}
+    ],
+    "demand": [],
+    "feedback": []
+  }
+}

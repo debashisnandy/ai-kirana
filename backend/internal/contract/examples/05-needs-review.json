@@ -1,0 +1,56 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "mobile",
+    "agent"
+  ],
+  "description": "Records waiting for the owner. Every new khata record is here until approved (ADR-018).",
+  "kind": "graphql",
+  "name": "05-needs-review",
+  "readOnly": true,
+  "request": {
+    "query": "query NeedsReview($shopId: ID!) { needsReview(shopId: $shopId) { id customer { id name } type amount items { name quantity } dueHint excerpt confidence needsReview confirmed sessionId createdAt } }",
+    "variables": {
+      "shopId": "shop-1"
+    }
+  },
+  "response": {
+    "data": {
+      "needsReview": [
+        {
+          "amount": 450,
+          "confidence": 0.9,
+          "confirmed": false,
+          "createdAt": "2026-12-04T16:18:23Z",
+          "customer": {
+            "id": "cust-4",
+            "name": "Ramesh",
+            "shopId": "shop-1",
+            "totalDue": 0
+          },
+          "dueHint": "month end",
+          "excerpt": "রমেশদা, ৪৫০ টাকা খাতায় লিখে রাখলাম।",
+          "id": "khata-sess-2-0",
+          "items": [
+            {
+              "name": "rice",
+              "quantity": "2 kg",
+              "unitPrice": null
+            },
+            {
+              "name": "mustard oil",
+              "quantity": "1 litre",
+              "unitPrice": null
+            }
+          ],
+          "needsReview": true,
+          "paidAmount": null,
+          "sessionId": "sess-2",
+          "shopId": "shop-1",
+          "type": "CREDIT"
+        }
+      ]
+    }
+  }
+}
