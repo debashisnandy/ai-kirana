@@ -5,8 +5,11 @@
   // Phones: shares the row with Process Now, or fills its own row when narrow.
   flex: 1 1 9rem;
   min-width: 7.5rem;
+  // A width rather than a flex-basis: the header row is sized from it, so the
+  // row and its items agree and Process Now isn't squeezed onto two lines.
   @include from($bp-md) {
-    flex: 0 1 11rem;
+    flex: 0 1 auto;
+    width: 11rem;
   }
   // The options list every Indian script. system-ui draws them with the
   // platform's fonts instead of downloading every self-hosted face.

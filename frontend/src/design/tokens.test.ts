@@ -23,11 +23,11 @@ const primitives = new Set([...known].filter((t) => PALETTE.test(t)));
 const lint = (source: string) =>
   lintStyles(source, { known, primitives, loadPaths: [DESIGN] });
 
-// Everything except tokens.css itself and the legacy stylesheets (gone in Phase 6).
+// Every stylesheet except tokens.css itself.
 const sheets = readdirSync(SRC, { recursive: true, encoding: "utf8" })
   .map((f) => f.replaceAll("\\", "/"))
   .filter((f) => /\.(css|scss)$/.test(f))
-  .filter((f) => f !== "design/tokens.css" && !f.startsWith("styles/"));
+  .filter((f) => f !== "design/tokens.css");
 
 describe("token lint", () => {
   it.each([

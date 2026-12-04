@@ -38,10 +38,16 @@
   box-shadow: var(--shadow-hard-md);
   background: var(--color-surface-raised);
 }
+// The title drops under the badge when there is no room beside it.
 .reports__score-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
+}
+.reports__score-text {
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 .reports__title {
   margin: 0;

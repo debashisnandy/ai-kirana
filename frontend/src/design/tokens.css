@@ -92,6 +92,8 @@
   --font-mono:
     "IBM Plex Mono", var(--font-indic), ui-monospace, monospace; /* money + counts */
 
+  /* Ledger margin: 56px, wider when the text is larger so "21:06" stays on one line. */
+  --ledger-margin: max(56px, calc(3 * var(--fs-12) + 20px));
   --tap-min: 52px; /* kept from the current $tap: counter use, thumbs */
   --tap-sm: 44px;
 
@@ -106,6 +108,9 @@
   --motion-enter: 200ms;
   --motion-modal: 250ms;
   --motion-toast: 400ms;
+  /* Loops: only while something is happening (loading, recording). */
+  --motion-loop-pulse: 1.2s; /* Skeleton, reduced-motion Spinner */
+  --motion-loop-wave: 0.9s; /* recording waveform */
 }
 
 :root:lang(hi),

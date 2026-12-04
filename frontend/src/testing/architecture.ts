@@ -3,7 +3,7 @@ import ts from "typescript";
 
 /** What each area may import. Anything not listed is a mistake, new folders included. */
 const ALLOWED: Record<string, readonly string[]> = {
-  main: ["app", "design", "styles"],
+  main: ["app", "design"],
   app: [
     "app",
     "components",
@@ -23,7 +23,6 @@ const ALLOWED: Record<string, readonly string[]> = {
   utils: ["utils"],
   design: ["design"],
   testing: ["testing", "components", "ui", "lib", "utils"],
-  styles: [],
 };
 const DECLARATIONS = new Set(["vite-env.d.ts"]);
 

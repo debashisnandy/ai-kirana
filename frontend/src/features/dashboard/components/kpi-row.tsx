@@ -21,12 +21,14 @@ export function KpiRow({ given, recovered, openDues, review }: Props) {
   ];
   return (
     // A list, so screen readers hear four separate figures.
-    <ul className={s["kpi-row"]}>
-      {tiles.map(([tone, label, value, sub]) => (
-        <li key={tone} className={s["kpi-row__item"]}>
-          <Stat tone={tone} label={label} value={value} sub={sub} />
-        </li>
-      ))}
-    </ul>
+    <div className={s.kpi}>
+      <ul className={s["kpi-row"]}>
+        {tiles.map(([tone, label, value, sub]) => (
+          <li key={tone} className={s["kpi-row__item"]}>
+            <Stat tone={tone} label={label} value={value} sub={sub} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

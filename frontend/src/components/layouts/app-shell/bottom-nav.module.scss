@@ -1,7 +1,8 @@
 @use "../../../design/mixins" as *;
 
 // Item height: 52px, or taller when the text is larger (the label is in rem):
-// icon + gap + one label line + padding + borders.
+// icon + gap + one label line + padding + borders. Labels stay on one line
+// (use-fit-labels shrinks them to fit), so one line is all the bar needs.
 $item: max(
   var(--tap-min),
   calc(
@@ -12,6 +13,7 @@ $item: max(
 $bar: calc(var(--space-2) + #{$item} + var(--border-w));
 
 .bottom-nav {
+  --label-fit: 1; // set inline by use-fit-labels when the labels must shrink
   position: fixed;
   z-index: 50; // under the toaster (60)
   inset-inline: 0;
@@ -72,8 +74,13 @@ $bar: calc(var(--space-2) + #{$item} + var(--border-w));
     outline-offset: -2px;
   }
 }
+// One line, never broken inside a word. When a label is too wide for its slot
+// (long words, large text, narrow phones), use-fit-labels sets --label-fit on
+// the bar and every label shrinks by the same factor. The ellipsis is only a
+// last resort below 10px. The accessible name is always whole.
 .bottom-nav__label {
   max-width: 100%;
+  font-size: calc(var(--fs-12) * var(--label-fit));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

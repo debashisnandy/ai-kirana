@@ -1,7 +1,8 @@
 @use "../../../design/mixins" as *;
 
-// The margin column is as wide as the paper's red margin rule is far in.
-$margin: 56px;
+// The margin column is as wide as the paper's red margin rule is far in
+// (--ledger-margin: 56px, wider at large text sizes).
+$margin: var(--ledger-margin);
 
 .ledger {
   list-style: none;

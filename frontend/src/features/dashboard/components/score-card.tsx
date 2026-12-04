@@ -12,7 +12,7 @@ export function ScoreCard({ score }: { score: number | null }) {
       {score === null ? null : (
         <ScoreBadge score={score} label={t("dash.score")} />
       )}
-      <div>
+      <div className={s["score-card__text"]}>
         <h2 id={titleId} className={s["dash-card__title"]}>
           {t("dash.score")}
         </h2>

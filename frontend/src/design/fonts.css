@@ -8,7 +8,9 @@
   font-weight: 200 800;
   font-display: swap;
   src: url("/fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @font-face {
@@ -16,8 +18,12 @@
   font-style: normal;
   font-weight: 200 800;
   font-display: swap;
-  src: url("/fonts/bricolage-grotesque-latin-ext-wght-normal.woff2") format("woff2");
-  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113;
+  src: url("/fonts/bricolage-grotesque-latin-ext-wght-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC,
+    U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB,
+    U+20AD-20C0, U+2113;
 }
 
 @font-face {
@@ -26,7 +32,9 @@
   font-weight: 600;
   font-display: swap;
   src: url("/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @font-face {
@@ -35,7 +43,10 @@
   font-weight: 600;
   font-display: swap;
   src: url("/fonts/ibm-plex-mono-latin-ext-600-normal.woff2") format("woff2");
-  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113;
+  unicode-range:
+    U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC,
+    U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB,
+    U+20AD-20C0, U+2113;
 }
 
 @font-face {
@@ -62,7 +73,9 @@
   font-weight: 400;
   font-display: swap;
   src: url("/fonts/tiro-bangla-decorative.woff2") format("woff2");
-  unicode-range: U+0020, U+0986, U+0995, U+0996, U+099C, U+09A4, U+09AC, U+09AE, U+09B0, U+09B2, U+09B8, U+09B9, U+09BE, U+09BF, U+09C7;
+  unicode-range:
+    U+0020, U+0986, U+0995, U+0996, U+099C, U+09A4, U+09AC, U+09AE, U+09B0,
+    U+09B2, U+09B8, U+09B9, U+09BE, U+09BF, U+09C7;
 }
 
 @font-face {
@@ -70,7 +83,8 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/noto-sans-devanagari-devanagari-wght-normal.woff2") format("woff2");
+  src: url("/fonts/noto-sans-devanagari-devanagari-wght-normal.woff2")
+    format("woff2");
   unicode-range: U+0900-097F, U+A8E0-A8FF;
 }
 
@@ -106,7 +120,8 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/noto-sans-malayalam-malayalam-wght-normal.woff2") format("woff2");
+  src: url("/fonts/noto-sans-malayalam-malayalam-wght-normal.woff2")
+    format("woff2");
   unicode-range: U+0964-0965, U+0D00-0D7F;
 }
 
@@ -115,7 +130,8 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/noto-sans-gujarati-gujarati-wght-normal.woff2") format("woff2");
+  src: url("/fonts/noto-sans-gujarati-gujarati-wght-normal.woff2")
+    format("woff2");
   unicode-range: U+0964-0965, U+0A80-0AFF;
 }
 
@@ -124,7 +140,8 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/noto-sans-gurmukhi-gurmukhi-wght-normal.woff2") format("woff2");
+  src: url("/fonts/noto-sans-gurmukhi-gurmukhi-wght-normal.woff2")
+    format("woff2");
   unicode-range: U+0964-0965, U+0A01-0A76;
 }
 
@@ -144,6 +161,7 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/noto-sans-malayalam-malayalam-wght-normal.woff2") format("woff2");
+  src: url("/fonts/noto-sans-malayalam-malayalam-wght-normal.woff2")
+    format("woff2");
   unicode-range: U+0964-0965, U+0D00-0D7F, U+200C-200D;
 }

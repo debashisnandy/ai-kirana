@@ -8,7 +8,7 @@
   height: 20px;
   border-radius: var(--radius-sm);
   background: var(--color-info);
-  animation: pulse 1.2s ease-in-out infinite;
+  animation: pulse var(--motion-loop-pulse) ease-in-out infinite;
 }
 @keyframes pulse {
   0%,
