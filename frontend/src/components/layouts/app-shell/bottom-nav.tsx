@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@/components/link/link";
 import { Dialog } from "@/components/ui/dialog/dialog";
 import { Icon } from "@/components/ui/icon/icon";
@@ -6,6 +6,7 @@ import { useLanguage } from "@/lib/i18n";
 import { useRoute } from "@/lib/router/use-route";
 import { useSessionActions } from "@/lib/session/session-context";
 import { BAR_ITEMS, MORE_ITEMS } from "./nav-items";
+import { useFitLabels } from "./use-fit-labels";
 import s from "./bottom-nav.module.scss";
 
 /**
@@ -19,9 +20,15 @@ export function BottomNav() {
   const { logout } = useSessionActions();
   const [open, setOpen] = useState(false);
   const inMore = MORE_ITEMS.find((i) => i.route === route);
+  const bar = useRef<HTMLElement>(null);
+  const labels = [
+    ...BAR_ITEMS.map((i) => t(i.short ?? i.label)),
+    t("nav.more"),
+  ];
+  useFitLabels(bar, `.${s["bottom-nav__label"]}`, labels.join("\u0000"));
   return (
     <>
-      <nav aria-label={t("nav.quick")} className={s["bottom-nav"]}>
+      <nav ref={bar} aria-label={t("nav.quick")} className={s["bottom-nav"]}>
         {BAR_ITEMS.map((item) => (
           <Link
             key={item.route}

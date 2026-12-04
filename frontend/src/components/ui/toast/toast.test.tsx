@@ -14,11 +14,19 @@ function Probe() {
 }
 describe("Toast", () => {
   it("holds toasts while a dialog is open, flushes on close (§6.5)", async () => {
-    render(<ToastProvider><dialog open><p>Confirm</p></dialog><Probe /></ToastProvider>);
+    render(
+      <ToastProvider>
+        <dialog open>
+          <p>Confirm</p>
+        </dialog>
+        <Probe />
+      </ToastProvider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: "ok" }));
     expect(screen.queryByText("Saved ok")).toBeNull();
     const dialog = document.querySelector("dialog")!;
-    dialog.removeAttribute("open"); dialog.dispatchEvent(new Event("close"));
+    dialog.removeAttribute("open");
+    dialog.dispatchEvent(new Event("close"));
     await waitFor(() => expect(screen.getByText("Saved ok")).toBeTruthy());
   });
   it("success is a polite status, error is an alert, dismiss works", async () => {

@@ -258,3 +258,59 @@ URLs: Frontend http://localhost:5173 · Backend GraphQL http://localhost:8080/gr
 
 ### Verdict
 **PASS for MVP demo.** All P0 and P1 findings verified fixed on a truly fresh Docker volume through the complete owner flow. Remaining items are P2 polish (R1–R3). Stack left running healthy: `docker compose ps` → backend :8080, frontend :5173.
+
+---
+
+## UI revamp — Phase 6 (cleanup and QA), 3 Dec 2026
+
+Closes residual **R3** above: the UI is now checked in a real headless browser (Chromium, Playwright 1.49.1 in `mcr.microsoft.com/playwright:v1.49.1-noble`, host network against the running compose stack), not only the built `index.html`.
+
+### After screenshots
+
+All 9 screens at 390 px and 1280 px, live data (seeded by uploading three chunks and running Process Now with mock STT):
+[`docs/ui-revamp/after/`](ui-revamp/after/) — compare with [`docs/ui-revamp/before/`](ui-revamp/before/).
+
+| Screen | 390 px | 1280 px |
+|---|---|---|
+| Login | [login-390](ui-revamp/after/login-390.png) | [login-1280](ui-revamp/after/login-1280.png) |
+| Dashboard | [dashboard-390](ui-revamp/after/dashboard-390.png) | [dashboard-1280](ui-revamp/after/dashboard-1280.png) |
+| Device | [device-390](ui-revamp/after/device-390.png) | [device-1280](ui-revamp/after/device-1280.png) |
+| Khata | [khata-390](ui-revamp/after/khata-390.png) | [khata-1280](ui-revamp/after/khata-1280.png) |
+| Demand | [demand-390](ui-revamp/after/demand-390.png) | [demand-1280](ui-revamp/after/demand-1280.png) |
+| Feedback | [feedback-390](ui-revamp/after/feedback-390.png) | [feedback-1280](ui-revamp/after/feedback-1280.png) |
+| Reports | [reports-390](ui-revamp/after/reports-390.png) | [reports-1280](ui-revamp/after/reports-1280.png) |
+| AI Chat | [chat-390](ui-revamp/after/chat-390.png) | [chat-1280](ui-revamp/after/chat-1280.png) |
+| Settings | [settings-390](ui-revamp/after/settings-390.png) | [settings-1280](ui-revamp/after/settings-1280.png) |
+
+### Docker evidence
+
+```bash
+docker compose build                     # backend + frontend images Built
+docker run --rm -v "$PWD/backend:/src" -w /src golang:1.22-alpine go test ./...
+#   ok cmd/server, internal/auth, internal/llm, internal/store, internal/stt
+docker run --rm -v "$PWD/frontend:/app" -w /app node:20-alpine sh -c "npm ci && npx tsc -b && npm test"
+#   Test Files 58 passed (58) · Tests 732 passed (732)
+docker run --rm -v "$PWD/frontend:/app" -w /app node:20-alpine sh -c "npm run format:check"
+#   All matched files use Prettier code style!
+docker compose up -d && docker compose ps   # both (healthy)
+```
+
+### Browser checks (Chromium)
+
+| Check | Scope | Result |
+|---|---|---|
+| Horizontal overflow / clipped text | 9 routes × 13 viewports (320×568 … 1920×1080, plus 667×375 and 844×390) × en, bn, ta, ml (hi spot) × 100 / 150 / 200 % text; run as 9 parallel Playwright containers (197 s) | **0** after QA round 2's fixes (before Phase 6: 54, incl. Dashboard and Reports scrolling sideways and every bottom-bar label cut off) |
+| Bottom-bar labels | 5 languages × 10 viewports × 3 text sizes, measured in fractional px (Range vs slot content box) | every label on one line, whole, one shared size; Tamil / Malayalam at 320 px sit at the 10 px floor |
+| Keyboard focus vs the fixed bottom bar | every Tab stop on 8 routes, phones | never under the bar (QA round 2: 0 of 6,960 stops) |
+| axe-core 4.10 (WCAG 2.1 A/AA, contrast included) | 9 routes × 360, 1280 × en, bn | **0 violations** |
+| Keyboard: Tab through each page | same | every stop shows a focus outline |
+| Tap targets on phones | 9 routes × 360 × en, bn | all ≥ 44 px; primary controls 52 px. (The skip link measures 4 px only while hidden; the Device checkbox sits inside its 52 px label row.) |
+| Running animations after load | 9 routes × motion on / reduced | none (the waveform moves only while recording; Spinner/Skeleton only while loading) |
+| `backdrop-filter` | source | none |
+| Fonts downloaded (Dashboard → Khata → Reports) | en / bn / ta | 147 KB / 220 KB / 198 KB (budgets: 150 KB en, 250 KB bn). English includes Hind Siliguri 400 because the live feedback quote is Bangla. |
+
+QA rounds: round 1 stopped before a verdict (interim findings fixed); round 2 FAIL with two majors (subpixel label ellipsis; Tamil header at 768 px / 200 %) and four minors, all fixed; round 3 PASS (two minors fixed: header alignment, loop-duration tokens); **round 4 PASS** (header: 300 states in 44 s on 10 containers; regression: 936 page loads in 112 s on 10 containers; axe 0; live actions pass). Remaining minors are listed under Phase 6 "Left for later" in `revamp-ui-plan.md`.
+
+**Phase 6 verdict: PASS.**
+
+Not covered: WebKit, Firefox, real phones, real screen readers, a throttled mid-range Android device (font bytes and the absence of blur / layout animation were checked instead).

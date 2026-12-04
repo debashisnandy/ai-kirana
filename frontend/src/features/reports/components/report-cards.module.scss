@@ -57,9 +57,10 @@
   gap: var(--space-4);
   min-width: 0;
 }
+// Two tiles side by side, stacked when large text leaves under 9rem each.
 .summary__money {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;

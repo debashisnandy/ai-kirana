@@ -67,17 +67,20 @@ export function AppShell({ actions, children }: Props) {
         </div>
         <div className={s["app-shell__actions"]}>
           <LanguageSelect />
-          {actions ? (
-            <div className={s["app-shell__primary"]}>{actions}</div>
-          ) : null}
-          {/* On phones Logout lives in the bottom bar's More dialog. */}
-          <span className={s["app-shell__logout"]}>
-            <IconButton
-              icon="logout"
-              label={t("nav.logout")}
-              onClick={logout}
-            />
-          </span>
+          {/* Process Now and Logout stay together, so Logout never ends up alone. */}
+          <div className={s["app-shell__group"]}>
+            {actions ? (
+              <div className={s["app-shell__primary"]}>{actions}</div>
+            ) : null}
+            {/* On phones Logout lives in the bottom bar's More dialog. */}
+            <span className={s["app-shell__logout"]}>
+              <IconButton
+                icon="logout"
+                label={t("nav.logout")}
+                onClick={logout}
+              />
+            </span>
+          </div>
         </div>
       </header>
       <div className={s["app-shell__tabs"]}>

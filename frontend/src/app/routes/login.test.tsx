@@ -6,16 +6,19 @@ import { useMutation } from "@tanstack/react-query";
 import { renderPage, TEST_SHOP } from "@/testing/render-page";
 import { LoginRoute } from "./login";
 
+const fill = (label: RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+/** Opens the page with both fields typed in (the page itself starts blank). */
 const open = () => {
   const view = renderPage(<LoginRoute />);
   localStorage.removeItem("vbk_token");
+  fill(/Email/, "owner@shop");
+  fill(/Password/, "pw");
   return view;
 };
 const button = () =>
   screen.getByRole<HTMLButtonElement>("button", { name: /Login|Logging in/ });
-const fill = (label: RegExp, value: string) =>
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const WRONG = /Wrong email\/password/;
+const WRONG = /Wrong email or password/;
 
 describe("LoginRoute", () => {
   it("sends what was typed and stores the session", async () => {
@@ -103,16 +106,26 @@ describe("LoginRoute", () => {
         <Other />
       </>,
     );
+    fill(/Email/, "owner@shop");
+    fill(/Password/, "pw");
     fireEvent.click(screen.getByRole("button", { name: "Other" }));
     fireEvent.click(screen.getByRole("button", { name: "Login" }));
     await waitFor(() => expect(calls).toHaveLength(1));
   });
+  it("starts blank: no demo credentials are filled in or shown", () => {
+    mockGql({});
+    renderPage(<LoginRoute />);
+    expect(screen.getByLabelText<HTMLInputElement>(/Email/).value).toBe("");
+    expect(screen.getByLabelText<HTMLInputElement>("Password").value).toBe("");
+    expect(document.body.textContent).not.toMatch(/demo1234|owner@mondal/);
+  });
   it("asks for blank fields in the app's own words, and sends nothing", async () => {
     const calls = mockGql({});
     renderPage(<LoginRoute />);
-    fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "" },
-    });
+    fireEvent.click(button());
+    expect(screen.getByText("Enter your email or phone.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText(/Email/));
+    fill(/Email/, "owner@shop");
     fireEvent.click(button());
     expect(screen.getByText("Enter your password.")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByLabelText("Password"));

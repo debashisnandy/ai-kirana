@@ -25,7 +25,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .spinner__ring {
-    animation: pulse 1.2s ease-in-out infinite;
+    animation: pulse var(--motion-loop-pulse) ease-in-out infinite;
     border-top-color: var(--color-border);
   }
 }

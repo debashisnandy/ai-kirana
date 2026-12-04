@@ -29,6 +29,7 @@
 .stat__label {
   font-size: var(--fs-13);
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 // A figure is never split across lines: a split amount can be misread. Its size
 // fits the tile instead: tile width over the number of characters, where a mono
@@ -53,4 +54,5 @@
 .stat__sub {
   font-size: var(--fs-12);
   font-weight: 500;
+  overflow-wrap: anywhere;
 }

@@ -13,7 +13,7 @@
   transform-origin: center;
 }
 .waveform[data-active] .waveform__bar {
-  animation: wave 0.9s ease-in-out infinite alternate;
+  animation: wave var(--motion-loop-wave) ease-in-out infinite alternate;
 }
 @keyframes wave {
   from {
@@ -29,22 +29,50 @@
   }
 }
 
-.waveform__bar--s0 { transform: scaleY(0.3); }
+.waveform__bar--s0 {
+  transform: scaleY(0.3);
+}
 
-.waveform__bar--s1 { transform: scaleY(0.44); }
+.waveform__bar--s1 {
+  transform: scaleY(0.44);
+}
 
-.waveform__bar--s2 { transform: scaleY(0.58); }
+.waveform__bar--s2 {
+  transform: scaleY(0.58);
+}
 
-.waveform__bar--s3 { transform: scaleY(0.72); }
+.waveform__bar--s3 {
+  transform: scaleY(0.72);
+}
 
-.waveform__bar--s4 { transform: scaleY(0.86); }
+.waveform__bar--s4 {
+  transform: scaleY(0.86);
+}
 
-.waveform__bar--s5 { transform: scaleY(1.0); }
+.waveform__bar--s5 {
+  transform: scaleY(1);
+}
 
-.waveform__bar--s6 { transform: scaleY(0.93); }
+.waveform__bar--s6 {
+  transform: scaleY(0.93);
+}
 
-.waveform__bar--s7 { transform: scaleY(0.79); }
+.waveform__bar--s7 {
+  transform: scaleY(0.79);
+}
 
-.waveform__bar--s8 { transform: scaleY(0.65); }
+.waveform__bar--s8 {
+  transform: scaleY(0.65);
+}
 
-.waveform__bar--s9 { transform: scaleY(0.51); }
+.waveform__bar--s9 {
+  transform: scaleY(0.51);
+}
+
+// While recording, bars start at different points of the cycle, so the
+// waveform ripples like a live signal instead of pulsing as one block.
+@for $i from 0 through 9 {
+  .waveform[data-active] .waveform__bar--s#{$i} {
+    animation-delay: #{-0.09 * $i}s;
+  }
+}

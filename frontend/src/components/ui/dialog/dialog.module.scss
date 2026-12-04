@@ -24,10 +24,20 @@
       }
     }
   }
+  // The backdrop fades in and out with the dialog (motion #5), opacity only.
   &::backdrop {
     background: var(--color-text);
+    opacity: 0;
+    transition-property: opacity, display, overlay;
+    transition-duration: var(--motion-modal);
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+  &[open]::backdrop {
     opacity: 0.45;
-    transition: opacity var(--motion-modal) var(--ease-out);
+    @starting-style {
+      opacity: 0;
+    }
   }
 }
 .dialog__head {

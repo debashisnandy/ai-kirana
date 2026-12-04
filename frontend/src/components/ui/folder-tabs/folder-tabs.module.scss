@@ -6,6 +6,44 @@
   z-index: 1;
   margin-bottom: calc(-1 * var(--border-w));
   min-width: 0;
+  // Scroll hint: the strip hides its scrollbar, so an end that hides more tabs
+  // fades into the binding with a chevron. Decorative; the tabs stay in the
+  // tab order and keyboard focus scrolls them into view.
+  &::before,
+  &::after {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    bottom: var(--border-w);
+    display: none;
+    align-items: center;
+    width: var(--space-8);
+    color: var(--color-on-binding);
+    font: 800 var(--fs-20)/1 var(--font-body);
+    pointer-events: none;
+  }
+  &::before {
+    content: "‹" / "";
+    left: 0;
+    justify-content: flex-start;
+    background: linear-gradient(
+      to right,
+      var(--color-binding) 40%,
+      transparent
+    );
+  }
+  &::after {
+    content: "›" / "";
+    right: 0;
+    justify-content: flex-end;
+    background: linear-gradient(to left, var(--color-binding) 40%, transparent);
+  }
+  &[data-more="start"]::before,
+  &[data-more="both"]::before,
+  &[data-more="end"]::after,
+  &[data-more="both"]::after {
+    display: flex;
+  }
 }
 .folder-tabs__list {
   position: relative; // offsetParent for the keep-in-view scroll

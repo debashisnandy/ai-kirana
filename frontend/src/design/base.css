@@ -1,5 +1,4 @@
-/* Global element rules for the Haal Khata design. The legacy main.scss is imported
-   after this file and still wins until each page is rebuilt (Phases 4 and 5). */
+/* Global element rules for the Haal Khata design. */
 *,
 *::before,
 *::after {
@@ -10,6 +9,32 @@ body {
   font-family: var(--font-body);
   color: var(--color-text);
   background: var(--color-surface);
+  min-height: 100vh;
+}
+/* Focus and in-page scrolling stop above the phone's fixed bottom bar
+   (--inset-bottom-nav is 0 wherever the bar is hidden). */
+html {
+  scroll-padding-block-end: calc(
+    var(--inset-bottom-nav) + env(safe-area-inset-bottom) + var(--space-2)
+  );
+}
+/* At large text sizes a long word ("Improvement") must not push the page sideways. */
+h1,
+h2,
+h3,
+h4,
+p,
+label,
+legend {
+  overflow-wrap: anywhere;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button {
+  font-family: inherit;
+  cursor: pointer;
 }
 
 /* List-row view transitions (plan §6.5): only rows move, taps are never blocked. */

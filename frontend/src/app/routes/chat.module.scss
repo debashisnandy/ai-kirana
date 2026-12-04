@@ -43,16 +43,22 @@
   font-size: var(--fs-14);
   font-weight: 600;
 }
-// On phones the question box stays above the bottom bar while the page scrolls.
+// On phones the question box stays above the bottom bar while the page
+// scrolls, on screens tall enough for it and the thread together. Tablets and
+// desktops have room for the thread and the box, so the box stays in the flow. On short ones (320x568,
+// landscape phones, large text) a stuck box would sit over the newest message,
+// so there it stays in the flow, under the thread. 40rem grows with the text.
 .chat__form {
-  position: sticky;
-  bottom: calc(var(--inset-bottom-nav) + env(safe-area-inset-bottom));
-  z-index: 1;
   display: flex;
   gap: var(--space-3);
   align-items: stretch;
   padding-block: var(--space-2);
   background: var(--color-surface);
+  @media (max-width: #{$bp-md - 0.02px}) and (min-height: 40rem) {
+    position: sticky;
+    bottom: calc(var(--inset-bottom-nav) + env(safe-area-inset-bottom));
+    z-index: 1;
+  }
 }
 .chat__field {
   flex: 1;

@@ -776,7 +776,62 @@ For each page:
 - Show only data the API returns. The demo invented some of its figures ("+4 this week", clip counts, "44% back" labels, the ledger balance), so drop or derive them.
 - Add any new strings to `en` and `bn` in `i18n.tsx`. Other languages fall back to English, as they do today through `partial()`.
 
-### Phase 6: Cleanup and QA (1 day)
+### ✅ Phase 6: Cleanup and QA (1 day)
+> **QA: PASS on round 4** (4 Dec 2026). Round 1 stopped before a verdict. Round 2 failed with two majors, and rounds 3 and 4 passed; every major and every minor that touched the app was fixed (the remaining minors are under "Left for later").
+> - **Docker:** 732 frontend tests (58 files) and the backend tests pass. `tsc` and `format:check` are clean, and both images build.
+> - **Browser checks:** Chromium, as parallel Playwright containers (8–10 at once, 1–3½ min per run):
+>   - 9 routes × 13 viewports (320×568 to 1920×1080, plus 667×375 and 844×390) × en, bn, ta, ml (hi spot checks) × 100/150/200 % text, and the browser's own font size at 16–32 px;
+>   - no page overflow, clipped text, or bottom-bar label ellipsis, measured in fractional px;
+>   - axe WCAG 2.1 AA: 0 violations;
+>   - keyboard: every Tab stop visible and never under the bottom bar;
+>   - tap targets ≥ 44 px (≥ 52 px for primary controls);
+>   - nothing animates at rest;
+>   - fonts: en 45–147 KB, bn 186–220 KB (budgets 150 / 250 KB);
+>   - live actions pass: overlapping Dismiss, Mark Paid, Mark Ordered/Undo, Process Now, Chat, Settings, logout/login, language switch.
+> - **Reference demo:** consistent with option C at phone and desktop sizes. Deviations are only those signed off in Phase 5, plus actions that drop below the title start at the gutter.
+> - **Not covered:** WebKit, Firefox, real phones, screen readers, a throttled Android CPU.
+>
+> **Left for later (QA minors):**
+> - Tamil at 820 px / 844×390 with 200 % text: Process Now wraps while the 11rem language select still has spare room. Let the select shrink first (`max-width` instead of `width`).
+> - The Malayalam language select clips "മലയാളം (Malayalam)" on phones (390 px at 100 %). Show only the native name in the closed select.
+> - The token lint doesn't reject raw `animation` / `transition` durations; add a rule.
+> - Tamil and Malayalam bottom-bar labels sit at the 10 px floor at 320 px (by design: whole, one line, icons and accessible names intact).
+> - Chat: when large text is simulated by forcing `html { font-size }`, the box still sticks on phones, because media-query `rem` ignores it. The browser's real text-size setting is correct.
+> - Out of scope, already existing: the backend cuts Tamil excerpts mid-character (byte slicing); the Malayalam translation is partial.
+>
+> **QA round 1 (4 Dec 2026): stopped before a verdict.** Interim findings, all fixed below: one major (bottom-bar labels clipped or broken mid-word at 200 % text on 320–360 px, every Tamil label clipped) and three minors (keyboard focus hidden under the bottom bar; the current folder tab partly under the edge fade on load; the gallery's Stat tiles one letter wide). The fix check also found Tamil / Malayalam Settings scrolling sideways at 200 % (the Save button), now fixed.
+>
+> **QA round 2 (4 Dec 2026): FAIL**, two majors and four minors, all fixed:
+> - Bottom-bar labels still ellipsised by a fraction of a pixel. Labels are now measured in fractional px with 3 % spare.
+> - Tamil at 768 px / 200 %: the header actions pushed the page sideways. They now wrap from tablet up too.
+> - Minors: an oversized current tab now shows its start; Chat's box is sticky on phones only (it covered the newest message on desktops); the evidence doc was stale. Tamil and Malayalam labels at 320 px sit at the 10 px floor, by design, with icons and accessible names whole.
+>
+> **QA round 3 (4 Dec 2026): PASS**, no blockers or majors. Two minors fixed afterwards:
+> - The header actions sat 18 px in from the gutter on tablets, and at large text Logout ended up alone on a row. Process Now and Logout are now one group. The actions start at the gutter, stay on one row, and Process Now wraps its own label. The language select uses `width: 11rem`, so Chrome's sizing of the row agrees with its items.
+> - Loop durations are now tokens (`--motion-loop-pulse`, `--motion-loop-wave`), and §8 lists the Skeleton pulse.
+>
+> **As built:**
+> - **Legacy gone:** `styles/main.scss` and `styles/_variables.scss` are deleted, with the `.legacy-page` rule and every legacy class. The four global rules still in use (`a`, `button`, body `min-height`) moved to `design/base.css`. The architecture test no longer knows a `styles` area, and the token lint covers every stylesheet.
+> - **No inline styles in `app/` or `features/`:** the ui-gallery uses `ui-gallery.module.scss`. Only `ui/` keeps two CSS-variable inline styles (`Stat --stat-chars`, `Meter --meter-fill`).
+> - **Login:** no demo credentials, neither prefilled nor in the "wrong password" message (en, bn, hi).
+> - **Prettier:** the whole of `src/` is formatted, and `format` / `format:check` now cover `.css` too.
+> - **Large text and small screens:**
+>   - KPI tiles: 1, 2 or 4 columns by container width in rem (never 3 + 1).
+>   - The score cards (Dashboard, Reports) wrap their text under the badge.
+>   - Headings, paragraphs and Stat labels break long words.
+>   - The ledger margin is the `--ledger-margin` token, so "21:06" stays on one line at 200 %.
+>   - Reports money tiles stack.
+>   - The Login card's track never exceeds the screen.
+>   - Bottom-bar labels stay on one line and are never broken mid-word. When one doesn't fit, `use-fit-labels` measures the real text and shrinks all five by the same factor (down to 10 px), re-measuring for shaped scripts; ellipsis is only a last resort below that.
+>   - The header actions wrap from tablet up as well, so a long "Process Now" (Tamil, 200 %) never pushes the page sideways.
+>   - Buttons never exceed their container; a long label (Tamil "Save settings" at 200 %) wraps inside the button.
+>   - `html` has `scroll-padding-block-end` equal to the bottom bar, so keyboard focus never lands under it.
+>   - The ui-gallery's Stat tiles sit in a sized grid (Stat is a size container).
+>   - The folder-tab strip shows a binding-coloured fade with ‹ › at any end that hides tabs (`data-more`). The current tab is kept 36 px clear of the edges, on load as well as on keyboard focus; a tab wider than the strip shows its start.
+>   - Chat's question box sticks only on phones at least 40rem tall, so on 320×568, landscape, large text, tablets and desktops it no longer covers the newest message.
+> - **Motion:** the Dialog backdrop now fades in and out with the dialog; the recording waveform's bars are staggered. Otherwise the review found nothing to change.
+> - **Evidence:** `docs/qa-feedback.md` § "UI revamp — Phase 6", screenshots in `docs/ui-revamp/after/`.
+
 - Delete `main.scss`, `_variables.scss` and the legacy classes.
 - Accessibility pass: contrast (white on `--red-600` is about 5.9:1, ink on haldi passes AA), keyboard-only run through every page, visible focus, `prefers-reduced-motion`, and 52 px tap targets.
 - Motion pass: run `.agents/skills/review-animations`, check at 0.25× speed, with reduced motion on, and with a row dismissed while another is still leaving.
@@ -789,16 +844,16 @@ For each page:
 
 ## 8. Definition of done (whole revamp)
 
-- [ ] Zero hex colors outside `design/tokens.css` (enforced by test).
-- [ ] Zero `style={{}}` in `features/` and `app/`.
-- [ ] Zero emoji used as icons.
-- [ ] No page component takes props. No component forwards a prop it doesn't use.
-- [ ] `ui/` has no imports from `lib/`, `features/` or `app/`.
-- [ ] Every action shows a toast for both success and failure. Load errors appear inline and persist.
-- [ ] Every screen works at 360 px with no horizontal scroll, and Bangla text renders in Hind Siliguri or Tiro Bangla rather than a fallback font.
-- [ ] Motion is limited to the seven items in §6.1 plus `Spinner` and the recording waveform, and all of it uses motion tokens.
-- [ ] Nothing animates `width`, `height` or `box-shadow`. Every animation has a reduced-motion variant.
-- [ ] `docker compose build` passes, and backend and frontend tests pass in Docker.
+- [x] Zero hex colors outside `design/tokens.css` (enforced by test).
+- [x] Zero `style={{}}` in `features/` and `app/`.
+- [x] Zero emoji used as icons.
+- [x] No page component takes props (architecture test). No component forwards a prop it doesn't use (spot-checked by QA, not audited exhaustively).
+- [x] `ui/` has no imports from `lib/`, `features/` or `app/`.
+- [x] Every action shows a toast for both success and failure, except the agreed deviations: Chat and the Settings failure use an inline alert, because a toast would sit on the Send / Save button. Load errors appear inline and persist.
+- [x] Every screen works at 360 px with no horizontal scroll, and Bangla text renders in Hind Siliguri or Tiro Bangla rather than a fallback font.
+- [x] Motion is limited to the seven items in §6.1 plus `Spinner`, the `Skeleton` loading pulse (§6.3) and the recording waveform, and all of it uses motion tokens.
+- [x] Nothing animates `width`, `height` or `box-shadow`. Every animation has a reduced-motion variant.
+- [x] `docker compose build` passes, and backend and frontend tests pass in Docker.
 
 ---
 

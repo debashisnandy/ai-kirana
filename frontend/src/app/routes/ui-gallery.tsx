@@ -21,23 +21,7 @@ import { Sticker } from "@/components/ui/sticker/sticker";
 import { Textarea } from "@/components/ui/textarea/textarea";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { Waveform } from "@/components/ui/waveform/waveform";
-
-const wrap = {
-  maxWidth: 1100,
-  margin: "0 auto",
-  padding: 16,
-  display: "flex",
-  flexDirection: "column" as const,
-  gap: 24,
-  boxSizing: "border-box" as const,
-  width: "100%",
-};
-const row = {
-  display: "flex",
-  gap: 12,
-  flexWrap: "wrap" as const,
-  alignItems: "center",
-};
+import s from "./ui-gallery.module.scss";
 
 /** Dev-only design gallery: every UI component and variant on one page. */
 export function UiGalleryRoute() {
@@ -49,12 +33,12 @@ export function UiGalleryRoute() {
   const [buttonKey, setButtonKey] = useState(0);
   const [dialogKey, setDialogKey] = useState(0);
   return (
-    <main style={wrap}>
+    <main className={s.gallery}>
       <h1>UI Gallery (dev only)</h1>
 
       <section>
         <h2>Button / IconButton / press motion</h2>
-        <div style={row} key={buttonKey}>
+        <div className={s.gallery__row} key={buttonKey}>
           <Button variant="primary">Primary</Button>
           <Button variant="secondary">Secondary</Button>
           <Button variant="danger">Danger</Button>
@@ -66,12 +50,18 @@ export function UiGalleryRoute() {
           <IconButton icon="settings" label="Settings" variant="primary" />
         </div>
         <p>Press a button to feel the 3px press.</p>
-        <Button size="sm" variant="secondary" onClick={() => setButtonKey((k) => k + 1)}>Replay button motion</Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => setButtonKey((k) => k + 1)}
+        >
+          Replay button motion
+        </Button>
       </section>
 
       <section>
         <h2>Icons</h2>
-        <div style={row}>
+        <div className={s.gallery__row}>
           {(
             [
               "home",
@@ -92,15 +82,7 @@ export function UiGalleryRoute() {
               "spinner",
             ] as const
           ).map((n) => (
-            <span
-              key={n}
-              style={{
-                display: "inline-flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 4,
-              }}
-            >
+            <span key={n} className={s.gallery__icon}>
               <Icon name={n} label={n} />
               <small>{n}</small>
             </span>
@@ -110,7 +92,7 @@ export function UiGalleryRoute() {
 
       <section>
         <h2>Sticker / Stat / ScoreBadge / Stamp</h2>
-        <div style={row}>
+        <div className={s.gallery__row}>
           <Sticker tone="check">Check</Sticker>
           <Sticker tone="ok">OK</Sticker>
           <Sticker tone="review">Review</Sticker>
@@ -118,7 +100,7 @@ export function UiGalleryRoute() {
           <Sticker tone="info">Info</Sticker>
           <Sticker tone="neutral">Neutral</Sticker>
         </div>
-        <div style={row}>
+        <div className={s.gallery__stats}>
           <Stat label="Plain" value="₹1,240" sub="today" />
           <Stat
             tone="highlight"
@@ -235,7 +217,7 @@ export function UiGalleryRoute() {
 
       <section>
         <h2>Toast (replay)</h2>
-        <div style={row}>
+        <div className={s.gallery__row}>
           <Button size="sm" onClick={() => toast.success("Marked ₹640 paid")}>
             Replay success toast
           </Button>
@@ -260,7 +242,7 @@ export function UiGalleryRoute() {
 
       <section>
         <h2>Dialog (replay)</h2>
-        <div style={row}>
+        <div className={s.gallery__row}>
           <Button
             size="sm"
             onClick={() => {

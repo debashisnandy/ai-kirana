@@ -15,8 +15,8 @@ import s from "./login.module.scss";
 export function LoginRoute() {
   const { t } = useLanguage();
   const { shop } = useSession();
-  const [email, setEmail] = useState("owner@mondal.store");
-  const [pw, setPw] = useState("demo1234");
+  const [email, setEmail] = useState("");
+  const [pw, setPw] = useState("");
   const [checked, setChecked] = useState(false);
   const { login, error, isPending: busy } = useLogin();
   const emailId = useId();

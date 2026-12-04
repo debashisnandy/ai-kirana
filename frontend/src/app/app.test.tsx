@@ -19,6 +19,14 @@ const go = (hash: string) =>
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
 const signedIn = () => localStorage.setItem("vbk_token", "tok");
+/** Types a login into the (blank) login form and sends it. */
+const login = async () => {
+  for (const label of [/Email/, /Password/])
+    fireEvent.change(await screen.findByLabelText(label), {
+      target: { value: "x" },
+    });
+  fireEvent.click(screen.getByRole("button", { name: "Login" }));
+};
 const logout = () =>
   fireEvent.click(screen.getAllByRole("button", { name: "Logout" })[0]);
 const PAGES = [
@@ -68,7 +76,7 @@ describe("App", () => {
     const shop = { ...MOCK_SHOP, id: "shop-7" };
     const calls = mockGql({ login: { token: "tok", shop } });
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Login" }));
+    await login();
     await heading("Dashboard");
     await waitFor(() =>
       expect(
@@ -90,7 +98,7 @@ describe("App", () => {
     await screen.findByText("₹777");
     logout();
     replies.dashboard = () => new Promise(() => {});
-    fireEvent.click(await screen.findByRole("button", { name: "Login" }));
+    await login();
     await heading("Dashboard");
     expect(screen.queryByText("₹777")).toBeNull();
   });

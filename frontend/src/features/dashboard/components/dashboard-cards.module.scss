@@ -1,13 +1,23 @@
 @use "../../../design/mixins" as *;
 
+// 1, 2 or 4 columns by the room each tile gets (in rem, so larger text means
+// fewer columns), never 3 + 1. Container queries can't style the container
+// itself, so the grid is an inner list inside a sized wrapper.
+.kpi {
+  container-type: inline-size;
+  min-width: 0;
+}
 .kpi-row {
   margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  @include from($bp-md) {
+  @container (min-width: 18rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @container (min-width: 40rem) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-4);
   }
@@ -52,12 +62,17 @@
   }
 }
 
+// Badge beside the text; the text drops under the badge when there is no room.
 .score-card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
   box-shadow: var(--shadow-hard-md);
+}
+.score-card__text {
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 .score-card__help {
   margin: var(--space-1) 0 0;

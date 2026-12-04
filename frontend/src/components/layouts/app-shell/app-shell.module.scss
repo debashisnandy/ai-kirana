@@ -101,20 +101,36 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
+  // From tablet up the actions sit beside the shop name (the header's
+  // space-between pushes them right). When there is no room they drop under
+  // it and start at the gutter like the title and tabs. They stay on one row
+  // (a wrapping row is sized by its widest item in Chrome, so it would stack
+  // even with room to spare); instead the row is capped at the header width
+  // and Process Now shrinks and wraps its own label (Tamil at 200 % text).
   @include from($bp-md) {
     flex-wrap: nowrap;
     width: auto;
+    max-width: 100%;
     gap: var(--space-3);
   }
 }
-// Fills the row on phones; wraps under the select when the row is too narrow.
-.app-shell__primary {
+// Process Now + Logout: one unit that never splits. Fills the row on phones
+// and wraps under the select when the row is too narrow.
+.app-shell__group {
   display: flex;
+  align-items: center;
+  gap: var(--space-2);
   flex: 1 1 10rem;
   min-width: 0;
   @include from($bp-md) {
-    flex: none;
+    flex: 0 1 auto;
+    gap: var(--space-3);
   }
+}
+.app-shell__primary {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .app-shell__logout {

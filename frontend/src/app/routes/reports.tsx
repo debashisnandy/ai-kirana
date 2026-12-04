@@ -71,7 +71,7 @@ export function ReportsRoute() {
                   score={r.improvementScore}
                   label={t("reports.score")}
                 />
-                <div>
+                <div className={s["reports__score-text"]}>
                   <h2 id={scoreId} className={s.reports__title}>
                     {t("reports.score")}
                   </h2>
