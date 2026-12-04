@@ -1,0 +1,23 @@
+{
+  "name": "hi-credit-suresh",
+  "description": "Hindi. Credit of 300 rupees for Suresh, Maggi out of stock, positive feedback on oil.",
+  "language": "hi-IN",
+  "lines": [
+    {"speaker": "A", "role": "CUSTOMER", "text": "भैया, पाँच किलो आटा और एक पैकेट Maggi देना।", "overlap": false},
+    {"speaker": "B", "role": "SHOPKEEPER", "text": "Maggi तो खत्म हो गई है, कल आएगी।", "overlap": false},
+    {"speaker": "A", "role": "CUSTOMER", "text": "ठीक है, आटा दे दो। पैसे अगले हफ्ते दूँगा।", "overlap": false},
+    {"speaker": "B", "role": "SHOPKEEPER", "text": "सुरेश भाई, 300 रुपये खाते में लिख दिए।", "overlap": false},
+    {"speaker": "A", "role": "CUSTOMER", "text": "पिछली बार का तेल बहुत अच्छा था।", "overlap": false}
+  ],
+  "expected": {
+    "khata": [
+      {"customerName": "Suresh", "type": "CREDIT", "items": [{"name": "atta", "quantity": "5 kg"}], "amount": 300, "dueHint": "next week", "excerpt": "सुरेश भाई, 300 रुपये खाते में लिख दिए।", "confidence": 0.9}
+    ],
+    "demand": [
+      {"itemName": "Maggi", "excerpt": "Maggi तो खत्म हो गई है, कल आएगी।", "confidence": 0.9}
+    ],
+    "feedback": [
+      {"category": "QUALITY", "sentiment": "POSITIVE", "text": "Customer praised the oil quality.", "excerpt": "पिछली बार का तेल बहुत अच्छा था।", "confidence": 0.85}
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "agent"
+  ],
+  "description": "Items customers asked for, including out-of-stock requests.",
+  "kind": "graphql",
+  "name": "10-demand-board",
+  "readOnly": true,
+  "request": {
+    "query": "query Demand($shopId: ID!, $period: Period!, $date: Date!) { demandBoard(shopId: $shopId, period: $period, date: $date) { id itemName count status excerpt confidence } }",
+    "variables": {
+      "date": "2026-12-04",
+      "period": "DAILY",
+      "shopId": "shop-1"
+    }
+  },
+  "response": {
+    "data": {
+      "demandBoard": [
+        {
+          "confidence": 0.9,
+          "count": 1,
+          "excerpt": "Horlicks স্টক শেষ, কাল আনিয়ে রাখব।",
+          "firstSeenAt": "2026-12-04T16:18:23Z",
+          "id": "dem-sess-2-0",
+          "itemName": "Horlicks",
+          "lastSeenAt": "2026-12-04T16:18:23Z",
+          "needsReview": false,
+          "sessionId": "sess-2",
+          "shopId": "shop-1",
+          "status": "OPEN"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "mobile",
+    "agent"
+  ],
+  "description": "Facts of the day.",
+  "kind": "graphql",
+  "name": "12-dashboard",
+  "readOnly": true,
+  "request": {
+    "query": "query Dashboard($shopId: ID!, $date: Date!) { dashboard(shopId: $shopId, date: $date) { totalKhataGivenToday totalRecoveredToday openDuesCount needsReviewCount improvementScore topDemand { itemName count } latestFeedback { text sentiment } lastJob { state } } }",
+    "variables": {
+      "date": "2026-12-04",
+      "shopId": "shop-1"
+    }
+  },
+  "response": {
+    "data": {
+      "dashboard": {
+        "date": "2026-12-04",
+        "improvementScore": 22.25,
+        "lastJob": {
+          "date": "2026-12-04",
+          "finishedAt": "2026-12-04T16:18:23.055110267Z",
+          "id": "job-3",
+          "message": "Processed (mock=false)",
+          "processedChunks": 1,
+          "shopId": "shop-1",
+          "stage": "report",
+          "startedAt": "2026-12-04T16:18:23.054406184Z",
+          "state": "DONE",
+          "totalChunks": 1
+        },
+        "latestFeedback": [
+          {
+            "category": "QUALITY",
+            "confidence": 0.85,
+            "createdAt": "2026-12-04T16:18:23Z",
+            "excerpt": "এবারের চিনিটা ভালো না।",
+            "id": "fb-sess-2-0",
+            "needsReview": false,
+            "sentiment": "NEGATIVE",
+            "sessionId": "sess-2",
+            "shopId": "shop-1",
+            "text": "Customer said the sugar is not good this time."
+          }
+        ],
+        "needsReviewCount": 0,
+        "openDuesCount": 1,
+        "shopId": "shop-1",
+        "topDemand": [
+          {
+            "confidence": 0.9,
+            "count": 1,
+            "excerpt": "Horlicks স্টক শেষ, কাল আনিয়ে রাখব।",
+            "firstSeenAt": "2026-12-04T16:18:23Z",
+            "id": "dem-sess-2-0",
+            "itemName": "Horlicks",
+            "lastSeenAt": "2026-12-04T16:18:23Z",
+            "needsReview": false,
+            "sessionId": "sess-2",
+            "shopId": "shop-1",
+            "status": "OPEN"
+          }
+        ],
+        "totalKhataGivenToday": 450,
+        "totalRecoveredToday": 0
+      }
+    }
+  }
+}

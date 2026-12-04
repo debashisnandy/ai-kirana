@@ -1,5 +1,5 @@
 // Voice Book Keeper backend: Go + GraphQL (SDL in internal/graph/schema.graphqls, gqlgen.yml) + REST chunk upload.
-// Stdlib executor dispatches the contract SDL so MVP runs offline; providers selected by SARVAM_API_KEY.
+// Stdlib executor dispatches the contract SDL so MVP runs offline; Gemini providers when GOOGLE_CLOUD_PROJECT or GEMINI_API_KEY is set.
 package main
 
 import (
@@ -9,15 +9,19 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"voice-book-keeper/backend/internal/auth"
+	"voice-book-keeper/backend/internal/config"
+	"voice-book-keeper/backend/internal/gemini"
 	"voice-book-keeper/backend/internal/llm"
 	"voice-book-keeper/backend/internal/store"
 	"voice-book-keeper/backend/internal/stt"
@@ -61,10 +65,17 @@ func CustomerDues(s *store.MemStore, shopID string) map[string]float64 {
 }
 
 type App struct {
-	S       *store.MemStore
-	STT     stt.Provider
-	LLM     llm.Provider
-	DataDir string
+	S   *store.MemStore
+	STT stt.Provider
+	LLM llm.Provider
+	// GeminiBackend is "google" (real endpoint), "fake" (GEMINI_ENDPOINT override, local stack and
+	// tests) or "" (not configured: Mock providers). Reported by /healthz so a fake-backed stack is
+	// never mistaken for a live one (ADR-036).
+	GeminiBackend string
+	DataDir       string
+	// procMu serialises Process runs (QA D-2): two "Process now" taps, or the nightly run plus a
+	// tap, must not interleave. Model calls happen outside S.Mu, so the API stays responsive.
+	procMu sync.Mutex
 }
 
 func sp(s string) *string   { return &s }
@@ -305,7 +316,12 @@ func (a *App) customerID(shopID, name string) string {
 
 // Process: idempotent per date — stable IDs, preserves confirmed/paid/dismissed rows,
 // and advances every RECEIVED chunk for the date to DONE/FAILED (P0-2, P0-3).
+//
+// Locking (QA D-2): every read or write of store data (sessions, chunks, jobs, shops) happens
+// under a.S.Mu; Gemini calls happen without it. Runs are serialised by a.procMu.
 func (a *App) Process(ctx context.Context, shopId, date string) *store.Job {
+	a.procMu.Lock()
+	defer a.procMu.Unlock()
 	a.S.Mu.Lock()
 	job := &store.Job{ID: a.S.NextID("job"), ShopID: shopId, Date: date, State: "RUNNING", Stage: sp("stt")}
 	now := time.Now()
@@ -382,27 +398,47 @@ func (a *App) Process(ctx context.Context, shopId, date string) *store.Job {
 			c.Status = "PROCESSING"
 		}
 	}
-	a.S.Mu.Unlock()
-
-	shop := a.S.Shops[shopId]
 	hint := "unknown"
-	if shop != nil {
+	if shop := a.S.Shops[shopId]; shop != nil {
 		hint = shop.PreferredLanguage
 	}
+	a.S.Mu.Unlock()
+
+	// setStatus writes a session status under the store lock.
+	setStatus := func(s *store.Session, st string) {
+		a.S.Mu.Lock()
+		s.Status = sp(st)
+		a.S.Mu.Unlock()
+	}
 	for id := range sessIds {
+		a.S.Mu.Lock()
 		s := a.S.Sessions[id]
 		s.Status = sp("TRANSCRIBING")
-		audioPath := ""
-		if len(s.AudioChunkIds) > 0 {
-			if c := a.S.Chunks[s.AudioChunkIds[0]]; c != nil {
-				audioPath = c.Path
+		// Every chunk of the session, in upload order (plan §15.4 item 3).
+		type chunkRef struct{ path, codec string }
+		var refs []chunkRef
+		ordered := append([]string{}, s.AudioChunkIds...)
+		sort.SliceStable(ordered, func(i, j int) bool {
+			ci, cj := a.S.Chunks[ordered[i]], a.S.Chunks[ordered[j]]
+			if ci == nil || cj == nil {
+				return false
+			}
+			if !ci.StartedAt.Equal(cj.StartedAt) {
+				return ci.StartedAt.Before(cj.StartedAt)
+			}
+			return ci.ChunkSeq < cj.ChunkSeq
+		})
+		for _, cid := range ordered {
+			if c := a.S.Chunks[cid]; c != nil && c.Path != "" {
+				refs = append(refs, chunkRef{c.Path, c.Codec})
 			}
 		}
-		if audioPath == "" {
+		a.S.Mu.Unlock()
+		if len(refs) == 0 && a.STT.IsMock() {
 			tmp := filepath.Join(a.DataDir, "audio", id+".wav")
 			os.MkdirAll(filepath.Dir(tmp), 0o755)
 			os.WriteFile(tmp, []byte("mock-audio-"+id), 0o644)
-			audioPath = tmp
+			refs = append(refs, chunkRef{tmp, "audio/wav"})
 		}
 		failChunks := func() {
 			a.S.Mu.Lock()
@@ -413,25 +449,46 @@ func (a *App) Process(ctx context.Context, shopId, date string) *store.Job {
 			}
 			a.S.Mu.Unlock()
 		}
-		tr, err := a.STT.Transcribe(ctx, audioPath, hint)
-		if err != nil {
-			s.Status = sp("FAILED")
+		var full strings.Builder
+		lang := hint
+		var sttErr error
+		for _, ref := range refs {
+			tr, err := a.STT.Transcribe(ctx, ref.path, ref.codec, hint)
+			if err != nil {
+				sttErr = err
+				break
+			}
+			full.WriteString(tr.Text)
+			if !strings.HasSuffix(tr.Text, "\n") {
+				full.WriteString("\n")
+			}
+			if tr.Language != "" {
+				lang = tr.Language
+			}
+		}
+		if sttErr != nil {
+			// No sample data in place of a failed result (ADR-016): the session stays FAILED until retried.
+			log.Printf("process: transcribe session %s: %v", id, sttErr)
+			setStatus(s, "FAILED")
 			failChunks()
 			continue
 		}
+		tr := struct{ Text, Language string }{strings.TrimSpace(full.String()), lang}
+		a.S.Mu.Lock()
 		s.Transcript = &tr.Text
 		s.Language = &tr.Language
 		s.Status = sp("EXTRACTING")
+		a.S.Mu.Unlock()
 		ex, err := a.LLM.Extract(ctx, tr.Text, tr.Language)
 		if err != nil {
 			log.Printf("process: extract session %s: %v", id, err)
-			s.Status = sp("FAILED")
+			setStatus(s, "FAILED")
 			failChunks()
 			continue
 		}
 		if err := llm.ValidateExtraction(ex); err != nil {
 			log.Printf("process: invalid extraction session %s: %v", id, err)
-			s.Status = sp("FAILED")
+			setStatus(s, "FAILED")
 			failChunks()
 			continue
 		}
@@ -462,7 +519,7 @@ func (a *App) Process(ctx context.Context, shopId, date string) *store.Job {
 			for _, it := range ek.Items {
 				items = append(items, map[string]any{"name": it.Name, "quantity": it.Quantity, "unitPrice": it.UnitPrice})
 			}
-			k := &store.Khata{ID: kid, ShopID: shopId, CustomerID: cid, CustomerName: ek.CustomerName, SessionID: id, Type: ek.Type, Items: items, Amount: ek.Amount, DueHint: ek.DueHint, Excerpt: ek.Excerpt, Confidence: ek.Confidence, NeedsReview: ek.Confidence < threshold, Confirmed: ek.Confidence >= threshold, CreatedAt: time.Now()}
+			k := &store.Khata{ID: kid, ShopID: shopId, CustomerID: cid, CustomerName: ek.CustomerName, SessionID: id, Type: ek.Type, Items: items, Amount: ek.Amount, DueHint: ek.DueHint, Excerpt: ek.Excerpt, Confidence: ek.Confidence, NeedsReview: true, Confirmed: false, CreatedAt: time.Now()} // ADR-018: owner approves every khata record
 			if len(k.Excerpt) > 200 {
 				k.Excerpt = k.Excerpt[:200]
 			}
@@ -507,22 +564,27 @@ func (a *App) Process(ctx context.Context, shopId, date string) *store.Job {
 				job.Processed++
 			}
 		}
-		a.S.Mu.Unlock()
 		s.Status = sp("DONE")
+		a.S.Mu.Unlock()
 	}
+	a.S.Mu.Lock()
+	defer a.S.Mu.Unlock()
 	// Sessions with no chunks still count as processed work for the demo fixture path.
 	if job.Total == 0 {
 		job.Total = len(sessIds)
 		job.Processed = len(sessIds)
 	}
 	job.State = "DONE"
+	for id := range sessIds {
+		if st := a.S.Sessions[id].Status; st != nil && *st == "FAILED" {
+			job.State = "FAILED"
+		}
+	}
 	job.Stage = sp("report")
 	fin := time.Now()
 	job.FinishedAt = &fin
-	job.Message = sp("Processed (mock=" + strconv.FormatBool(os.Getenv("SARVAM_API_KEY") == "") + ")")
-	a.S.Mu.Lock()
+	job.Message = sp("Processed (mock=" + strconv.FormatBool(a.STT.IsMock()) + ")")
 	a.persist()
-	a.S.Mu.Unlock()
 	return job
 }
 
@@ -596,18 +658,33 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 		jw(w, 409, map[string]any{"error": map[string]any{"code": "CHECKSUM_MISMATCH", "message": "sha256 mismatch"}})
 		return
 	}
-	shopId, devId := r.FormValue("shopId"), r.FormValue("deviceId")
+	shopId, devId := r.FormValue("shopId"), strings.TrimSpace(r.FormValue("deviceId"))
+	if devId == "" {
+		jw(w, 400, map[string]any{"error": map[string]any{"code": "BAD_REQUEST", "message": "deviceId required"}})
+		return
+	}
 	if shopId != claims.ShopID {
 		jw(w, 403, map[string]any{"error": map[string]any{"code": "FORBIDDEN", "message": "shop mismatch"}})
 		return
 	}
-	seq, _ := strconv.Atoi(r.FormValue("chunkSeq"))
+	// chunkSeq is part of the chunk identity (ADR-008); a bad value must not become 0 and
+	// collide with the real chunk 0.
+	seq, err := strconv.Atoi(strings.TrimSpace(r.FormValue("chunkSeq")))
+	if err != nil || seq < 0 {
+		jw(w, 400, map[string]any{"error": map[string]any{"code": "BAD_REQUEST", "message": "chunkSeq must be an integer >= 0"}})
+		return
+	}
 	started, err := time.Parse(time.RFC3339, r.FormValue("startedAt"))
 	if err != nil {
 		jw(w, 400, map[string]any{"error": map[string]any{"code": "BAD_REQUEST", "message": "startedAt"}})
 		return
 	}
-	dur, _ := strconv.ParseFloat(r.FormValue("durationSec"), 64)
+	// Contract §5.4: durationSec must be a positive number.
+	dur, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("durationSec")), 64)
+	if err != nil || !(dur > 0) || math.IsInf(dur, 0) {
+		jw(w, 400, map[string]any{"error": map[string]any{"code": "BAD_REQUEST", "message": "durationSec must be > 0"}})
+		return
+	}
 	sr, _ := strconv.Atoi(r.FormValue("sampleRate"))
 	date := started.Format("2006-01-02")
 	a.S.Mu.Lock()
@@ -620,6 +697,12 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if dup := IsDuplicateChunk(a.S.Chunks, devId, date, seq, sum); dup != nil {
+		// Same identity but different bytes: NOT an acknowledgement, or the device would delete
+		// audio that was never stored (ADR-010). The client must keep the chunk and alert.
+		if dup.Checksum != sum && dup.ChunkSeq == seq {
+			jw(w, 409, map[string]any{"error": map[string]any{"code": "CHUNK_CONFLICT", "message": "chunkSeq already used with different audio"}})
+			return
+		}
 		jw(w, 200, map[string]any{"chunkId": dup.ID, "status": "RECEIVED", "chunkSeq": seq, "duplicate": true})
 		return
 	}
@@ -911,6 +994,11 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 			shopId = id
 		}
 	}
+	// Shop isolation (contract §11.2 rule 8): a token may only address its own shop.
+	if !isLogin && shopId != claims.ShopID {
+		gqlErr(w, "forbidden", "FORBIDDEN")
+		return
+	}
 	date := argStr(args, v, "date")
 	if date == "" {
 		date = time.Now().Format("2006-01-02")
@@ -1043,7 +1131,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 	case "transcripts", "sessions", "session":
 		if field == "session" {
 			s := a.S.Sessions[argStr(args, v, "id")]
-			if s == nil {
+			if s == nil || s.ShopID != claims.ShopID {
 				data["session"] = nil
 			} else {
 				data["session"] = sessJSON(s)
@@ -1070,7 +1158,12 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		out := []any{}
 		for _, c := range a.S.Chats {
 			if c.ShopID == shopId {
-				out = append(out, map[string]any{"id": c.ID, "shopId": c.ShopID, "role": c.Role, "content": c.Content, "citedSessionIds": func() []string { if c.Cited == nil { return []string{} }; return c.Cited }(), "createdAt": c.CreatedAt.Format(time.RFC3339)})
+				out = append(out, map[string]any{"id": c.ID, "shopId": c.ShopID, "role": c.Role, "content": c.Content, "citedSessionIds": func() []string {
+					if c.Cited == nil {
+						return []string{}
+					}
+					return c.Cited
+				}(), "createdAt": c.CreatedAt.Format(time.RFC3339)})
 			}
 		}
 		data["chatHistory"] = out
@@ -1101,7 +1194,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		data["triggerProcessing"] = jobJSON(job)
 	case "markKhataPaid":
 		k := a.S.Khata[argStr(args, v, "khataEntryId")]
-		if k == nil {
+		if k == nil || k.ShopID != claims.ShopID {
 			gqlErr(w, "not found", "NOT_FOUND")
 			return
 		}
@@ -1117,18 +1210,18 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		found := false
 		switch kind {
 		case "KHATA":
-			if k := a.S.Khata[id]; k != nil {
+			if k := a.S.Khata[id]; k != nil && k.ShopID == claims.ShopID {
 				k.Confirmed = true
 				k.NeedsReview = false
 				found = true
 			}
 		case "DEMAND":
-			if d := a.S.Demand[id]; d != nil {
+			if d := a.S.Demand[id]; d != nil && d.ShopID == claims.ShopID {
 				d.NeedsReview = false
 				found = true
 			}
 		case "FEEDBACK":
-			if f := a.S.Feedback[id]; f != nil {
+			if f := a.S.Feedback[id]; f != nil && f.ShopID == claims.ShopID {
 				f.NeedsReview = false
 				found = true
 			}
@@ -1146,17 +1239,17 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		found := false
 		switch kind {
 		case "KHATA":
-			if k := a.S.Khata[id]; k != nil {
+			if k := a.S.Khata[id]; k != nil && k.ShopID == claims.ShopID {
 				k.Dismissed = true
 				found = true
 			}
 		case "DEMAND":
-			if d := a.S.Demand[id]; d != nil {
+			if d := a.S.Demand[id]; d != nil && d.ShopID == claims.ShopID {
 				d.Dismissed = true
 				found = true
 			}
 		case "FEEDBACK":
-			if f := a.S.Feedback[id]; f != nil {
+			if f := a.S.Feedback[id]; f != nil && f.ShopID == claims.ShopID {
 				f.Dismissed = true
 				found = true
 			}
@@ -1171,7 +1264,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		data["dismissExtraction"] = true
 	case "updateKhataEntry":
 		k := a.S.Khata[argStr(args, v, "id")]
-		if k == nil {
+		if k == nil || k.ShopID != claims.ShopID {
 			gqlErr(w, "not found", "NOT_FOUND")
 			return
 		}
@@ -1186,7 +1279,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		data["updateKhataEntry"] = khataJSON(k)
 	case "setDemandStatus":
 		d := a.S.Demand[argStr(args, v, "id")]
-		if d == nil {
+		if d == nil || d.ShopID != claims.ShopID {
 			gqlErr(w, "not found", "NOT_FOUND")
 			return
 		}
@@ -1213,28 +1306,53 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 				parts = append(parts, "session:"+sid)
 			}
 		}
-		for _, d := range a.S.Demand {
-			if d.ShopID == shopId && !d.Dismissed {
-				parts = append(parts, "demand:"+d.ItemName)
-				addCited(d.SessionID)
-			}
+		for name, due := range CustomerDues(a.S, shopId) {
+			parts = append(parts, fmt.Sprintf("khata_due: customer=%q due_rupees=%.0f (approved entries)", name, due))
 		}
 		for _, k := range a.S.Khata {
-			if k.ShopID == shopId && k.Confirmed && !k.Dismissed {
-				parts = append(parts, "khata:"+k.CustomerName)
+			if k.ShopID == shopId && !k.Dismissed {
+				amt := "unknown"
+				if k.Amount != nil {
+					amt = fmt.Sprintf("%.0f", *k.Amount)
+				}
+				state := "PENDING_OWNER_APPROVAL"
+				if k.Confirmed {
+					state = "APPROVED"
+				}
+				parts = append(parts, fmt.Sprintf("khata_entry: customer=%q type=%s amount_rupees=%s status=%s evidence=%q", k.CustomerName, k.Type, amt, state, k.Excerpt))
 				addCited(k.SessionID)
+			}
+		}
+		for _, d := range a.S.Demand {
+			if d.ShopID == shopId && !d.Dismissed {
+				parts = append(parts, fmt.Sprintf("demand: item=%q count=%d status=%s evidence=%q", d.ItemName, d.Count, d.Status, d.Excerpt))
+				addCited(d.SessionID)
 			}
 		}
 		for _, f := range a.S.Feedback {
 			if f.ShopID == shopId && !f.Dismissed {
-				parts = append(parts, "feedback:"+f.Text)
+				parts = append(parts, fmt.Sprintf("feedback: category=%s sentiment=%s text=%q evidence=%q", f.Category, f.Sentiment, f.Text, f.Excerpt))
 				addCited(f.SessionID)
 			}
 		}
 		if len(parts) > 0 {
-			ctxStr = strings.Join(parts, ", ")
+			ctxStr = strings.Join(parts, "\n")
 		}
-		reply, cited, _ := a.LLM.Chat(r.Context(), ctxStr, nil, msg)
+		var hist []llm.Turn
+		for _, c := range a.S.Chats {
+			if c.ShopID == shopId {
+				hist = append(hist, llm.Turn{Role: c.Role, Content: c.Content})
+			}
+		}
+		if len(hist) > 10 {
+			hist = hist[len(hist)-10:]
+		}
+		reply, cited, err := a.LLM.Chat(r.Context(), ctxStr, hist, msg)
+		if err != nil {
+			log.Printf("chat: %v", err)
+			gqlErr(w, "assistant is not available now, please try again", "UNAVAILABLE")
+			return
+		}
 		um := &store.Chat{ID: a.S.NextID("chat"), ShopID: shopId, Role: "user", Content: msg, Cited: []string{}, CreatedAt: time.Now()}
 		a.S.Chats = append(a.S.Chats, um)
 		if len(cited) == 0 && len(citedSet) > 0 {
@@ -1276,7 +1394,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		data["updateShopSettings"] = shopJSON(s)
 	case "deleteSession":
 		id := argStr(args, v, "id")
-		if a.S.Sessions[id] == nil {
+		if a.S.Sessions[id] == nil || a.S.Sessions[id].ShopID != claims.ShopID {
 			gqlErr(w, "not found", "NOT_FOUND")
 			return
 		}
@@ -1302,25 +1420,69 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 	jw(w, 200, map[string]any{"data": data})
 }
 
+// geminiBackend names the model backend for /healthz: "fake" when the endpoint is overridden,
+// "google" when Gemini is configured normally, "" when not configured.
+func geminiBackend(g config.Gemini) string {
+	switch {
+	case !g.Enabled():
+		return ""
+	case g.Endpoint != "":
+		return "fake"
+	default:
+		return "google"
+	}
+}
+
+// SeedDemo writes the demo shop, owner login (owner@mondal.store / demo1234) and one device into
+// an empty store. Tests use it to get the same starting state as the local stack.
+func SeedDemo(s *store.MemStore, shop *store.Shop) {
+	s.Shops[shop.ID] = shop
+	s.Users["u1"] = &store.User{ID: "user-1", Email: "owner@mondal.store", ShopID: shop.ID, PassHash: auth.HashPassword("demo1234")}
+	s.Devices["device-1"] = &store.Device{ID: "device-1", ShopID: shop.ID, Label: "Counter"}
+}
+
+// Routes returns the HTTP handler of the API (contract: docs/api-contract.md "Prototype v1").
+// /healthz reports mock=true when either provider is the offline Mock, so clients can show it.
+func (a *App) Routes() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		cors(w, r)
+		backend := a.GeminiBackend
+		if a.STT.IsMock() || a.LLM.IsMock() {
+			backend = "mock"
+		}
+		jw(w, 200, map[string]any{"status": "ok", "mock": a.STT.IsMock() || a.LLM.IsMock(), "gemini": backend})
+	})
+	mux.HandleFunc("/api/upload/chunk", a.upload)
+	mux.HandleFunc("/graphql", a.graphql)
+	return mux
+}
+
 func main() {
-	if s := os.Getenv("JWT_SECRET"); s != "" {
-		auth.Secret = []byte(s)
-	} else {
+	// Environment is read once, here (execution-plan §2.1).
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	auth.Secret = []byte(cfg.JWTSecret)
+	if cfg.DevSecret {
 		log.Print("WARNING: JWT_SECRET not set; using built-in dev secret (set JWT_SECRET in production)")
 	}
-	dataDir := os.Getenv("DATA_DIR")
-	if dataDir == "" {
-		dataDir = "data"
+	dataDir := cfg.DataDir
+	var gc *gemini.Client
+	if cfg.Gemini.Enabled() {
+		gc = gemini.New(cfg.Gemini)
+		log.Printf("gemini: location=%s audio=%s text=%s endpoint=%q", cfg.Gemini.Location, cfg.Gemini.AudioModel, cfg.Gemini.TextModel, cfg.Gemini.Endpoint)
+	} else {
+		log.Print("gemini: not configured; running labelled Mock providers (offline tests only)")
 	}
-	app := &App{S: store.New(), STT: stt.New(), LLM: llm.New(), DataDir: dataDir}
+	app := &App{S: store.New(), STT: stt.New(gc), LLM: llm.New(gc), DataDir: dataDir, GeminiBackend: geminiBackend(cfg.Gemini)}
 	shop := &store.Shop{ID: "shop-1", Name: "Mondal Store", OwnerName: "Mondal", PreferredLanguage: "bn-IN", Timezone: "Asia/Kolkata", CreatedAt: time.Now()}
 	if loaded, err := store.Load(filepath.Join(dataDir, "store.json")); err == nil && loaded.Shops[shop.ID] != nil {
 		app.S = loaded
 		log.Print("loaded persisted store from data volume")
 	} else {
-		app.S.Shops[shop.ID] = shop
-		app.S.Users["u1"] = &store.User{ID: "user-1", Email: "owner@mondal.store", ShopID: shop.ID, PassHash: auth.HashPassword("demo1234")}
-		app.S.Devices["device-1"] = &store.Device{ID: "device-1", ShopID: shop.ID, Label: "Counter"}
+		SeedDemo(app.S, shop)
 	}
 	// nightly 00:05 shop-local
 	go func() {
@@ -1334,17 +1496,8 @@ func main() {
 			app.Process(context.Background(), shop.ID, time.Now().Add(-24*time.Hour).Format("2006-01-02"))
 		}
 	}()
-	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		cors(w, r)
-		jw(w, 200, map[string]any{"status": "ok", "mock": os.Getenv("SARVAM_API_KEY") == ""})
-	})
-	mux.HandleFunc("/api/upload/chunk", app.upload)
-	mux.HandleFunc("/graphql", app.graphql)
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
-	log.Printf("listening :%s mock=%v seed owner@mondal.store/demo1234 shop=shop-1", port, os.Getenv("SARVAM_API_KEY") == "")
+	mux := app.Routes()
+	port := cfg.Port
+	log.Printf("listening :%s mock=%v seed owner@mondal.store/demo1234 shop=shop-1", port, app.STT.IsMock())
 	log.Fatal(http.ListenAndServe(":"+port, mux))
 }

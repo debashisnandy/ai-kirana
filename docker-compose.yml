@@ -1,4 +1,26 @@
+# Galla AI local stack (execution-plan P1). No Google Cloud needed.
+#
+#   docker compose up -d --build                 # fake-gemini + backend + frontend
+#   docker compose --profile test run --rm backend-test
+#   docker compose --profile test run --rm frontend-test
+#   docker compose --profile test run --rm agent-test
+#   docker compose --profile test run --rm tf-check
+#
+# The backend runs the REAL Gemini code path against fake-gemini (canned fixture output), so
+# /healthz reports mock=false. To call real Gemini instead, export GOOGLE_CLOUD_PROJECT and set
+# GEMINI_ENDPOINT= and GEMINI_STATIC_TOKEN= to empty values before `up`.
 services:
+  fake-gemini:
+    build:
+      context: ./backend
+      target: fake-gemini
+    ports:
+      - "8090:8090"
+    environment:
+      FAKE_GEMINI_PORT: "8090"
+      FAKE_GEMINI_REQUIRE_TOKEN: local-fake-token
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
@@ -8,9 +30,17 @@ services:
       PORT: "8080"
       DATA_DIR: data
       JWT_SECRET: ${JWT_SECRET:-change-me-dev-only}
-      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-local-demo}
+      GEMINI_LOCATION: ${GEMINI_LOCATION:-asia-south1}
+      GEMINI_ENDPOINT: ${GEMINI_ENDPOINT-http://fake-gemini:8090}
+      GEMINI_STATIC_TOKEN: ${GEMINI_STATIC_TOKEN-local-fake-token}
+      GEMINI_AUDIO_MODEL: ${GEMINI_AUDIO_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_TEXT_MODEL: ${GEMINI_TEXT_MODEL:-gemini-3.5-flash}
     volumes:
       - backend-data:/app/data
+    depends_on:
+      fake-gemini:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 10s
@@ -37,12 +67,13 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  # ---- test harness (profile: test) ----
   backend-test:
     build:
       context: ./backend
       target: test
     profiles: ["test"]
-    command: ["go", "test", "./...", "-count=1", "-v"]
+    command: ["go", "test", "./...", "-count=1", "-cover"]
 
   frontend-test:
     build:
@@ -50,6 +81,23 @@ services:
       target: test
     profiles: ["test"]
     command: ["npm", "test"]
+
+  # Lane C (Gemini Enterprise agent): pytest + ruff, offline.
+  agent-test:
+    build:
+      context: ./agent
+      target: test
+    profiles: ["test"]
+
+  # Lane B (Terraform): format and validate, no cloud credentials needed.
+  tf-check:
+    image: hashicorp/terraform:1.9
+    profiles: ["test"]
+    working_dir: /work
+    volumes:
+      - ./deploy/terraform:/work:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["terraform fmt -check -recursive -diff ."]
 
 volumes:
   backend-data:

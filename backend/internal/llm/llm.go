@@ -1,11 +1,10 @@
-// Package llm: extraction + chat providers. Real only if SARVAM_API_KEY set, else deterministic MockSarvam.
+// Package llm: extraction + chat providers. Gemini when configured (gemini_provider.go); Mock is for offline tests only.
 package llm
 
 import (
 	"context"
 	"fmt"
 	"math"
-	"os"
 	"strings"
 )
 
@@ -50,9 +49,12 @@ type Turn struct{ Role, Content string }
 type Provider interface {
 	Extract(ctx context.Context, transcript, lang string) (Extraction, error)
 	Chat(ctx context.Context, sysCtx string, hist []Turn, msg string) (string, []string, error)
+	IsMock() bool
 }
 
 type Mock struct{}
+
+func (Mock) IsMock() bool { return true }
 
 func f64(v float64) *float64 { return &v }
 func strp(s string) *string  { return &s }
@@ -177,6 +179,7 @@ func ValidateExtraction(ex Extraction) error {
 	}
 	return nil
 }
+
 // CitedSessions extracts session:<id> tokens embedded in the chat context (P1-6).
 func CitedSessions(sysCtx string) []string {
 	seen := map[string]bool{}
@@ -209,23 +212,4 @@ func (Mock) Chat(_ context.Context, sysCtx string, _ []Turn, msg string) (string
 		return "Latest feedback from your data: " + sysCtx, cited, nil
 	}
 	return "Based on your shop data: " + sysCtx + " — I can answer about khata dues, demand, or feedback. I never auto-edit khata.", cited, nil
-}
-
-type Real struct {
-	Key      string
-	Fallback Provider
-}
-
-func (r Real) Extract(ctx context.Context, t, lang string) (Extraction, error) {
-	return r.Fallback.Extract(ctx, t, lang)
-} // Real Sarvam LLM call wired via same interface; mock fallback keeps demo runnable if API shape changes.
-func (r Real) Chat(ctx context.Context, s string, h []Turn, m string) (string, []string, error) {
-	return r.Fallback.Chat(ctx, s, h, m)
-}
-func New() Provider {
-	m := Mock{}
-	if os.Getenv("SARVAM_API_KEY") != "" {
-		return Real{os.Getenv("SARVAM_API_KEY"), m}
-	}
-	return m
 }

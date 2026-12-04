@@ -1,0 +1,23 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "mobile"
+  ],
+  "description": "Owner rejects one record. It never comes back on re-processing.",
+  "kind": "graphql",
+  "name": "13-dismiss-extraction",
+  "readOnly": false,
+  "request": {
+    "query": "mutation Dismiss($id: ID!, $kind: ExtractionKind!) { dismissExtraction(id: $id, kind: $kind) }",
+    "variables": {
+      "id": "{{feedbackId}}",
+      "kind": "FEEDBACK"
+    }
+  },
+  "response": {
+    "data": {
+      "dismissExtraction": true
+    }
+  }
+}

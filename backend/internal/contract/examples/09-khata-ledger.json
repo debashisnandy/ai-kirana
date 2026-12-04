@@ -1,0 +1,55 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "agent"
+  ],
+  "description": "All khata entries, approved and pending.",
+  "kind": "graphql",
+  "name": "09-khata-ledger",
+  "readOnly": true,
+  "request": {
+    "query": "query Ledger($shopId: ID!) { khataLedger(shopId: $shopId) { id customer { name } type amount confirmed needsReview excerpt createdAt } }",
+    "variables": {
+      "shopId": "shop-1"
+    }
+  },
+  "response": {
+    "data": {
+      "khataLedger": [
+        {
+          "amount": 450,
+          "confidence": 0.9,
+          "confirmed": true,
+          "createdAt": "2026-12-04T16:18:23Z",
+          "customer": {
+            "id": "cust-4",
+            "name": "Ramesh",
+            "shopId": "shop-1",
+            "totalDue": 0
+          },
+          "dueHint": "month end",
+          "excerpt": "রমেশদা, ৪৫০ টাকা খাতায় লিখে রাখলাম।",
+          "id": "khata-sess-2-0",
+          "items": [
+            {
+              "name": "rice",
+              "quantity": "2 kg",
+              "unitPrice": null
+            },
+            {
+              "name": "mustard oil",
+              "quantity": "1 litre",
+              "unitPrice": null
+            }
+          ],
+          "needsReview": false,
+          "paidAmount": null,
+          "sessionId": "sess-2",
+          "shopId": "shop-1",
+          "type": "CREDIT"
+        }
+      ]
+    }
+  }
+}

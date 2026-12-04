@@ -1,0 +1,3 @@
+# Runtime dependencies of the Galla Assistant agent (Lane C, execution-plan P3). Pinned.
+google-adk==2.16.0
+httpx==0.28.1

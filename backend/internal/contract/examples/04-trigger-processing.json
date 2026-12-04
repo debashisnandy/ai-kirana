@@ -1,0 +1,34 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "mobile"
+  ],
+  "description": "Process now: transcribe every chunk of the day and extract records. state=FAILED means a step failed; no sample data is returned.",
+  "kind": "graphql",
+  "name": "04-trigger-processing",
+  "readOnly": false,
+  "request": {
+    "query": "mutation Trigger($shopId: ID!, $date: Date!) { triggerProcessing(shopId: $shopId, date: $date) { id state stage processedChunks totalChunks message } }",
+    "variables": {
+      "date": "2026-12-04",
+      "shopId": "shop-1"
+    }
+  },
+  "response": {
+    "data": {
+      "triggerProcessing": {
+        "date": "2026-12-04",
+        "finishedAt": "2026-12-04T16:18:23.055110267Z",
+        "id": "job-3",
+        "message": "Processed (mock=false)",
+        "processedChunks": 1,
+        "shopId": "shop-1",
+        "stage": "report",
+        "startedAt": "2026-12-04T16:18:23.054406184Z",
+        "state": "DONE",
+        "totalChunks": 1
+      }
+    }
+  }
+}

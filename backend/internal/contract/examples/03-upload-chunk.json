@@ -1,0 +1,34 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "mobile"
+  ],
+  "description": "Upload one audio chunk (multipart). checksum is the lowercase hex SHA-256 of the file bytes. duplicate=true is also an acknowledgement: the client may delete its copy.",
+  "kind": "rest",
+  "name": "03-upload-chunk",
+  "readOnly": false,
+  "request": {
+    "file": "FIXTURE:bn-credit-ramesh",
+    "method": "POST",
+    "multipart": {
+      "checksum": "{{checksum}}",
+      "chunkSeq": "0",
+      "clientChunkId": "c-0",
+      "codec": "audio/webm",
+      "deviceId": "device-1",
+      "durationSec": "30",
+      "sampleRate": "16000",
+      "shopId": "shop-1",
+      "startedAt": "2026-12-04T10:00:00+05:30"
+    },
+    "path": "/api/upload/chunk"
+  },
+  "response": {
+    "chunkId": "chunk-1",
+    "chunkSeq": 0,
+    "clientChunkId": "c-0",
+    "duplicate": false,
+    "status": "RECEIVED"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "auth": true,
+  "consumers": [
+    "dashboard",
+    "mobile",
+    "agent"
+  ],
+  "description": "Balance per customer from approved khata only.",
+  "kind": "graphql",
+  "name": "08-customer-dues",
+  "readOnly": true,
+  "request": {
+    "query": "query Dues($shopId: ID!) { customerDues(shopId: $shopId) { customer { id name } totalDue entryCount lastEntryAt } }",
+    "variables": {
+      "shopId": "shop-1"
+    }
+  },
+  "response": {
+    "data": {
+      "customerDues": [
+        {
+          "customer": {
+            "id": "cust-4",
+            "name": "Ramesh",
+            "shopId": "shop-1",
+            "totalDue": 450
+          },
+          "entryCount": 1,
+          "lastEntryAt": "2026-12-04T16:18:23Z",
+          "totalDue": 450
+        }
+      ]
+    }
+  }
+}
