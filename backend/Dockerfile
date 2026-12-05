@@ -1,5 +1,5 @@
 # Galla AI backend — Go build (stdlib only, no external deps).
-# Targets: test (go test), fake-gemini (local Gemini stand-in, never deployed), default = API server.
+# Targets: test (go test -race), fake-gemini (local Gemini stand-in, never deployed), default = API server.
 FROM golang:1.22-alpine AS build
 WORKDIR /src
 COPY go.mod ./
@@ -9,8 +9,15 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/server ./cmd/server \
  && CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/fake-gemini ./cmd/fake-gemini \
  && CGO_ENABLED=0 go vet ./...
 
-FROM build AS test
-CMD ["go", "test", "./...", "-count=1", "-v"]
+# Test image: Debian Go (cgo available) so the race detector runs (QA D-25). The repo is
+# mounted read-only at /repo by compose so the .env.example and contract parity tests run too.
+FROM golang:1.22-bookworm AS test
+WORKDIR /src
+COPY go.mod ./
+COPY cmd ./cmd
+COPY internal ./internal
+ENV CGO_ENABLED=1
+CMD ["go", "test", "./...", "-count=1", "-race", "-cover"]
 
 # Local Gemini stand-in for the compose stack and QA. Not part of any deployment.
 FROM alpine:3.20 AS fake-gemini

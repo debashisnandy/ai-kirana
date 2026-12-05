@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -35,12 +36,21 @@ func Checksum(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)
 // IsDuplicateChunk: same device+date with same seq or same checksum is a re-upload.
 // An empty checksum never matches (guards missing-checksum uploads false-deduping).
 func IsDuplicateChunk(chunks map[string]*store.Chunk, deviceID, date string, seq int, sum string) *store.Chunk {
+	// A chunk with the same seq wins over one with the same bytes, so the answer (409 for a
+	// reused seq with other audio, else a duplicate ack) never depends on map order (D-45).
+	var bySum *store.Chunk
 	for _, c := range chunks {
-		if c.DeviceID == deviceID && c.Date == date && (c.ChunkSeq == seq || (sum != "" && c.Checksum != "" && c.Checksum == sum)) {
+		if c.DeviceID != deviceID || c.Date != date {
+			continue
+		}
+		if c.ChunkSeq == seq {
 			return c
 		}
+		if sum != "" && c.Checksum == sum && (bySum == nil || c.ID < bySum.ID) {
+			bySum = c
+		}
 	}
-	return nil
+	return bySum
 }
 
 // CustomerDues aggregates confirmed, non-dismissed khata per customer.
@@ -298,294 +308,26 @@ func (a *App) report(shopId, period, date string) map[string]any {
 	return map[string]any{"id": "report-" + period + "-" + start, "shopId": shopId, "period": period, "periodStart": start, "periodEnd": end, "payload": map[string]any{"totalKhataGiven": given, "totalRecovered": rec, "topDemand": top, "feedbackThemes": themes}, "improvementScore": score, "scoreBreakdown": bd, "generatedAt": time.Now().Format(time.RFC3339)}
 }
 
-// stableID derives a deterministic row ID so re-processing keeps owner-visible IDs (P0-2).
-func stableID(prefix, sessionID string, idx int) string {
-	return prefix + "-" + sessionID + "-" + strconv.Itoa(idx)
-}
-
+// customerID finds the shop's customer for a spoken name: an exact name match first, then a
+// case-insensitive one; among several, the smallest ID, so the choice never depends on map order
+// (D-38). A new name creates a customer.
 func (a *App) customerID(shopID, name string) string {
+	best, bestExact := "", false
 	for _, c := range a.S.Customers {
-		if c.ShopID == shopID && c.Name == name {
-			return c.ID
+		if c.ShopID != shopID || !strings.EqualFold(c.Name, name) {
+			continue
 		}
+		exact := c.Name == name
+		if best == "" || (exact && !bestExact) || (exact == bestExact && c.ID < best) {
+			best, bestExact = c.ID, exact
+		}
+	}
+	if best != "" {
+		return best
 	}
 	id := a.S.NextID("cust")
 	a.S.Customers[id] = &store.Customer{ID: id, ShopID: shopID, Name: name}
 	return id
-}
-
-// Process: idempotent per date — stable IDs, preserves confirmed/paid/dismissed rows,
-// and advances every RECEIVED chunk for the date to DONE/FAILED (P0-2, P0-3).
-//
-// Locking (QA D-2): every read or write of store data (sessions, chunks, jobs, shops) happens
-// under a.S.Mu; Gemini calls happen without it. Runs are serialised by a.procMu.
-func (a *App) Process(ctx context.Context, shopId, date string) *store.Job {
-	a.procMu.Lock()
-	defer a.procMu.Unlock()
-	a.S.Mu.Lock()
-	job := &store.Job{ID: a.S.NextID("job"), ShopID: shopId, Date: date, State: "RUNNING", Stage: sp("stt")}
-	now := time.Now()
-	job.StartedAt = &now
-	a.S.Jobs[shopId+date] = job
-	// collect sessions for date (create from chunks if needed)
-	sessIds := map[string]bool{}
-	for _, s := range a.S.Sessions {
-		if s.ShopID == shopId && s.Date == date {
-			sessIds[s.ID] = true
-		}
-	}
-	// sync session chunk lists from uploaded chunks for the date
-	chunkIDs := []string{}
-	for _, c := range a.S.Chunks {
-		if c.ShopID == shopId && c.Date == date {
-			chunkIDs = append(chunkIDs, c.ID)
-		}
-	}
-	sort.Strings(chunkIDs)
-	if len(sessIds) == 0 {
-		s := &store.Session{ID: a.S.NextID("sess"), ShopID: shopId, Date: date, Status: sp("PENDING"), AudioChunkIds: append([]string{}, chunkIDs...)}
-		a.S.Sessions[s.ID] = s
-		sessIds[s.ID] = true
-	} else {
-		for id := range sessIds {
-			s := a.S.Sessions[id]
-			have := map[string]bool{}
-			for _, cid := range s.AudioChunkIds {
-				have[cid] = true
-			}
-			for _, cid := range chunkIDs {
-				if !have[cid] {
-					s.AudioChunkIds = append(s.AudioChunkIds, cid)
-				}
-			}
-		}
-	}
-	// Snapshot dismissed stable IDs so re-derivation does not resurrect them.
-	dismissedKhata := map[string]bool{}
-	dismissedDemand := map[string]bool{}
-	dismissedFeedback := map[string]bool{}
-	for id := range sessIds { // drop unconfirmed, non-dismissed derived rows
-		for kid, k := range a.S.Khata {
-			if k.SessionID == id && k.Dismissed {
-				dismissedKhata[kid] = true
-			}
-			if k.SessionID == id && !k.Confirmed && !k.Dismissed {
-				delete(a.S.Khata, kid)
-			}
-		}
-		for did, d := range a.S.Demand {
-			if d.SessionID == id && d.Dismissed {
-				dismissedDemand[did] = true
-			}
-			// Preserve owner-acted rows (FULFILLED/dismissed) on re-run.
-			if d.SessionID == id && d.Status != "FULFILLED" && !d.Dismissed {
-				delete(a.S.Demand, did)
-			}
-		}
-		for fid, f := range a.S.Feedback {
-			if f.SessionID == id && f.Dismissed {
-				dismissedFeedback[fid] = true
-			}
-			if f.SessionID == id && !f.Dismissed {
-				delete(a.S.Feedback, fid)
-			}
-		}
-	}
-	job.Total = len(chunkIDs)
-	// Mark uploaded chunks PROCESSING up front (P0-3 status lifecycle).
-	for _, cid := range chunkIDs {
-		if c := a.S.Chunks[cid]; c != nil && c.Status == "RECEIVED" {
-			c.Status = "PROCESSING"
-		}
-	}
-	hint := "unknown"
-	if shop := a.S.Shops[shopId]; shop != nil {
-		hint = shop.PreferredLanguage
-	}
-	a.S.Mu.Unlock()
-
-	// setStatus writes a session status under the store lock.
-	setStatus := func(s *store.Session, st string) {
-		a.S.Mu.Lock()
-		s.Status = sp(st)
-		a.S.Mu.Unlock()
-	}
-	for id := range sessIds {
-		a.S.Mu.Lock()
-		s := a.S.Sessions[id]
-		s.Status = sp("TRANSCRIBING")
-		// Every chunk of the session, in upload order (plan §15.4 item 3).
-		type chunkRef struct{ path, codec string }
-		var refs []chunkRef
-		ordered := append([]string{}, s.AudioChunkIds...)
-		sort.SliceStable(ordered, func(i, j int) bool {
-			ci, cj := a.S.Chunks[ordered[i]], a.S.Chunks[ordered[j]]
-			if ci == nil || cj == nil {
-				return false
-			}
-			if !ci.StartedAt.Equal(cj.StartedAt) {
-				return ci.StartedAt.Before(cj.StartedAt)
-			}
-			return ci.ChunkSeq < cj.ChunkSeq
-		})
-		for _, cid := range ordered {
-			if c := a.S.Chunks[cid]; c != nil && c.Path != "" {
-				refs = append(refs, chunkRef{c.Path, c.Codec})
-			}
-		}
-		a.S.Mu.Unlock()
-		if len(refs) == 0 && a.STT.IsMock() {
-			tmp := filepath.Join(a.DataDir, "audio", id+".wav")
-			os.MkdirAll(filepath.Dir(tmp), 0o755)
-			os.WriteFile(tmp, []byte("mock-audio-"+id), 0o644)
-			refs = append(refs, chunkRef{tmp, "audio/wav"})
-		}
-		failChunks := func() {
-			a.S.Mu.Lock()
-			for _, cid := range s.AudioChunkIds {
-				if c := a.S.Chunks[cid]; c != nil {
-					c.Status = "FAILED"
-				}
-			}
-			a.S.Mu.Unlock()
-		}
-		var full strings.Builder
-		lang := hint
-		var sttErr error
-		for _, ref := range refs {
-			tr, err := a.STT.Transcribe(ctx, ref.path, ref.codec, hint)
-			if err != nil {
-				sttErr = err
-				break
-			}
-			full.WriteString(tr.Text)
-			if !strings.HasSuffix(tr.Text, "\n") {
-				full.WriteString("\n")
-			}
-			if tr.Language != "" {
-				lang = tr.Language
-			}
-		}
-		if sttErr != nil {
-			// No sample data in place of a failed result (ADR-016): the session stays FAILED until retried.
-			log.Printf("process: transcribe session %s: %v", id, sttErr)
-			setStatus(s, "FAILED")
-			failChunks()
-			continue
-		}
-		tr := struct{ Text, Language string }{strings.TrimSpace(full.String()), lang}
-		a.S.Mu.Lock()
-		s.Transcript = &tr.Text
-		s.Language = &tr.Language
-		s.Status = sp("EXTRACTING")
-		a.S.Mu.Unlock()
-		ex, err := a.LLM.Extract(ctx, tr.Text, tr.Language)
-		if err != nil {
-			log.Printf("process: extract session %s: %v", id, err)
-			setStatus(s, "FAILED")
-			failChunks()
-			continue
-		}
-		if err := llm.ValidateExtraction(ex); err != nil {
-			log.Printf("process: invalid extraction session %s: %v", id, err)
-			setStatus(s, "FAILED")
-			failChunks()
-			continue
-		}
-		a.S.Mu.Lock()
-		for ki, ek := range ex.Khata {
-			// Idempotency: a confirmed row for this session+customer+amount already
-			// survived the cleanup above; re-deriving it would double-count dues.
-			dup := false
-			for _, old := range a.S.Khata {
-				if old.SessionID == id && old.Confirmed && !old.Dismissed && old.CustomerName == ek.CustomerName && old.Type == ek.Type {
-					if (old.Amount == nil && ek.Amount == nil) || (old.Amount != nil && ek.Amount != nil && *old.Amount == *ek.Amount) {
-						dup = true
-					}
-				}
-			}
-			if dup {
-				continue
-			}
-			kid := stableID("khata", id, ki)
-			if dismissedKhata[kid] {
-				continue
-			}
-			if old := a.S.Khata[kid]; old != nil && (old.Confirmed || old.Dismissed) {
-				continue
-			}
-			cid := a.customerID(shopId, ek.CustomerName)
-			items := []map[string]any{}
-			for _, it := range ek.Items {
-				items = append(items, map[string]any{"name": it.Name, "quantity": it.Quantity, "unitPrice": it.UnitPrice})
-			}
-			k := &store.Khata{ID: kid, ShopID: shopId, CustomerID: cid, CustomerName: ek.CustomerName, SessionID: id, Type: ek.Type, Items: items, Amount: ek.Amount, DueHint: ek.DueHint, Excerpt: ek.Excerpt, Confidence: ek.Confidence, NeedsReview: true, Confirmed: false, CreatedAt: time.Now()} // ADR-018: owner approves every khata record
-			if len(k.Excerpt) > 200 {
-				k.Excerpt = k.Excerpt[:200]
-			}
-			a.S.Khata[k.ID] = k
-		}
-		for di, ed := range ex.Demand {
-			// Skip if owner already acted on this item (FULFILLED/dismissed row kept above).
-			acted := false
-			for _, old := range a.S.Demand {
-				if old.SessionID == id && old.ItemName == ed.ItemName && (old.Status == "FULFILLED" || old.Dismissed) {
-					acted = true
-				}
-			}
-			if acted {
-				continue
-			}
-			did := stableID("dem", id, di)
-			if dismissedDemand[did] {
-				continue
-			}
-			d := &store.Demand{ID: did, ShopID: shopId, ItemName: ed.ItemName, SessionID: id, Status: "OPEN", Excerpt: ed.Excerpt, Count: 1, Confidence: ed.Confidence, NeedsReview: ed.Confidence < threshold, FirstSeenAt: time.Now(), LastSeenAt: time.Now()}
-			if len(d.Excerpt) > 200 {
-				d.Excerpt = d.Excerpt[:200]
-			}
-			a.S.Demand[d.ID] = d
-		}
-		for fi, ef := range ex.Feedback {
-			fid := stableID("fb", id, fi)
-			if dismissedFeedback[fid] {
-				continue
-			}
-			f := &store.Feedback{ID: fid, ShopID: shopId, Category: ef.Category, Sentiment: ef.Sentiment, Text: ef.Text, Excerpt: ef.Excerpt, SessionID: id, Confidence: ef.Confidence, NeedsReview: ef.Confidence < threshold, CreatedAt: time.Now()}
-			if len(f.Excerpt) > 200 {
-				f.Excerpt = f.Excerpt[:200]
-			}
-			a.S.Feedback[f.ID] = f
-		}
-		// Advance this session's chunks to DONE (P0-3).
-		for _, cid := range s.AudioChunkIds {
-			if c := a.S.Chunks[cid]; c != nil {
-				c.Status = "DONE"
-				job.Processed++
-			}
-		}
-		s.Status = sp("DONE")
-		a.S.Mu.Unlock()
-	}
-	a.S.Mu.Lock()
-	defer a.S.Mu.Unlock()
-	// Sessions with no chunks still count as processed work for the demo fixture path.
-	if job.Total == 0 {
-		job.Total = len(sessIds)
-		job.Processed = len(sessIds)
-	}
-	job.State = "DONE"
-	for id := range sessIds {
-		if st := a.S.Sessions[id].Status; st != nil && *st == "FAILED" {
-			job.State = "FAILED"
-		}
-	}
-	job.Stage = sp("report")
-	fin := time.Now()
-	job.FinishedAt = &fin
-	job.Message = sp("Processed (mock=" + strconv.FormatBool(a.STT.IsMock()) + ")")
-	a.persist()
-	return job
 }
 
 func cors(w http.ResponseWriter, r *http.Request) bool {
@@ -686,9 +428,10 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sr, _ := strconv.Atoi(r.FormValue("sampleRate"))
-	date := started.Format("2006-01-02")
 	a.S.Mu.Lock()
 	defer a.S.Mu.Unlock()
+	// The shop-local day the chunk was recorded, whatever offset the phone sent (QA decision 5).
+	date := ShopDate(a.S.Shops[shopId], started)
 	if a.S.Devices[devId] == nil {
 		a.S.Devices[devId] = &store.Device{ID: devId, ShopID: shopId, Label: devId}
 	}
@@ -930,6 +673,25 @@ func ParseArgs(q, field string, vars map[string]any) map[string]any {
 	return out
 }
 
+// demandStatuses is the DemandStatus enum of the contract.
+var demandStatuses = map[string]bool{"OPEN": true, "FULFILLED": true, "DISMISSED": true}
+
+// validMoney: rupee amounts entered by the owner are finite and not negative.
+func validMoney(v float64) bool { return v >= 0 && !math.IsInf(v, 0) && !math.IsNaN(v) }
+
+// badDateArg reports a date argument or variable that is present but not a string (a number,
+// object or list), which argStr would silently ignore.
+func badDateArg(args, vars map[string]any) bool {
+	for _, m := range []map[string]any{args, vars} {
+		if x, ok := m["date"]; ok && x != nil {
+			if _, isStr := x.(string); !isStr {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func argStr(args, vars map[string]any, k string) string {
 	if s, ok := args[k].(string); ok && s != "" {
 		return s
@@ -1000,8 +762,15 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	date := argStr(args, v, "date")
+	// D-33: a date that is given must be a real YYYY-MM-DD; processing needs one explicitly.
+	if (date != "" && !ValidDate(date)) || (field == "triggerProcessing" && !ValidDate(date)) || badDateArg(args, v) {
+		gqlErr(w, "date must be YYYY-MM-DD", "BAD_USER_INPUT")
+		return
+	}
 	if date == "" {
-		date = time.Now().Format("2006-01-02")
+		a.S.Mu.Lock()
+		date = ShopDate(a.S.Shops[shopId], time.Now())
+		a.S.Mu.Unlock()
 	}
 	period := argStr(args, v, "period")
 	if period == "" {
@@ -1026,27 +795,12 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		}
 		data["login"] = map[string]any{"token": tok, "expiresAt": exp.Format(time.RFC3339), "shop": shopJSON(shop)}
 	case "dashboard":
-		given, rec, open, nr := 0.0, 0.0, 0, 0
 		dem := []any{}
 		fb := []any{}
-		for _, k := range a.S.Khata {
-			if k.ShopID == shopId {
-				if k.NeedsReview && !k.Dismissed {
-					nr++
-				}
-				if k.Confirmed && k.Amount != nil {
-					given += *k.Amount
-					if k.PaidAmount != nil {
-						rec += *k.PaidAmount
-					} else {
-						open++
-					}
-				}
-			}
-		}
+		tot := DashboardTotals(a.S, shopId, date) // same rows as customerDues (D-17), date only (D-36)
 		ds := []*store.Demand{}
 		for _, d := range a.S.Demand {
-			if d.ShopID == shopId {
+			if d.ShopID == shopId && !d.Dismissed && d.Status != "DISMISSED" { // D-35
 				ds = append(ds, d)
 			}
 		}
@@ -1058,7 +812,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		}
 		fs := []*store.Feedback{}
 		for _, f := range a.S.Feedback {
-			if f.ShopID == shopId {
+			if f.ShopID == shopId && !f.Dismissed { // D-35
 				fs = append(fs, f)
 			}
 		}
@@ -1073,7 +827,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		if j := a.S.Jobs[shopId+date]; j != nil {
 			lj = jobJSON(j)
 		}
-		data["dashboard"] = map[string]any{"shopId": shopId, "date": date, "totalKhataGivenToday": given, "totalRecoveredToday": rec, "openDuesCount": open, "topDemand": dem, "latestFeedback": fb, "needsReviewCount": nr, "improvementScore": sc, "lastJob": lj}
+		data["dashboard"] = map[string]any{"shopId": shopId, "date": date, "totalKhataGivenToday": tot.Given, "totalRecoveredToday": tot.Recovered, "openDuesCount": tot.OpenDues, "topDemand": dem, "latestFeedback": fb, "needsReviewCount": tot.NeedsReview, "improvementScore": sc, "lastJob": lj}
 	case "khataLedger", "needsReview":
 		out := []any{}
 		for _, k := range a.S.Khata {
@@ -1090,18 +844,9 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		}
 		data[key] = out
 	case "customerDues":
-		agg := map[string]*store.Khata{}
-		counts := map[string]int{}
-		dues := CustomerDues(a.S, shopId)
-		for _, k := range a.S.Khata {
-			if k.ShopID == shopId && k.Confirmed && !k.Dismissed && k.Amount != nil {
-				agg[k.CustomerName] = k
-				counts[k.CustomerName]++
-			}
-		}
 		out := []any{}
-		for n, d := range dues {
-			out = append(out, map[string]any{"customer": map[string]any{"id": agg[n].CustomerID, "shopId": shopId, "name": n, "totalDue": d}, "totalDue": d, "entryCount": counts[n], "lastEntryAt": agg[n].CreatedAt.Format(time.RFC3339)})
+		for _, r := range CustomerLedger(a.S, shopId) { // grouped by customer ID (D-18)
+			out = append(out, map[string]any{"customer": map[string]any{"id": r.CustomerID, "shopId": shopId, "name": r.Name, "totalDue": r.Due}, "totalDue": r.Due, "entryCount": r.Entries, "lastEntryAt": r.LastEntryAt.Format(time.RFC3339)})
 		}
 		data["customerDues"] = out
 	case "demandBoard":
@@ -1188,8 +933,18 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		}
 		data["chunks"] = out
 	case "triggerProcessing":
+		// D-20: a real date and an existing shop; otherwise no job is created.
+		if !ValidDate(date) {
+			gqlErr(w, "date must be YYYY-MM-DD", "BAD_USER_INPUT")
+			return
+		}
+		if a.S.Shops[shopId] == nil {
+			gqlErr(w, "shop not found", "NOT_FOUND")
+			return
+		}
 		a.S.Mu.Unlock()
-		job := a.Process(r.Context(), shopId, date)
+		// The run goes on if the client disconnects (Q-15, D-49); the job shows the outcome.
+		job := a.Process(context.WithoutCancel(r.Context()), shopId, date)
 		a.S.Mu.Lock()
 		data["triggerProcessing"] = jobJSON(job)
 	case "markKhataPaid":
@@ -1198,12 +953,21 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 			gqlErr(w, "not found", "NOT_FOUND")
 			return
 		}
+		// Only an approved credit can be paid (D-37): paying a pending row would count it in dues
+		// while it still waits for review.
+		if !k.Confirmed || k.Dismissed {
+			gqlErr(w, "approve the entry before marking it paid", "BAD_USER_INPUT")
+			return
+		}
 		amt := argF64(args, v, "amount")
 		if amt == nil {
 			amt = k.Amount
 		}
+		if amt != nil && !validMoney(*amt) { // D-50
+			gqlErr(w, "amount must be a non-negative number", "BAD_USER_INPUT")
+			return
+		}
 		k.PaidAmount = amt
-		k.Confirmed = true
 		data["markKhataPaid"] = khataJSON(k)
 	case "confirmExtraction":
 		id, kind := argStr(args, v, "id"), argStr(args, v, "kind")
@@ -1268,7 +1032,12 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 			gqlErr(w, "not found", "NOT_FOUND")
 			return
 		}
-		if amt := argF64(args, v, "amount"); amt != nil {
+		amt := argF64(args, v, "amount")
+		if amt != nil && !validMoney(*amt) { // D-50
+			gqlErr(w, "amount must be a non-negative number", "BAD_USER_INPUT")
+			return
+		}
+		if amt != nil {
 			k.Amount = amt
 		}
 		if dh := argStr(args, v, "dueHint"); dh != "" {
@@ -1283,7 +1052,12 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 			gqlErr(w, "not found", "NOT_FOUND")
 			return
 		}
-		d.Status = argStr(args, v, "status")
+		st := argStr(args, v, "status")
+		if !demandStatuses[st] { // enum DemandStatus (D-50)
+			gqlErr(w, "status must be OPEN, FULFILLED or DISMISSED", "BAD_USER_INPUT")
+			return
+		}
+		d.Status = st
 		data["setDemandStatus"] = demandJSON(d)
 	case "registerDevice":
 		if sid := argStr(args, v, "shopId"); sid != "" {
@@ -1296,48 +1070,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		data["createUploadSession"] = a.S.NextID("upload")
 	case "sendChatMessage":
 		msg := argStr(args, v, "message")
-		ctxStr := fmt.Sprintf("dues/demand/feedback for shop %s on %s", shopId, date)
-		// grounded context from structured data only, with session citations (P1-6)
-		parts := []string{}
-		citedSet := map[string]bool{}
-		addCited := func(sid string) {
-			if sid != "" && !citedSet[sid] {
-				citedSet[sid] = true
-				parts = append(parts, "session:"+sid)
-			}
-		}
-		for name, due := range CustomerDues(a.S, shopId) {
-			parts = append(parts, fmt.Sprintf("khata_due: customer=%q due_rupees=%.0f (approved entries)", name, due))
-		}
-		for _, k := range a.S.Khata {
-			if k.ShopID == shopId && !k.Dismissed {
-				amt := "unknown"
-				if k.Amount != nil {
-					amt = fmt.Sprintf("%.0f", *k.Amount)
-				}
-				state := "PENDING_OWNER_APPROVAL"
-				if k.Confirmed {
-					state = "APPROVED"
-				}
-				parts = append(parts, fmt.Sprintf("khata_entry: customer=%q type=%s amount_rupees=%s status=%s evidence=%q", k.CustomerName, k.Type, amt, state, k.Excerpt))
-				addCited(k.SessionID)
-			}
-		}
-		for _, d := range a.S.Demand {
-			if d.ShopID == shopId && !d.Dismissed {
-				parts = append(parts, fmt.Sprintf("demand: item=%q count=%d status=%s evidence=%q", d.ItemName, d.Count, d.Status, d.Excerpt))
-				addCited(d.SessionID)
-			}
-		}
-		for _, f := range a.S.Feedback {
-			if f.ShopID == shopId && !f.Dismissed {
-				parts = append(parts, fmt.Sprintf("feedback: category=%s sentiment=%s text=%q evidence=%q", f.Category, f.Sentiment, f.Text, f.Excerpt))
-				addCited(f.SessionID)
-			}
-		}
-		if len(parts) > 0 {
-			ctxStr = strings.Join(parts, "\n")
-		}
+		ctxStr, ctxSessions := BuildChatContext(a.S, shopId)
 		var hist []llm.Turn
 		for _, c := range a.S.Chats {
 			if c.ShopID == shopId {
@@ -1347,7 +1080,10 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		if len(hist) > 10 {
 			hist = hist[len(hist)-10:]
 		}
+		// The model call runs without the store lock, so uploads and reads go on (D-22).
+		a.S.Mu.Unlock()
 		reply, cited, err := a.LLM.Chat(r.Context(), ctxStr, hist, msg)
+		a.S.Mu.Lock()
 		if err != nil {
 			log.Printf("chat: %v", err)
 			gqlErr(w, "assistant is not available now, please try again", "UNAVAILABLE")
@@ -1355,12 +1091,18 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		}
 		um := &store.Chat{ID: a.S.NextID("chat"), ShopID: shopId, Role: "user", Content: msg, Cited: []string{}, CreatedAt: time.Now()}
 		a.S.Chats = append(a.S.Chats, um)
-		if len(cited) == 0 && len(citedSet) > 0 {
-			for sid := range citedSet {
-				cited = append(cited, sid)
-			}
-			sort.Strings(cited)
+		if len(cited) == 0 {
+			cited = ctxSessions
 		}
+		// Cite only real sessions of this shop: a "session:" token inside transcript text must not
+		// become a citation (D-41).
+		real := []string{}
+		for _, id := range cited {
+			if s := a.S.Sessions[id]; s != nil && s.ShopID == shopId {
+				real = append(real, id)
+			}
+		}
+		cited = real
 		am := &store.Chat{ID: a.S.NextID("chat"), ShopID: shopId, Role: "assistant", Content: reply, Cited: cited, CreatedAt: time.Now()}
 		if am.Cited == nil {
 			am.Cited = []string{}
@@ -1376,6 +1118,11 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		inp, _ := args["input"].(map[string]any)
 		if inp == nil {
 			inp, _ = v["input"].(map[string]any)
+		}
+		// Validate everything before changing anything (D-34).
+		if x := str(inp, "timezone"); inp != nil && x != "" && !ValidTimezone(x) {
+			gqlErr(w, "timezone must be an IANA name such as Asia/Kolkata", "BAD_USER_INPUT")
+			return
 		}
 		if inp != nil {
 			if x := str(inp, "name"); x != "" {
@@ -1420,6 +1167,18 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 	jw(w, 200, map[string]any{"data": data})
 }
 
+// gcloudTokenSource returns tokens from the local gcloud CLI. Development only: Cloud Run uses
+// the metadata server and never reaches this source.
+func gcloudTokenSource() gemini.TokenSource {
+	return gemini.TokenFunc(func(ctx context.Context) (string, error) {
+		out, err := exec.CommandContext(ctx, "gcloud", "auth", "print-access-token").Output()
+		if err != nil {
+			return "", fmt.Errorf("gcloud auth print-access-token: %w", err)
+		}
+		return strings.TrimSpace(string(out)), nil
+	})
+}
+
 // geminiBackend names the model backend for /healthz: "fake" when the endpoint is overridden,
 // "google" when Gemini is configured normally, "" when not configured.
 func geminiBackend(g config.Gemini) string {
@@ -1446,7 +1205,9 @@ func SeedDemo(s *store.MemStore, shop *store.Shop) {
 func (a *App) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		cors(w, r)
+		if cors(w, r) { // preflight: 204, no body (D-24)
+			return
+		}
 		backend := a.GeminiBackend
 		if a.STT.IsMock() || a.LLM.IsMock() {
 			backend = "mock"
@@ -1471,7 +1232,13 @@ func main() {
 	dataDir := cfg.DataDir
 	var gc *gemini.Client
 	if cfg.Gemini.Enabled() {
-		gc = gemini.New(cfg.Gemini)
+		var opts []gemini.Option
+		if cfg.Gemini.Project != "" && cfg.Gemini.StaticToken == "" {
+			// Cloud Run: metadata server. Local development: fall back to `gcloud auth`.
+			opts = append(opts, gemini.WithTokenSource(gemini.NewCachedTokenSource(
+				gemini.FirstOf(gemini.MetadataTokenSource{HTTP: http.DefaultClient}, gcloudTokenSource()), time.Now)))
+		}
+		gc = gemini.New(cfg.Gemini, opts...)
 		log.Printf("gemini: location=%s audio=%s text=%s endpoint=%q", cfg.Gemini.Location, cfg.Gemini.AudioModel, cfg.Gemini.TextModel, cfg.Gemini.Endpoint)
 	} else {
 		log.Print("gemini: not configured; running labelled Mock providers (offline tests only)")
@@ -1484,16 +1251,15 @@ func main() {
 	} else {
 		SeedDemo(app.S, shop)
 	}
-	// nightly 00:05 shop-local
+	// Nightly run at 00:05 shop-local for the day that ended (QA decision 5).
 	go func() {
 		for {
-			n := time.Now()
-			next := time.Date(n.Year(), n.Month(), n.Day(), 0, 5, 0, 0, n.Location())
-			if !next.After(n) {
-				next = next.Add(24 * time.Hour)
-			}
-			time.Sleep(time.Until(next))
-			app.Process(context.Background(), shop.ID, time.Now().Add(-24*time.Hour).Format("2006-01-02"))
+			app.S.Mu.Lock()
+			loc := ShopLocation(app.S.Shops[shop.ID])
+			app.S.Mu.Unlock()
+			at, date := NightlyRun(time.Now(), loc)
+			time.Sleep(time.Until(at))
+			app.Process(context.Background(), shop.ID, date)
 		}
 	}()
 	mux := app.Routes()

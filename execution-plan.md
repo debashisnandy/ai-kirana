@@ -138,20 +138,21 @@ Lanes **A, B, C, D run in parallel after P1**. Each lane is its own branch and w
 **QA gate:** ✅ passed — 69/69 gate cases ([plan](qa/p1/test-plan.md) · [review](qa/p1/review.md) · [report](qa/p1/report.md)). Defects found and fixed in P1: shop isolation (D-1), data race in `Process` (D-2), chunk-seq reuse acknowledged (D-6), upload validation (D-7), API key in URL/errors (D-8), endpoint validation (D-13). 82 lower-priority cases moved to the P2 backlog (`qa/p1/review.md` §4).
 **Known gaps handed to P2:** unit coverage of `internal/gemini`, `internal/stt`, `internal/llm` is measured only through other packages; `gemini` still shells out to `gcloud` for local tokens.
 
-### P2 — Backend pipeline (Lane A, ~3 h) — *first draft already written*
+### P2 — Backend pipeline (Lane A, ~3 h) — ✅ Done — QA passed
 
-Current draft (uncommitted on the branch): `internal/gemini`, `stt.Gemini`, `llm.Gemini` with evidence check, all-chunk processing, khata always pending, grounded chat, Sarvam removed. P2 **refactors it for testability** and adds tests.
+Branch `p2-backend-pipeline`, uncommitted. P2 refactored the P1 draft for testability, added unit tests, and fixed the P1 QA backlog (`qa/p1/review.md` §4).
 
-| Task | Notes |
-|---|---|
-| `gemini.Client` takes `Doer` (HTTP), `TokenSource`, `Endpoint` via constructor; no env reads, no `exec` inside | `TokenSource` impls: metadata server (Cloud Run), static token (tests/local), gcloud (dev only, in `cmd`) |
-| Error classes: `Temporary` (429/5xx/timeout), `Permanent` (4xx, empty/blocked, invalid JSON after retry) | ADR-016 vocabulary; caller decides |
-| `stt.Gemini.Transcribe` → structured `[]Line` + text render; empty speech → no records | ADR-006, invented-text control |
-| `llm.Gemini.Extract` → schema output → `EvidenceCheck` → validation | ADR-021 |
-| `Process` split into small functions: `collectChunks`, `transcribeSession`, `extractSession`, `storeRecords` | Each testable alone |
-| Chat context builder as a pure function `BuildChatContext(store, shopID)` | ADR-026 |
-| Server returns `FAILED` job state when any session fails; never sample data | ADR-016, ADR-036 |
-| QA P2 backlog from P1 (`qa/p1/review.md` §4): retry details (`Retry-After`, `finishReason`), STT invalid-JSON retry, rune-safe excerpt truncation, amount-in-evidence check, dashboard totals, failed re-run keeps pending rows, shop timezone, empty date reports 0/0 chunks | QA D-3…D-19 |
+| Task | Output | Status |
+|---|---|---|
+| `gemini.Client` takes `Doer` (HTTP), `TokenSource`, `Sleeper` via options; no env reads, no `exec` inside. Token sources: metadata server (Cloud Run), static (fake/tests), cached + `FirstOf`; `gcloud` (dev only) lives in `cmd/server` | `internal/gemini/gemini.go`, `token.go` | ✅ Done |
+| Error classes: `StatusError.Temporary()` only 429/503 (D-12), `TransportError` (temporary, no URL in text), `ErrEmpty`/`ErrBlocked`/`ErrTruncated` permanent; `Retry-After` honoured, capped 30 s (D-9); `finishReason`/`blockReason` decoded (D-10); rune-safe error bodies | `internal/gemini` | ✅ Done |
+| `stt.Gemini.Transcribe` → `Result.Lines` + text; one retry on invalid JSON → `ErrInvalidJSON` (D-11); line breaks and tag characters cannot forge a `[X/role]` line (D-21) | `internal/stt` | ✅ Done |
+| `EvidenceCheck`: excerpt inside ONE utterance, ≥ 4 letters/digits (D-5); amount must be written in its excerpt, any Indian script digits and `1,20,000` grouping, else amount → null and confidence below review threshold (D-4) | `internal/llm/gemini_provider.go` | ✅ Done |
+| Config: id regexes for project/location/models without echoing values (D-14); weak/placeholder `JWT_SECRET` flagged (D-15); one credential mode only (D-16) | `internal/config` | ✅ Done |
+| `Process` split: `prepareRun`, `transcribeSession`, `extractSession`, `storeRecords`, `failSession`, `finishJob`; content-hash record IDs (D-23); rune-safe excerpts (D-3); a failed re-run keeps earlier records and transcript (D-19, decision 6); job message `Failed: n of m…`; empty date 0/0 | `cmd/server/pipeline.go` | ✅ Done |
+| Pure helpers: `BuildChatContext` (store lock released during the model call, D-22), `CustomerLedger` grouped by customer ID with newest `lastEntryAt` (D-18), `DashboardTotals` consistent with dues (D-17), shop-local dates for uploads, default date and nightly run (decision 5) | `cmd/server/shopdata.go` | ✅ Done |
+| GraphQL: `triggerProcessing` date must be `YYYY-MM-DD` → `BAD_USER_INPUT`, unknown shop → `NOT_FOUND`, no job created (D-20); invalid timezone rejected; `OPTIONS /healthz` → 204 no body (D-24) | `cmd/server/main.go` | ✅ Done |
+| Harness: `backend-test` on Debian Go 1.22 with `-race`; docs and `.env.example` files mounted, `QA_REPO_ROOT=/repo`, so parity tests run in the standard harness (D-25) | `backend/Dockerfile`, `docker-compose.yml` | ✅ Done |
 
 **Unit tests:**
 
@@ -163,7 +164,15 @@ Current draft (uncommitted on the branch): `internal/gemini`, `stt.Gemini`, `llm
 | `cmd/server` | chunk order by `StartedAt`/`ChunkSeq`; STT error → `FAILED`, no records; khata `Pending`; pending not in dues; re-process idempotent; `BuildChatContext` marks pending vs approved |
 | Integration (no cloud) | backend + fake Gemini: upload → process → records match `expected.json` |
 
-**Exit gate:** all green in Docker; coverage ≥ 80% on the three packages.
+**Exit gate:** ✅ `docker compose --profile test run backend-test` green with `-race` (Go 1.22); ✅ coverage `gemini` 96.6%, `stt` 100%, `llm` 88.3%, `config` 100%; ✅ compose smoke: upload `FIXTURE:bn-credit-ramesh` → pending ₹450 khata (excerpt ৪৫০), bad date → `BAD_USER_INPUT`, `OPTIONS /healthz` → 204.
+**QA gate:** ✅ passed — 155/155 cases after one fix round ([plan](qa/p2/test-plan.md) · [review](qa/p2/review.md) · [report](qa/p2/report.md)). Run 1: 127/155; 23 defects fixed:
+- P1: D-26 (second genuine credit lost), D-29 (crash when a session is deleted mid-run), D-30 (expired metadata token cached), D-49 (client disconnect cancelled the run).
+- P2: D-27, D-28, D-34, D-35, D-36, D-37, D-50.
+- P3: D-31, D-32, D-33, D-38, D-39, D-40, D-41, D-42, D-43, D-45, D-48, D-51.
+
+D-52 was withdrawn: it was a full Docker disk, not the product.
+**Decisions:** Q-15 a run is not cancelled on disconnect; Q-16 "…Today" totals count only the queried date. **Open:** Q-21 a payment counts on its credit's date (no payment date stored).
+**Not fixed (report only):** D-44 `deleteSession` leaves audio files, D-46 no injectable clock, D-47 provider panic leaves the store lock held.
 
 ---
 
