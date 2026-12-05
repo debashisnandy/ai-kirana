@@ -203,3 +203,20 @@ No new P1/P2 defects. `execution-plan.md` P4 correctly stays
 | (none new) | — | No new BUG-B4-n: parity, coverage gate, i18n/decorative/contract guards and honesty scans all hold |
 
 Open P3s from B2/B3 (BUG-B2-1…B2-3, BUG-B3-3…B3-8) unchanged.
+
+---
+
+# P4 QA Report — Final synthesis (verified 2026-12-05)
+
+Same totals as the FINAL STATUS block at the top of `p4-mobile-dev.md`:
+
+| Check | Result |
+|---|---|
+| Docker gate `docker compose --profile test run --rm mobile-test` (final re-run) | PASS, exit 0 — 19 suites, 263/263 tests; eslint + `tsc --noEmit` chain exit 0 |
+| Coverage (`mobile/src/lib`) | 90.63% lines (≥80%, threshold enforced at 80) |
+| QA gate history | B1 21/21 → B2 226/226 → B3 244/244 → B3 fix/re-check 249/249 → B4 254/254 → B4 QA + final 263/263 |
+| Commits `main..HEAD` | 13 on `p4-mobile-app` (`0bcae72`…`2e8c76e`), no `Co-Authored-By` (verified); final docs commit follows if docs changed |
+| Open P1/P2 | None — BUG-B3-1/B3-2 (P2) and BUG-B4-1 (P2) RESOLVED |
+| Still-open P3 | BUG-B1-1, BUG-B1-3, BUG-B2-1…B2-3, BUG-B3-3…B3-8 (see `p4-mobile-dev.md` FINAL STATUS) |
+| §10 screenshots + §10.5 emulator E2E | BLOCKED — `ANDROID_HOME` unset, `~/Library/Android/sdk` absent, `docs/mobile/p4/` README only; not faked |
+| P4 status | **Done (QA pending)**, not QA passed, until §10 evidence exists |

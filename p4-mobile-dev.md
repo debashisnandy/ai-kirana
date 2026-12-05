@@ -1,5 +1,19 @@
 # P4 Mobile — Dev Log
 
+## FINAL STATUS — P4 Mobile (verified 2026-12-05, final synthesis)
+
+- **Verdict:** Implementation + Docker QA gate **PASS**; P4 remains **Done (QA pending)** — not "QA passed" — until §10 Android visual/E2E evidence exists (blocked, see below). No open P1/P2.
+- **Batches done:** B1 scaffold+design (T1/T2), B2 data layer `src/lib` (T3/T4/T5), B3 components/shell/routes (T6), B3 P2 fix + QA re-check, B4 parity/guards/release (T7). QA gates run for B1, B2, B3, B3 re-check, B4.
+- **Docker gate (final, this run):** `docker compose --profile test run --rm mobile-test` — **PASS, exit 0: 19 suites, 263/263 tests**, eslint clean, `tsc --noEmit` chain exit 0. Web export previously verified PASS (`docker build --target web -t galla-mobile-web ./mobile`, QA B4).
+- **Coverage:** `src/lib` **90.63% lines** (≥80%, threshold enforced at 80 in `mobile/jest.config.js`; All-files 90.63% lines in final run).
+- **QA totals (cumulative gate history):** B1 21/21 → B2 226/226 → B3 244/244 → B3 fix/re-check 249/249 → B4 254/254 → B4 QA + final synthesis **263/263**. No test failures in final gate (one pre-existing Jest worker-exit warning from Toast timers, tests pass).
+- **Commits on `p4-mobile-app` (`main..HEAD`, 13, no `Co-Authored-By` — verified):** `0bcae72` B1 scaffold+design, `a9e96e0` B1 dev log, `20e559d` B1 QA, `874e078` B2 data layer, `9ec2c62` B2 dev log, `1e99a40` B2 QA, `84097db` B3 components/shell/routes, `3473d66` B3 QA, `9cfd1d4` B3 QA prettier, `1492809` B3 P2 fix, `a6e1136` B3 QA re-check, `11e011c` B4 parity/release, `2e8c76e` B4 QA. (Final docs commit, if any, follows this block — see `git log`.)
+- **Resolved bugs:** BUG-B1-2 (chunk-seconds clamp, B2), BUG-B1-4/BUG-B2-4 (coverage threshold 0→80, B4), BUG-B3-1 P2 (Today Retry → Process Now), BUG-B3-2 P2 (login keeps user-chosen language), BUG-B4-1 P2 (expo-asset SDK-54 pin, web export).
+- **Still-open bugs (all P3, non-blocking):** BUG-B1-1 fonts indic-600 snap; BUG-B1-3 font-load error blank screen; BUG-B2-1 chunker corrupt seq reset; BUG-B2-2 `discard()` without ack (must gate/remove with Record wiring); BUG-B2-3 `drain()` unbounded retry; BUG-B3-3 Process-Now toast/disable; BUG-B3-4 `__DEV__` fixture hard-coded seq bypassing queue; BUG-B3-5 dismiss dialog null-amount blank; BUG-B3-6 KhataLine qty-0/NaN confidence; BUG-B3-7 Record hasPending hard-coded/shop-closed Start; BUG-B3-8 login Field error + shop persistence across restart. Deferred device seams: real expo-audio capture + expo-file-system `ChunkFileStore` wiring on Record (interfaces/fakes only); Today khata rows text-only (contract returns no entry list — no fabricated rows).
+- **§10 visual / E2E:** **BLOCKED with reason** — Android screenshots (§10) and emulator E2E record→Stored→Review→Confirm (§10.5) not done: `ANDROID_HOME` unset, `~/Library/Android/sdk` absent (host-verified in final run), `docs/mobile/p4/` contains README only, no images. No screenshots faked. Unblocks when Android SDK/emulator is installed.
+- **Scope honesty:** only `mobile/`, `p4-mobile-dev.md`, `qa/p4/`, `docs/mobile/p4/`, `docker-compose.yml` mobile-test service, and the `execution-plan.md` P4 line were touched; untracked `p4-mobile-guide.md` left as found.
+
+
 ## DONE T1 — Scaffold (guide §1, §2, §9.1)
 - Guide section: §1 stack, §2 folder layout, §9.1 Docker
 - Files: mobile/package.json, package-lock.json, tsconfig.json, jest.config.js, babel.config.js, eslint.config.js, .prettierrc.json, .dockerignore, .gitignore, app.config.ts, expo-env.d.ts, Dockerfile, README.md, app/_layout.tsx, app/login.tsx, app/(shop)/*, src/lib/config.ts, docker-compose.yml (mobile-test service only)
