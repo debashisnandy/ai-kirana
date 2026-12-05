@@ -1,0 +1,124 @@
+/**
+ * Recorder state machine + per-platform recording formats (pure).
+ * Responsibility: idle/recording/paused/stopped transitions and the one
+ * codec table the chunker/uploader read.
+ * Must never: record in M4A/AAC (backend 415), do I/O, or throw on an
+ * illegal transition (illegal = no-op, guide §7.5).
+ */
+import { Platform } from "react-native";
+
+/** Recorder lifecycle states (guide §7.5). */
+export type RecorderState = "idle" | "recording" | "paused" | "stopped";
+
+/** Events that drive the state machine. */
+export type RecorderEvent = "start" | "pause" | "resume" | "stop" | "reset";
+
+/**
+ * Pure transition. Contract: idle-start→recording, recording-pause→
+ * paused, paused-resume→recording, recording/paused-stop→stopped,
+ * stopped-reset→idle; every other pair returns the same state (no-op).
+ */
+export function transition(
+  state: RecorderState,
+  event: RecorderEvent,
+): RecorderState {
+  switch (`${state}:${event}`) {
+    case "idle:start":
+      return "recording";
+    case "recording:pause":
+      return "paused";
+    case "paused:resume":
+      return "recording";
+    case "recording:stop":
+    case "paused:stop":
+      return "stopped";
+    case "stopped:reset":
+      return "idle";
+    default:
+      return state;
+  }
+}
+
+/** Platform key for the recording-options table. */
+export type RecorderPlatform = "android" | "ios" | "web";
+
+/** Recording options for one platform (guide §7.2). */
+export interface RecorderOptions {
+  /** expo-audio outputFormat value (web: MediaRecorder mime). */
+  outputFormat: string;
+  /** expo-audio audioEncoder value. */
+  audioEncoder: string;
+  sampleRate: number;
+  channels: 1;
+  /** Value sent as the multipart `codec` field. */
+  codec: "audio/webm" | "audio/wav";
+  /** File extension without dot. */
+  extension: "webm" | "wav";
+  bitRate?: number;
+}
+
+/**
+ * The one per-platform table (guide §7.2). Android/web: webm/opus
+ * 48 kHz mono; iOS: Linear PCM WAV 16 kHz mono 16-bit. Never M4A.
+ */
+export const RECORDER_OPTIONS: Record<RecorderPlatform, RecorderOptions> = {
+  android: {
+    outputFormat: "webm",
+    audioEncoder: "opus",
+    sampleRate: 48000,
+    channels: 1,
+    codec: "audio/webm",
+    extension: "webm",
+  },
+  ios: {
+    outputFormat: "wav",
+    audioEncoder: "pcm",
+    sampleRate: 16000,
+    channels: 1,
+    codec: "audio/wav",
+    extension: "wav",
+    bitRate: 256000,
+  },
+  web: {
+    outputFormat: "webm",
+    audioEncoder: "opus",
+    sampleRate: 48000,
+    channels: 1,
+    codec: "audio/webm",
+    extension: "webm",
+  },
+};
+
+/** Options for a platform key. Contract: unknown → web (webm/opus). */
+export function recorderOptionsFor(
+  platform: RecorderPlatform,
+): RecorderOptions {
+  return RECORDER_OPTIONS[platform] ?? RECORDER_OPTIONS.web;
+}
+
+/** Options for the running platform (Platform.OS). */
+export function currentRecorderOptions(): RecorderOptions {
+  const os = Platform.OS;
+  return recorderOptionsFor(os === "android" || os === "ios" ? os : "web");
+}
+
+/** Chunk file name for a seq, e.g. chunk-3.webm (never M4A). */
+export function chunkFileName(
+  chunkSeq: number,
+  platform: RecorderPlatform,
+): string {
+  return `chunk-${chunkSeq}.${recorderOptionsFor(platform).extension}`;
+}
+
+/**
+ * Hardware seam (execution-plan §2.1): expo-audio implements this on
+ * device; tests use the fake in src/testing. Methods mirror the state
+ * machine events. Errors (mic denied) surface as rejections.
+ */
+export interface AudioRecorder {
+  readonly state: RecorderState;
+  start(): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  stop(): Promise<void>;
+}

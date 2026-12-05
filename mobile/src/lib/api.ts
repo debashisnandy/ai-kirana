@@ -1,0 +1,299 @@
+/**
+ * Backend transport. Responsibility: the ApiClient interface and its
+ * fetch implementation — healthz, login, GraphQL, chunk upload.
+ * Must never: fake a success, swallow an error, send the auth header to
+ * healthz/login, store a chunk as uploaded without a server ack, or read
+ * env (base URL arrives via config, execution-plan §2.1).
+ * Port of frontend/src/lib/api.ts (guide §7.1, contract §11).
+ */
+import { OPS } from "./operations";
+import type { TokenStore } from "./storage";
+
+export { OPS };
+
+/** GET /healthz body (contract example 01). */
+export interface HealthzResult {
+  status: string;
+  mock: boolean;
+  gemini: string;
+}
+
+/** Login payload (contract example 02; query selects these fields). */
+export interface LoginResult {
+  token: string;
+  expiresAt: string;
+  shop: {
+    id: string;
+    name: string;
+    preferredLanguage: string;
+    timezone?: string;
+  };
+}
+
+/** A recorded chunk file ready for upload. Exactly one of uri/bytes. */
+export interface ChunkFile {
+  /** Device file URI (React Native FormData file part). */
+  uri?: string;
+  /** Raw bytes (tests / web build). */
+  bytes?: Uint8Array;
+  /** File name, e.g. chunk-3.webm. */
+  name: string;
+}
+
+/** Upload metadata (contract example 03 multipart fields). */
+export interface ChunkMeta {
+  deviceId: string;
+  shopId: string;
+  chunkSeq: number;
+  /** RFC 3339 with shop offset (chunker isoWithOffset). */
+  startedAt: string;
+  durationSec: number;
+  sampleRate: number;
+  /** audio/webm | audio/wav (recorder platform table). */
+  codec: string;
+  /** Lowercase hex SHA-256 of the exact file bytes. */
+  checksum: string;
+  clientChunkId: string;
+}
+
+/**
+ * Upload outcome. `ok` is true only on HTTP 201, or 200 with
+ * duplicate:true — the only two acknowledgements (§7.4). `status` is the
+ * HTTP status when a response arrived. uploadChunk never throws.
+ */
+export interface UploadResult {
+  ok: boolean;
+  status?: number;
+  duplicate?: boolean;
+  chunkId?: string;
+  error?: string;
+  code?: string;
+}
+
+/**
+ * The data-layer transport (guide §7.1).
+ * Contract: gql/login throw ApiError on failure; uploadChunk never
+ * throws; healthz/login send no Authorization header; every other call
+ * sends `Bearer <token>` when a token exists. UNAUTHENTICATED anywhere
+ * clears the token, fires onUnauthenticated, and keeps the upload queue.
+ */
+export interface ApiClient {
+  healthz(): Promise<HealthzResult>;
+  login(email: string, password: string): Promise<LoginResult>;
+  gql<T>(query: string, variables?: Record<string, unknown>): Promise<T>;
+  uploadChunk(file: ChunkFile, meta: ChunkMeta): Promise<UploadResult>;
+}
+
+/** Error surfaced to the UI. Never swallowed, never fake success. */
+export class ApiError extends Error {
+  code: string;
+  status?: number;
+
+  /**
+   * Contract: message is owner-displayable; code is the server code
+   * (extensions.code / error.code) or NETWORK/INTERNAL; status is the
+   * HTTP status when known.
+   */
+  constructor(message: string, code = "INTERNAL", status?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+/**
+ * Extract {message, code} from a GraphQL or REST error body.
+ * Contract: GraphQL errors[0] wins, then REST error{}, else fallback
+ * with code INTERNAL. Port of the web serverMessage.
+ */
+export function serverMessage(
+  j: unknown,
+  fallback: string,
+): { message: string; code: string } {
+  const o = j as {
+    errors?: { message?: string; extensions?: { code?: string } }[];
+    error?: { message?: string; code?: string };
+  } | null;
+  if (o?.errors?.[0]?.message)
+    return {
+      message: o.errors[0].message,
+      code: o.errors[0].extensions?.code || "INTERNAL",
+    };
+  if (o?.error?.message)
+    return { message: o.error.message, code: o.error.code || "INTERNAL" };
+  return { message: fallback, code: "INTERNAL" };
+}
+
+type FetchFn = typeof fetch;
+
+/** Dependencies for createApiClient (all injected; no globals read). */
+export interface ApiClientDeps {
+  baseUrl: string;
+  tokenStore: TokenStore;
+  fetchFn?: FetchFn;
+  /** Fired after the token is cleared on UNAUTHENTICATED (go to Login). */
+  onUnauthenticated?: () => void;
+}
+
+/**
+ * Build the fetch ApiClient.
+ * Side effects: login stores the token; UNAUTHENTICATED clears it.
+ * Errors: gql/login/healthz throw ApiError (NETWORK names the base URL);
+ * uploadChunk returns {ok:false} instead of throwing.
+ */
+export function createApiClient(deps: ApiClientDeps): ApiClient {
+  const base = deps.baseUrl.replace(/\/$/, "");
+  const doFetch: FetchFn = deps.fetchFn ?? ((...a) => fetch(...a));
+
+  async function handleUnauthenticated(): Promise<void> {
+    await deps.tokenStore.clearToken().catch(() => undefined);
+    deps.onUnauthenticated?.();
+  }
+
+  async function gql<T>(
+    query: string,
+    variables: Record<string, unknown> = {},
+    withAuth = true,
+  ): Promise<T> {
+    const token = withAuth ? await deps.tokenStore.getToken() : null;
+    let r: Response;
+    try {
+      r = await doFetch(`${base}/graphql`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ query, variables }),
+      });
+    } catch {
+      throw new ApiError(
+        `Cannot reach server at ${base} — is the backend running?`,
+        "NETWORK",
+      );
+    }
+    const j: unknown = await r.json().catch(() => null);
+    if (!r.ok) {
+      const e = serverMessage(j, `Request failed (HTTP ${r.status})`);
+      if (e.code === "UNAUTHENTICATED" || r.status === 401)
+        await handleUnauthenticated();
+      throw new ApiError(e.message, e.code, r.status);
+    }
+    const errs = (j as { errors?: unknown[] } | null)?.errors;
+    if (Array.isArray(errs) && errs.length) {
+      const e = serverMessage(j, "Request failed");
+      if (e.code === "UNAUTHENTICATED") await handleUnauthenticated();
+      throw new ApiError(e.message, e.code, r.status);
+    }
+    return (j as { data: T }).data;
+  }
+
+  return {
+    /** Liveness; no auth header. Throws ApiError on failure. */
+    async healthz(): Promise<HealthzResult> {
+      let r: Response;
+      try {
+        r = await doFetch(`${base}/healthz`);
+      } catch {
+        throw new ApiError(
+          `Cannot reach server at ${base} — is the backend running?`,
+          "NETWORK",
+        );
+      }
+      const j: unknown = await r.json().catch(() => null);
+      if (!r.ok) {
+        const e = serverMessage(j, `Request failed (HTTP ${r.status})`);
+        throw new ApiError(e.message, e.code, r.status);
+      }
+      return j as HealthzResult;
+    },
+
+    /** Login; no auth header. Stores the token on success. */
+    async login(email: string, password: string): Promise<LoginResult> {
+      const data = await gql<{ login: LoginResult }>(
+        OPS.login,
+        { email, password },
+        false,
+      );
+      if (!data?.login?.token)
+        throw new ApiError("Server returned no token", "INTERNAL");
+      await deps.tokenStore.setToken(data.login.token);
+      return data.login;
+    },
+
+    gql,
+
+    /** Upload one chunk. Never throws; ok only on a real ack. */
+    async uploadChunk(file: ChunkFile, meta: ChunkMeta): Promise<UploadResult> {
+      const token = await deps.tokenStore.getToken().catch(() => null);
+      const fd = new FormData();
+      if (file.bytes) {
+        // Blob part (tests/web). Uint8Array view → BlobPart via copy.
+        const blob = new Blob([new Uint8Array(file.bytes)], {
+          type: meta.codec,
+        });
+        fd.append("file", blob, file.name);
+      } else {
+        // React Native file part; cast through unknown for DOM lib types.
+        fd.append("file", {
+          uri: file.uri ?? "",
+          name: file.name,
+          type: meta.codec,
+        } as unknown as Blob);
+      }
+      fd.append("deviceId", meta.deviceId);
+      fd.append("shopId", meta.shopId);
+      fd.append("chunkSeq", String(meta.chunkSeq));
+      fd.append("startedAt", meta.startedAt);
+      fd.append("durationSec", String(meta.durationSec));
+      fd.append("sampleRate", String(meta.sampleRate));
+      fd.append("codec", meta.codec);
+      fd.append("checksum", meta.checksum);
+      fd.append("clientChunkId", meta.clientChunkId);
+      let r: Response;
+      try {
+        r = await doFetch(`${base}/api/upload/chunk`, {
+          method: "POST",
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: fd,
+        });
+      } catch {
+        return {
+          ok: false,
+          error: `Cannot reach server at ${base} — chunk was NOT stored`,
+          code: "NETWORK",
+        };
+      }
+      const j: unknown = await r.json().catch(() => null);
+      if (r.ok) {
+        const o = j as { duplicate?: boolean; chunkId?: string } | null;
+        // Only 201 (new) or 200 duplicate:true acknowledge storage (§7.4).
+        const ack =
+          r.status === 201 || (r.status === 200 && o?.duplicate === true);
+        return ack
+          ? {
+              ok: true,
+              status: r.status,
+              duplicate: !!o?.duplicate,
+              chunkId: o?.chunkId,
+            }
+          : {
+              ok: false,
+              status: r.status,
+              error: `Unexpected upload response (HTTP ${r.status}) — chunk was NOT stored`,
+              code: "INTERNAL",
+            };
+      }
+      const e = serverMessage(
+        j,
+        `Upload failed (HTTP ${r.status}) — chunk was NOT stored`,
+      );
+      if (e.code === "UNAUTHENTICATED" || r.status === 401)
+        await handleUnauthenticated();
+      return { ok: false, status: r.status, error: e.message, code: e.code };
+    },
+  };
+}
