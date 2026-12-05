@@ -145,3 +145,31 @@ Cases re-run:
 | BUG-B3-2 | P2 | RESOLVED — login applies `shop.preferredLanguage` only when the user has not already chosen (`vbk_lang_chosen`) per guide §8.1/§6 |
 
 No still-open P1/P2 from this re-check. Remaining B3 P3s (BUG-B3-3…B3-8) were out of scope for this re-check and are unchanged.
+
+---
+
+# P4 QA Report — Batch B4 (parity/guards + release, guide §9/§10/§11)
+
+## Result
+
+| Check | Result |
+|---|---|
+| Docker gate `docker compose --profile test run --rm mobile-test` | PASS — 18 suites, 254/254 tests; eslint + `tsc --noEmit` exit 0 |
+| Parity (§9.3) | PASS — new `mobile/src/design/parity.test.ts` (5 tests: 18 primitive hexes, full shared-key i18n vs web file, decorative file-verbatim); guards 2/5 via qa-b1/operations suites |
+| Coverage (`mobile/src/lib`, §9.4) | 90.63 % lines (≥ 80 % PASS) — now enforced: `jest.config.js` threshold 0→80 (closes BUG-B1-4/B2-4) |
+| Prettier | PASS — `prettier --check` clean in Docker |
+| Web export (§11) | PASS after fix — `docker build --target web -t galla-mobile-web ./mobile` succeeds |
+| §10 screenshots + emulator E2E | BLOCKED — no Android SDK/emulator on host; recorded in `docs/mobile/p4/README.md`, never faked |
+
+## Defect found and fixed in B4
+
+| ID | Severity | Where | Defect |
+|---|---|---|---|
+| BUG-B4-1 | P2 | mobile/package.json (transitive) | `expo-audio` pulled `expo-asset@58` (SDK 58) against Expo SDK 54, so `expo export -p web` failed (`expo/internal/bundle-origin` unresolved). Fixed by pinning `expo-asset@~12.0.12` (SDK 54) as a direct dependency in Docker; web build now passes. |
+
+## Visual-difference list (§10.4)
+
+Cannot be completed without an emulator: binding red, header/date-stamp,
+folder tabs, hard shadows, KPI colours, ledger margin line, fonts, bottom
+bar — all UNVERIFIED on device. Code-level parity is enforced by the §9.3
+guards above. Remaining open P3s from B2/B3 are unchanged.

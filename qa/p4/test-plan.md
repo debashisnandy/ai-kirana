@@ -122,3 +122,19 @@ Deferred (not B3 failures): §10 screenshots/emulator E2E (no Android SDK),
 real `expo-audio` capture + queue wiring on Record (dev-logged), Today's
 khata entry rows (dashboard contract returns no entry list — text-only is
 the honest rendering, no fabricated rows).
+
+---
+
+# P4 QA Test Plan — Batch B4 (parity guards + release gate, guide §9.1/§9.3/§9.4/§10/§11)
+
+| ID | Case | Expected result |
+|---|---|---|
+| B4-D1 | Token parity (§9.3.1) | Every primitive hex + space/radius/border/fs/motion equals tokens.css |
+| B4-D2 | No raw values (§9.3.2) | No hex/rgb/numeric style literals outside src/design (qa-b1 guard) |
+| B4-D3 | i18n parity (§9.3.3) | Every shared en/bn/hi key identical to web i18n.tsx |
+| B4-D4 | Decorative parity (§9.3.4) | DECORATIVE equals web decorative.ts file-verbatim |
+| B4-D5 | Contract guard (§9.3.5) | Every OPS string matches a mobile-consumer contract example |
+| B4-D6 | Coverage gate (§9.4) | jest enforces >=80% lines on src/lib; reported number in report |
+| B4-D7 | Web build (§11) | `npx expo export -p web` succeeds in Docker web target |
+| B4-N1 | Missing parity source | Guard fails (never silently skips) |
+| B4-N2 | §10 screenshots/E2E without emulator | Recorded BLOCKED honestly; no fake screenshots |

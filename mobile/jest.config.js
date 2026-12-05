@@ -3,5 +3,5 @@ module.exports = {
   preset: "jest-expo",
   setupFiles: ["<rootDir>/jest.setup.js"],
   collectCoverageFrom: ["src/lib/**/*.{ts,tsx}", "!src/lib/**/*.d.ts"],
-  coverageThreshold: { global: { lines: 0 } },
+  coverageThreshold: { global: { lines: 80 } },
 };

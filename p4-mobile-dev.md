@@ -84,3 +84,10 @@
 - Docker command + result: `docker compose --profile test run --rm mobile-test npx jest src/components/ui/b3-fix.test.tsx --coverage=false` — PASS (1 suite, 5/5); full gate `docker compose --profile test run --rm mobile-test` — PASS (17 suites, 249/249, eslint + tsc exit 0; src/lib lines 90.63%)
 - Report: qa/p4/report.md "P4 QA Re-check — B3 P2 fixes" section
 - Commit hash: (this commit; see git log)
+
+## DONE T7 — Parity/guard tests + release gate (guide §9.1, §9.3, §9.4, §10, §11)
+- Guide section: §9.1 Docker, §9.3 parity guards 1/3/4 (2/5 already in qa-b1/operations suites), §9.4 coverage, §10 visual, §11 done
+- Files: mobile/src/design/parity.test.ts (new, 5 tests), mobile/jest.config.js (coverage threshold 0->80, closes BUG-B1-4/B2-4), mobile/package.json + package-lock.json (expo-asset ~12.0.12 pin, BUG-B4-1), mobile/README.md (§11 full), docs/mobile/p4/README.md, qa/p4/test-plan.md + qa/p4/report.md (B4 sections), execution-plan.md (P4 Done — QA pending)
+- Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (18 suites, 254/254 tests, eslint + tsc exit 0; src/lib lines 90.63% >= 80% now enforced); `docker build --target web -t galla-mobile-web ./mobile` — PASS (expo export -p web); prettier --check PASS
+- Blocked (honest, not faked): §10 Android screenshots + emulator E2E — no Android SDK/emulator on host (ANDROID_HOME unset, ~/Library/Android/sdk absent); recorded in docs/mobile/p4/README.md + qa/p4/report.md B4. execution-plan P4 marked Done (QA pending), not QA passed.
+- Commit hash: (this commit; see git log)
