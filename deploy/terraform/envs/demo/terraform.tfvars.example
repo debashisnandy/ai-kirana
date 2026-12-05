@@ -1,0 +1,26 @@
+# Copy to terraform.tfvars (git-ignored). Every variable of envs/demo is listed here.
+# project_id, region and image_tag are normally passed by `make cloud-up`.
+# agent_password is a secret: export TF_VAR_agent_password=... instead of writing it here.
+
+project_id = "galla-demo-123"   # Google Cloud project id
+region     = "asia-south1"      # Cloud Run, bucket, images, secrets (ADR-002: Mumbai)
+image_tag  = ""                 # commit tag of galla-api/galla-web; empty = no services (cloud-up step 2)
+
+repository_id        = "galla" # Artifact Registry repository
+data_bucket_name     = ""      # empty = <project_id>-galla-data
+audio_retention_days = 30      # uploaded audio is deleted after this many days
+allow_data_loss      = false   # true lets terraform destroy delete the data bucket and its contents
+
+gemini_location    = "asia-south1"           # Gemini endpoint of galla-api; never global (ADR-002)
+gemini_audio_model = "gemini-3.5-flash-lite" # transcription (ADR-003)
+gemini_text_model  = "gemini-3.5-flash"      # extraction (ADR-003)
+
+agent_engine_region = ""                   # empty = region; confirm Agent Engine availability in P9
+agent_model         = "gemini-3.5-flash"   # Galla Assistant model
+agent_email         = "owner@mondal.store" # agent's login to the API (demo seed)
+# agent_password    = (secret)             # export TF_VAR_agent_password=...
+shop_id             = "shop-1"             # shop the agent answers for
+
+gemini_enterprise_app_id   = ""        # app id from the Gemini Enterprise console; empty = no registration
+gemini_enterprise_location = "global"  # global, us or eu
+python                     = "python3" # python with httpx, for the registration step

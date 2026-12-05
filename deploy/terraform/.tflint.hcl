@@ -1,0 +1,15 @@
+# tflint for every module and env (deploy/check.sh runs: tflint --init && tflint --recursive).
+config {
+  call_module_type = "local"
+}
+
+plugin "terraform" {
+  enabled = true
+  preset  = "all"
+}
+
+plugin "google" {
+  enabled = true
+  version = "0.41.0"
+  source  = "github.com/terraform-linters/tflint-ruleset-google"
+}

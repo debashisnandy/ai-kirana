@@ -1,0 +1,4 @@
+# Only for the deploy scripts in this folder (run in P9 with cloud credentials); not in the
+# runtime or test image. Pinned; verify the Agent Engine API of this version in P9.
+-r ../requirements.txt
+google-cloud-aiplatform[agent_engines,adk]==2.11.0
