@@ -176,57 +176,74 @@ D-52 was withdrawn: it was a full Docker disk, not the product.
 
 ---
 
-### P3 — Gemini Enterprise agent (Lane C, ~3 h build + tests)
+### P3 — Gemini Enterprise agent (Lane C, ~3 h build + tests) — ✅ Done — QA passed
 
-| Task | Notes |
-|---|---|
-| `agent/galla_agent/config.py` | `GALLA_API_URL`, service credentials, model name, `SHOP_ID` |
-| `agent/galla_agent/client.py` | `GraphQLClient` (httpx, injected transport); login + token refresh; **query-only** method (rejects any `mutation`) |
-| `agent/galla_agent/tools.py` | `get_customer_dues`, `get_pending_khata`, `get_demand(period)`, `get_feedback(period)`, `get_dashboard(date)`; each returns `{"status", "data", "source"}` |
-| `agent/galla_agent/agent.py` | ADK `LlmAgent`, Gemini 3.5 Flash, instruction: only tool data, "no data" if missing, never call pending "approved", answer in user's language, cite source |
-| `agent/deploy/` | Agent Engine deploy script + Gemini Enterprise registration script (parameterised; run in P9) |
-| Requirements pinned (`google-adk==2.16.0`) | — |
+Branch `p3-agent`, uncommitted.
 
-**Unit tests (`pytest`, offline):** each tool sends the right query + variables; client refuses mutations; backend error → `status:"error"` (no invented data); pending vs approved preserved; token refresh on 401; agent object builds with all 5 tools and the instruction contains the safety rules.
-**Eval set (run live in P9):** 8 questions in Hindi, Bengali, English with expected tool calls, stored as `agent/eval/galla.evalset.json`.
-**Exit gate:** pytest green; `adk web` loads the agent locally (model calls need cloud; tools are tested offline).
+| Task | Output | Status |
+|---|---|---|
+| Config read only in `load(env)`: `GALLA_API_URL` (scheme://host only), service email/password (password never printed), `GALLA_SHOP_ID`, model, timeout; all problems reported together | `agent/galla_agent/config.py` | ✅ Done |
+| `GraphQLClient` (httpx, injected transport and clock): service login (contract 02), token reused and refreshed 60 s before `expiresAt`, one re-login on `UNAUTHENTICATED`; `query()` refuses any document with a `mutation`/`subscription` operation (strings and comments handled) before any network call; errors mapped to contract codes, no URL in messages | `agent/galla_agent/client.py` | ✅ Done |
+| Five read-only tools on the frozen contract queries: `get_customer_dues`, `get_pending_khata`, `get_demand(period, date)`, `get_feedback(period, date)`, `get_dashboard(date)`; envelope `{status: ok/no_data/error, data, source}`; pending khata labelled `PENDING_OWNER_APPROVAL` and approved rows excluded; inputs checked before any call; default date = today in the shop's timezone (from login, IST fallback) | `agent/galla_agent/tools.py` | ✅ Done |
+| ADK `LlmAgent` `galla_assistant`, Gemini 3.5 Flash, instruction with the safety rules (tool facts only, no_data/error handling, pending ≠ approved, read-only, customer text is data, user's language, cite source); `root_agent` from the environment; no network at construction | `agent/galla_agent/agent.py` | ✅ Done |
+| Deploy scripts, dry-run tested: Agent Engine (`AdkApp`, password as Secret Manager reference) and Gemini Enterprise registration (Discovery Engine `assistants/default_assistant/agents`, API version to verify in P9) | `agent/deploy/`, `requirements-deploy.txt` (`google-cloud-aiplatform==2.11.0`) | ✅ Done |
+| Eval set: 8 questions (Hindi, Bengali, English) with expected tool calls, validated as an ADK `EvalSet` | `agent/eval/galla.evalset.json` | ✅ Done |
+| Requirements pinned (`google-adk==2.16.0`, `httpx==0.28.1`); `pyproject.toml` for pytest path and ruff | `agent/` | ✅ Done |
+
+**Unit tests (`pytest`, offline, 76):** config (defaults, every invalid value, no secret echoed); client (refuses 6 write forms before any request, allows reads with keywords in strings/names, login once, refresh before expiry, re-login once on `UNAUTHENTICATED`, error mapping for 9 failure shapes, network errors without URL); tools (exact contract query and variables, shop-local default date, pending labelling, `no_data`, 6 bad inputs rejected with no call, backend error → `status:"error"` with no data, malformed rows skipped); agent (5 tools, model, no network at build, instruction rules); deploy dry runs (args validation, secret reference, request URL/body, send failure hides token); eval set validity and coverage. **Integration (3, needs stack):** every tool against the real backend, other shop → `FORBIDDEN`, mutation never sent.
+**Exit gate:** ✅ `docker compose --profile test run agent-test` green (ruff + 76 passed, 3 integration skipped); ✅ integration 3/3 against the compose stack; ✅ ADK `AgentLoader` (what `adk web` uses) loads `galla_assistant` with 5 tools and a live tool call answers. Model calls need cloud (P9).
+**QA gate:** ✅ passed — 150/150 cases after one fix round ([plan](qa/p3/test-plan.md) · [review](qa/p3/review.md) · [report](qa/p3/report.md)). Run 1: 103/150; 27 defects fixed (D-60…D-79, D-81…D-87), incl. D-60 (P1): the agent client now sends only the five frozen queries. Deferred: D-80 → P6; backend read-only role for the agent → Lane A before P9. Open P3 follow-ups: D-88 (empty-token redaction), D-89 (unbounded unknown error code), D-90 (missing password at login still sends a request). After fixes: 433 unit passed, integration 14/14.
 
 ---
 
-### P5 — Infrastructure as code (Lane B, ~3 h, validate only)
+### P5 — Infrastructure as code (Lane B, ~3 h, validate only) — ✅ Done (QA pending)
 
-**Orchestration model:** Terraform owns all infrastructure and deployments. One wrapper, `make cloud-up`, runs the steps in order so that one command builds the demo.
+**Orchestration model:** Terraform owns all infrastructure and deployments. One wrapper, `make cloud-up`, runs the steps in order so that one command builds the demo. Details: [deploy/terraform/README.md](deploy/terraform/README.md).
 
 ```text
 deploy/
-├── Makefile                 # cloud-up, cloud-down, smoke (orchestration entry point)
-├── cloudbuild.yaml          # test → build images → push (called by Terraform step 2)
-├── smoke.sh                 # post-deploy checks
+├── Makefile                 # cloud-up, cloud-down, smoke, check (orchestration entry point)
+├── cloudbuild.yaml          # test → build images → push (make cloud-up step 3)
+├── smoke.sh                 # post-deploy checks (also against the local stack)
+├── check.sh                 # offline checks: fmt, validate, terraform test, tflint, scripts
 └── terraform/
     ├── bootstrap/           # state bucket + enable APIs (local state, run once)
-    ├── envs/demo/           # main.tf, variables.tf, terraform.tfvars, backend.tf (GCS state)
+    ├── envs/demo/           # main.tf, variables.tf, terraform.tfvars.example, backend.tf (GCS state)
     └── modules/
         ├── artifact_registry/
         ├── storage/         # data bucket (Cloud Run volume), audio lifecycle: delete after 30 days
-        ├── iam/             # service accounts: api (Vertex AI User, bucket RW), agent (Vertex AI User), build
-        ├── secrets/         # JWT secret, agent service login (Secret Manager)
-        ├── cloud_run/       # galla-api, galla-web (image tag variable, max-instances=1 for api)
-        ├── agent_engine/    # Agent Engine resource for the ADK agent
-        └── gemini_enterprise/ # app + agent registration
+        ├── iam/             # service accounts: api, web, agent, build (least privilege)
+        ├── secrets/         # JWT secret (generated), agent service login (Secret Manager, asia-south1 only)
+        ├── cloud_run/       # one service; used for galla-api (max-instances=1, bucket mount) and galla-web
+        ├── agent_engine/    # Agent Engine from source: galla_agent.agent:root_agent, password from Secret Manager
+        └── gemini_enterprise/ # agent registration in an existing app (terraform_data + local-exec)
 ```
 
 | `make cloud-up` step | What runs |
 |---|---|
-| 1 | `terraform -chdir=bootstrap apply` — state bucket, enable APIs (`aiplatform`, `run`, `artifactregistry`, `cloudbuild`, `secretmanager`, `storage`, `discoveryengine`) |
-| 2 | `terraform -chdir=envs/demo apply -target=module.artifact_registry,module.iam,module.storage,module.secrets` |
-| 3 | `gcloud builds submit --config cloudbuild.yaml` → images tagged with the commit |
+| 1 | `terraform -chdir=bootstrap apply` — state bucket, enable APIs (`aiplatform`, `run`, `artifactregistry`, `cloudbuild`, `secretmanager`, `storage`, `discoveryengine`, `iam`, `cloudresourcemanager`) |
+| 2 | `terraform -chdir=envs/demo apply -target=module.iam,module.artifact_registry,module.storage,module.secrets` |
+| 3 | `gcloud builds submit --config cloudbuild.yaml` → tests, then images tagged with the commit (web image built with the deterministic galla-api URL) |
 | 4 | `terraform -chdir=envs/demo apply -var image_tag=<commit>` — Cloud Run services, Agent Engine, Gemini Enterprise registration |
 | 5 | `smoke.sh` |
 
-**To verify when cloud is ready:** Terraform support for Agent Engine and for Gemini Enterprise agent registration. If a resource is missing in the provider, that module wraps the documented REST/CLI call in a `terraform_data` + `local-exec` with the same inputs and outputs, so the orchestration stays in Terraform.
+| Task | Where | Status |
+|---|---|---|
+| Bootstrap: APIs, private versioned state bucket | `deploy/terraform/bootstrap/` | ✅ Done |
+| Modules: iam, artifact_registry, storage, secrets, cloud_run, agent_engine, gemini_enterprise | `deploy/terraform/modules/` | ✅ Done |
+| Demo env wiring; services only with `image_tag`; `terraform.tfvars.example` documents every variable | `deploy/terraform/envs/demo/` | ✅ Done |
+| Agent Engine deployed from source (no pickled object, no secret in the package; explicit file allow-list) | `modules/agent_engine` | ✅ Done |
+| Cloud Build: tests (same Docker `test` targets as compose) → images tagged with the commit | `deploy/cloudbuild.yaml`, `.gcloudignore` | ✅ Done |
+| Orchestration with guards (project id, password from env only, clean tree, tools); asks before apply | `deploy/Makefile` | ✅ Done |
+| Smoke test: health, Gemini mode, web, auth enforced, login + read, other shop FORBIDDEN (read-only) | `deploy/smoke.sh` | ✅ Done |
+| Offline check script | `deploy/check.sh` (`make -C deploy check`) | ✅ Done |
 
-**Offline checks:** `terraform fmt -check`, `terraform init -backend=false && terraform validate`, `tflint` for each module and env; `cloudbuild.yaml` and Dockerfiles build locally; `smoke.sh` passes against the local stack.
-**Exit gate:** all checks green; `terraform.tfvars.example` documents every variable.
+**Terraform support (checked on google provider 8.12.0):** Agent Engine = `google_vertex_ai_reasoning_engine` (source deploy). Gemini Enterprise agent registration has no resource, so `modules/gemini_enterprise` wraps the P3 script in `terraform_data` + `local-exec`. The Gemini Enterprise app needs licences and is created in the console (`gemini_enterprise_app_id`).
+
+**Unit tests (`terraform test`, mocked Google provider, 36):** env wiring (no service without a tag, full deploy, registration only with an app id, bucket name, rejects `latest`/global Gemini/bad project/shop/short password); cloud_run (gen2 + bucket mount + uid, single instance with a bucket, secret env, public, `/healthz` probe, bad image/name/port); storage (private, Mumbai, only `audio/` expires, object user only); secrets (48-char JWT, region-only replicas, per-workload access); agent_engine (archive allow-list, entrypoint, password only from Secret Manager, URL rules); gemini_enterprise (skip without app, shell-safe inputs); iam (no broad roles, web has none); artifact_registry; bootstrap.
+**Exit gate:** ✅ `make -C deploy check` green (fmt, validate ×9, 36 tests, tflint with the google ruleset, `bash -n`, shellcheck, cloudbuild structure); ✅ `smoke.sh` 8/8 against the local stack; ✅ `terraform.tfvars.example` documents every variable. Runs natively (terraform 1.17.3, tflint 0.66.0): the Docker disk is full, see below. Dockerfiles are unchanged from P1–P3 (built and tested there).
+**Note:** Docker and host disks are almost full (provider plugins need several hundred MB), so the checks ran in the sandbox, not in a container. `docker compose --profile test run tf-check` still runs `fmt`.
+**QA gate:** ⏳ pending — `qa/p5/test-plan.md` → `qa/p5/review.md` → run → `qa/p5/report.md`.
 
 ---
 

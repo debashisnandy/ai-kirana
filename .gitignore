@@ -107,3 +107,11 @@ __pycache__/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+# Agent source archive written by the agent_engine module at plan time.
+deploy/terraform/**/.build/
+# Lock files are kept for the two roots (bootstrap, envs/demo) only.
+deploy/terraform/modules/**/.terraform.lock.hcl
+
+# Python venv of the registration step (make -C deploy venv).
+deploy/.venv/
+deploy/.last-image-tag

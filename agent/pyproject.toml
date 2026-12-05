@@ -1,0 +1,11 @@
+# Tooling only (the agent is not packaged): pytest finds galla_agent and deploy from agent/.
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "BLE"]

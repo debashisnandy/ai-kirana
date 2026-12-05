@@ -1,0 +1,183 @@
+# Every variable is documented in terraform.tfvars.example (exit gate of P5).
+
+variable "project_id" {
+  description = "Google Cloud project id, e.g. galla-demo-123."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.project_id))
+    error_message = "project_id: 6-30 lower-case letters, digits or hyphens, starting with a letter."
+  }
+}
+
+variable "region" {
+  description = "Region of Cloud Run, the bucket, the images and the secrets, e.g. asia-south1 (ADR-002: any other region gives a warning)."
+  type        = string
+  default     = "asia-south1"
+
+  validation {
+    condition     = can(regex("^[a-z]+-[a-z]+[0-9]+$", var.region))
+    error_message = "region: a Google Cloud region id such as asia-south1."
+  }
+}
+
+variable "image_tag" {
+  description = "Tag of galla-api and galla-web to deploy, e.g. the git commit 3f2c1ab. Empty: deploy no service (step 2)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.image_tag == "" || can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", var.image_tag))
+    error_message = "image_tag: a Docker tag (letters, digits, '_', '.', '-'; up to 128), or empty."
+  }
+  validation {
+    condition     = lower(var.image_tag) != "latest"
+    error_message = "image_tag: use the commit tag, not latest (a moving tag cannot be rolled back)."
+  }
+}
+
+variable "repository_id" {
+  description = "Artifact Registry repository id, e.g. galla."
+  type        = string
+  default     = "galla"
+}
+
+variable "data_bucket_name" {
+  description = "Data bucket name. Empty: <project_id>-galla-data."
+  type        = string
+  default     = ""
+}
+
+variable "audio_retention_days" {
+  description = "Days before uploaded audio is deleted, e.g. 30."
+  type        = number
+  default     = 30
+}
+
+variable "allow_data_loss" {
+  description = "Let terraform destroy delete the data bucket with its contents, e.g. false (default: shop data is kept)."
+  type        = bool
+  default     = false
+}
+
+variable "gemini_location" {
+  description = "Gemini endpoint location of galla-api, e.g. asia-south1 (ADR-002; not global)."
+  type        = string
+  default     = "asia-south1"
+
+  validation {
+    condition     = var.gemini_location != "global" && can(regex("^[a-z]+-[a-z]+[0-9]+$", var.gemini_location))
+    error_message = "gemini_location: a regional location such as asia-south1; global gives no data residency (ADR-002)."
+  }
+}
+
+variable "gemini_audio_model" {
+  description = "Transcription model, e.g. gemini-3.5-flash-lite (ADR-003)."
+  type        = string
+  default     = "gemini-3.5-flash-lite"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9._-]{0,127}$", var.gemini_audio_model))
+    error_message = "gemini_audio_model: a model id (lower-case letters, digits, '.', '_', '-'; same rule as the backend)."
+  }
+}
+
+variable "gemini_text_model" {
+  description = "Extraction model, e.g. gemini-3.5-flash (ADR-003)."
+  type        = string
+  default     = "gemini-3.5-flash"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9._-]{0,127}$", var.gemini_text_model))
+    error_message = "gemini_text_model: a model id (lower-case letters, digits, '.', '_', '-'; same rule as the backend)."
+  }
+}
+
+variable "agent_engine_region" {
+  description = "Agent Engine region, e.g. asia-south1. Empty: same as region. A region outside asia-south1 gives an ADR-002 warning; the final choice is made in P9 when availability is known."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.agent_engine_region == "" || can(regex("^[a-z]+-[a-z]+[0-9]+$", var.agent_engine_region))
+    error_message = "agent_engine_region: a regional location such as asia-south1 (never global), or empty for region."
+  }
+}
+
+variable "agent_model" {
+  description = "Model of the Galla Assistant, e.g. gemini-3.5-flash."
+  type        = string
+  default     = "gemini-3.5-flash"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9._-]{0,127}$", var.agent_model))
+    error_message = "agent_model: a model id (same rule as the agent's config)."
+  }
+}
+
+variable "agent_email" {
+  description = "Service login of the agent to the API, e.g. owner@mondal.store (demo seed until Lane A adds an agent account)."
+  type        = string
+  default     = "owner@mondal.store"
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+$", var.agent_email))
+    error_message = "agent_email: an email address."
+  }
+}
+
+variable "agent_password" {
+  description = "Password of agent_email, e.g. a 20+ character random value. Pass as TF_VAR_agent_password; never in terraform.tfvars."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(var.agent_password) >= 8 && trimspace(var.agent_password) == var.agent_password
+    error_message = "agent_password: at least 8 characters, no leading or trailing spaces."
+  }
+}
+
+variable "shop_id" {
+  description = "Shop the agent answers for, e.g. shop-1."
+  type        = string
+  default     = "shop-1"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_-]{1,64}$", var.shop_id))
+    error_message = "shop_id: letters, digits, '-' or '_' (same rule as the agent's config)."
+  }
+}
+
+variable "gemini_enterprise_app_id" {
+  description = "Gemini Enterprise app id to register the agent in, e.g. galla-app_1733400000. Empty: no registration."
+  type        = string
+  default     = ""
+
+  # Checked here too, so a bad value fails before the first image deploy (QA D-113).
+  validation {
+    condition     = var.gemini_enterprise_app_id == "" || can(regex("^[a-z0-9][a-z0-9_-]{0,62}$", var.gemini_enterprise_app_id))
+    error_message = "gemini_enterprise_app_id: lower-case letters, digits, '-' or '_' (up to 63), or empty."
+  }
+}
+
+variable "gemini_enterprise_location" {
+  description = "Gemini Enterprise app location: global, us or eu (no Indian location exists: a documented ADR-002 exception)."
+  type        = string
+  default     = "global"
+
+  validation {
+    condition     = contains(["global", "us", "eu"], var.gemini_enterprise_location)
+    error_message = "gemini_enterprise_location: global, us or eu."
+  }
+}
+
+variable "python" {
+  description = "Python with httpx, used by the registration step, e.g. python3 or /path/to/deploy/.venv/bin/python."
+  type        = string
+  default     = "python3"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_./-]+$", var.python))
+    error_message = "python: a command or path (letters, digits, '_', '.', '/', '-')."
+  }
+}

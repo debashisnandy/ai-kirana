@@ -1,3 +1,5 @@
 # Runtime dependencies of the Galla Assistant agent (Lane C, execution-plan P3). Pinned.
 google-adk==2.16.0
 httpx==0.28.1
+# IANA time zones for the shop's local date (zoneinfo), so they load on any base image (Q-26).
+tzdata==2026.6

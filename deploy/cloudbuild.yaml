@@ -1,0 +1,78 @@
+# Cloud Build (make cloud-up step 3): test -> build -> push, from the repo root.
+#
+#   gcloud builds submit . --config deploy/cloudbuild.yaml \
+#     --substitutions=_REGION=asia-south1,_REPO=galla,_TAG=<commit>,_API_URL=https://galla-api-<number>.asia-south1.run.app \
+#     --service-account=<build service account id>
+#
+# The tests are the same Docker "test" targets as `docker compose --profile test` (one source of
+# truth); an image is pushed only if every test passed. Repo-mounted parity tests (QA_REPO_ROOT,
+# QA_CONTRACT_DIR) skip here and run in the local QA harness.
+# Images are tagged with the commit only (never latest), so Terraform deploys an exact build.
+
+substitutions:
+  _REGION: asia-south1
+  _REPO: galla
+  _TAG: ""
+  _API_URL: ""
+
+options:
+  # Required with a user-managed build service account.
+  logging: CLOUD_LOGGING_ONLY
+  dynamicSubstitutions: true
+
+timeout: 1800s
+
+steps:
+  # Fail fast on missing or malformed substitutions (no image may be pushed with an empty tag
+  # or a web build pointing nowhere).
+  - id: check-substitutions
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -eu
+        [[ "${_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$$ && "${_TAG}" != "latest" ]] || { echo "_TAG must be a commit tag (not empty, not latest)"; exit 1; }
+        [[ "${_API_URL}" =~ ^https://[A-Za-z0-9.-]+$$ ]] || { echo "_API_URL must be https://host (the galla-api URL)"; exit 1; }
+
+  # --- tests (parallel) ---
+  - id: test-backend
+    name: gcr.io/cloud-builders/docker
+    waitFor: [check-substitutions]
+    entrypoint: bash
+    args: [-c, "docker build --target test -t galla-backend-test backend && docker run --rm galla-backend-test"]
+
+  - id: test-agent
+    name: gcr.io/cloud-builders/docker
+    waitFor: [check-substitutions]
+    entrypoint: bash
+    args: [-c, "docker build --target test -t galla-agent-test agent && docker run --rm galla-agent-test"]
+
+  - id: test-frontend
+    name: gcr.io/cloud-builders/docker
+    waitFor: [check-substitutions]
+    entrypoint: bash
+    args: [-c, "docker build --target test -t galla-frontend-test frontend && docker run --rm galla-frontend-test"]
+
+  # --- images (after all tests) ---
+  - id: build-api
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-agent, test-frontend]
+    args: [build, -t, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/galla-api:${_TAG}", backend]
+
+  # The dashboard reads the API URL at build time (Vite), so it is baked into the image.
+  - id: build-web
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-agent, test-frontend]
+    args:
+      - build
+      - --build-arg
+      - VITE_API_BASE_URL=${_API_URL}
+      - -t
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/galla-web:${_TAG}"
+      - frontend
+
+# Pushed by Cloud Build after all steps succeed.
+images:
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/galla-api:${_TAG}"
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/galla-web:${_TAG}"
