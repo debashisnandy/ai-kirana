@@ -49,3 +49,9 @@
   - BUG-B2-2 (P3): mobile/src/lib/uploadQueue.ts — `discard()` deletes chunk file+entry without a server ack (guide §12 literal); unused, explicit-user-delete — Record batch must gate it behind a confirm dialog or remove it
   - BUG-B2-3 (P3): mobile/src/lib/uploadQueue.ts — `drain()` retries a persistently failing entry forever in one call (30s-capped backoff, no attempt limit); a caller awaiting drain never settles while backend is down
   - BUG-B2-4 (P3): mobile/jest.config.js — coverage threshold still `lines: 0` (carried BUG-B1-4); §9.4 ≥80% reported at 91.66% but not enforced
+
+## DONE T6 — Components, shell, routes (guide §4, §5, §8.1–§8.5)
+- Guide section: §4 components, §5 AppShell, §8.1 Login, §8.2 Today, §8.3 Record, §8.4 Review, §8.5 Dues, §10.5 dev fixture button
+- Files: mobile/src/components/ui/{Button,IconButton,Card,Stat,Sticker,ConfidenceSticker,Ledger,Notice,EmptyState,Skeleton,Spinner,Stamp,ScoreBadge,Field,Dialog,Toast,SegmentedTabs,Waveform,PageHeader,useReducedMotion}.tsx, mobile/src/components/{page-header/PageHeader,confidence-sticker/index,language-select/LanguageSelect,mock-banner/MockBanner}.tsx, mobile/src/components/layouts/app-shell/{AppShell,FolderTabs,BottomNav,DateStamp}.tsx, mobile/src/features/{auth/session,review/KhataLine,review/actions,dashboard/FailedJobNotice,processing/processNow}.tsx, mobile/src/lib/{client.ts,i18n.tsx (7 new keys x3 langs)}, mobile/app/{_layout,login,ui-gallery}.tsx, mobile/app/(shop)/{_layout,index,record,review,dues}.tsx, mobile/src/components/ui/b3.test.tsx (9 tests); qa-b2 key-count 240->247 for the sanctioned new keys
+- Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (15 suites, 235/235 tests, eslint + tsc --noEmit chain exit 0; src/lib lines 91.17% >= 80%)
+- Commit hash: (this commit; see git log)

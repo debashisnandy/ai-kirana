@@ -197,7 +197,7 @@ describe("QA B2 i18n parity", () => {
     const en = Object.keys(DICTS["en-IN"] ?? {}).sort();
     expect(Object.keys(DICTS["bn-IN"] ?? {}).sort()).toEqual(en);
     expect(Object.keys(DICTS["hi-IN"] ?? {}).sort()).toEqual(en);
-    expect(en).toHaveLength(240);
+    expect(en).toHaveLength(247);
   });
 
   it("unknown key/lang falls back without throwing", () => {
