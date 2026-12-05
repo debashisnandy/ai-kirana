@@ -173,3 +173,33 @@ Cannot be completed without an emulator: binding red, header/date-stamp,
 folder tabs, hard shadows, KPI colours, ledger margin line, fonts, bottom
 bar — all UNVERIFIED on device. Code-level parity is enforced by the §9.3
 guards above. Remaining open P3s from B2/B3 are unchanged.
+
+---
+
+# P4 QA Report — Batch B4 QA gate (independent re-run, guide §2.4)
+
+## Result
+
+| Check | Result |
+|---|---|
+| Docker gate `docker compose --profile test run --rm mobile-test` | PASS — 19 suites, 263/263 tests (254 dev + 9 QA-added); eslint + `tsc --noEmit` chain exit 0 |
+| QA-added tests | 9 new in `mobile/src/design/qa-b4.test.ts` (B4-Q1…Q5); first run 1 QA-test failure (docs/ not mounted in Docker) fixed in the QA test, not product code |
+| Coverage (`mobile/src/lib`, §9.4) | 90.63% lines (≥80% PASS, threshold enforced at 80 — BUG-B1-4/B2-4 closed, QA-pinned against revert) |
+| Parity (§9.3.1) | PASS combined: dev `parity.test.ts` (18 hexes) + B1 `qa-b1.test.ts` scales vs tokens.css + QA B4-Q1 re-pins space/radius/border/fs/motion |
+| Web export (§11) | PASS — QA re-ran `docker build --target web -t galla-mobile-web ./mobile` exit 0 (BUG-B4-1 fix verified) |
+| §10 screenshots + emulator E2E | BLOCKED (host-verified: `ANDROID_HOME` unset, `~/Library/Android/sdk` absent, `docs/mobile/p4/` contains only README.md, no image) — honestly recorded, not faked |
+| Review scan `11e011c` | PASS — no raw hex outside `src/design`, no `₹0`-for-null, no chunk-delete/non-mobile-op/`.m4a` hit; no `Co-Authored-By`; scope = mobile/+docs+qa+execution-plan P4 line only |
+| Prettier (QA file) | PASS after `prettier --write` in Docker |
+
+Cases: B4-D1…D7, B4-N1…N2, B4-Q1…Q6 pass (D7/Q4/Q5 by QA re-run above).
+No new P1/P2 defects. `execution-plan.md` P4 correctly stays
+**Done (QA pending)**, not QA passed, while §10 remains blocked.
+
+## Bugs
+
+| ID | Severity | Verdict |
+|---|---|---|
+| BUG-B4-1 | P2 | RESOLVED — `expo-asset@12.0.14` (SDK 54 line) pin verified; QA web-export rebuild passes |
+| (none new) | — | No new BUG-B4-n: parity, coverage gate, i18n/decorative/contract guards and honesty scans all hold |
+
+Open P3s from B2/B3 (BUG-B2-1…B2-3, BUG-B3-3…B3-8) unchanged.

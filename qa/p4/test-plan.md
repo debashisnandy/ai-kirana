@@ -138,3 +138,16 @@ the honest rendering, no fabricated rows).
 | B4-D7 | Web build (§11) | `npx expo export -p web` succeeds in Docker web target |
 | B4-N1 | Missing parity source | Guard fails (never silently skips) |
 | B4-N2 | §10 screenshots/E2E without emulator | Recorded BLOCKED honestly; no fake screenshots |
+
+### B4 QA-added cases (QA review of dev B4, guide §2.4 step 1)
+
+Executable: `mobile/src/design/qa-b4.test.ts` (Docker gate).
+
+| ID | Case | Expected result |
+|---|---|---|
+| B4-Q1 | Scale parity §9.3.1: `--space-*`, `--radius-*`, `--border-w*`, `--fs-*` (rem×16), `--motion-*` (s→ms) vs `tokens.ts` | All equal; dev `parity.test.ts` covers only 18 hexes, so QA adds the scale half |
+| B4-Q2 | Negative: jest threshold reverted to 0 | QA test fails (`lines` must be exactly 80, `collectCoverageFrom` covers `src/lib`) |
+| B4-Q3 | Negative: parity source missing/skipped (B4-N1) | Guard throws via `readFileSync`; QA asserts no `.skip`/`existsSync`/`xit` in `parity.test.ts` |
+| B4-Q4 | Limit: `expo-asset` pin (BUG-B4-1) | Stays `12.x` with `expo ~54.x`; a 58.x pull breaks `expo export` again |
+| B4-Q5 | Honesty: §10 screenshots | No `.png/.jpg/.webp` in `docs/mobile/p4/`; README says BLOCKED, never a substituted web screenshot |
+| B4-Q6 | Contract review: raw literals / ₹0-for-null / chunk delete / non-mobile op / `.m4a` / `Co-Authored-By` in `11e011c` | No hit outside comments/tests; commit body has no trailer; only `mobile/`+docs+qa+execution-plan P4 line touched |

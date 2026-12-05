@@ -91,3 +91,11 @@
 - Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (18 suites, 254/254 tests, eslint + tsc exit 0; src/lib lines 90.63% >= 80% now enforced); `docker build --target web -t galla-mobile-web ./mobile` — PASS (expo export -p web); prettier --check PASS
 - Blocked (honest, not faked): §10 Android screenshots + emulator E2E — no Android SDK/emulator on host (ANDROID_HOME unset, ~/Library/Android/sdk absent); recorded in docs/mobile/p4/README.md + qa/p4/report.md B4. execution-plan P4 marked Done (QA pending), not QA passed.
 - Commit hash: (this commit; see git log)
+
+## QA B4 — Parity/guards + release gate (guide §9/§10/§11, §2.4 gate)
+- Files: qa/p4/test-plan.md (B4 QA cases B4-Q1…Q6), qa/p4/report.md (B4 QA section), mobile/src/design/qa-b4.test.ts (9 tests)
+- Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (19 suites, 263/263 tests, eslint + tsc exit 0; src/lib coverage 90.63% lines, threshold 80 enforced); `docker build --target web -t galla-mobile-web ./mobile` — PASS; prettier --check on QA file PASS
+- Review: no raw literals outside src/design, no ₹0-for-null, no chunk delete without ack in B4 diff, no non-mobile operations, no .m4a, no Co-Authored-By in 11e011c; §10 blocked honestly (ANDROID_HOME unset, no SDK, docs/mobile/p4 has README only)
+- Bugs (QA did not fix product code):
+  - BUG-B4-1 (P2): RESOLVED — expo-asset SDK-58 pull broke web export; pin to 12.x verified by QA rebuild
+  - No new BUG-B4-n (no P1/P2); open B2/B3 P3s unchanged; P4 stays Done (QA pending) until §10 emulator evidence exists
