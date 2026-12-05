@@ -35,3 +35,45 @@ Executable tests: `mobile/src/design/qa-b1.test.ts`, `mobile/src/lib/config.test
 Deferred to later batches (not B1 failures): §9.3 i18n/contract guards, `src/lib`
 coverage ≥ 80 % across the full data layer, emulator E2E/screenshots (§10),
 remaining UI components and screen logic.
+
+---
+
+# P4 QA Test Plan — Batch B2 (Data layer `src/lib`, guide §6 + §7)
+
+Scope: guide §6 (i18n/money/dates), §7.1 api, §7.2 codecs, §7.3 chunker,
+§7.4 uploadQueue, §7.5 recorder, §9.2 lib rows, §9.3.5 contract guard,
+§9.4 coverage ≥ 80 % on `src/lib`. Gate: execution-plan §2.4.
+Executable tests: dev's 9 lib suites plus QA-added
+`mobile/src/lib/qa-b2.test.ts` (Docker: `docker compose --profile test run --rm mobile-test`).
+
+## Default behaviour
+
+| ID | Case | Expected result |
+|---|---|---|
+| B2-D1 | Checksum | `checksumHex(FIXTURE:hi-credit-suresh)` = hard-coded backend hex `0e35ff…b9ef`; empty bytes = SHA-256 empty vector `e3b0c4…b855`. |
+| B2-D2 | ChunkSequencer | `next()` = 0,1,2… per device per shop-day, persisted before return; new instance over same storage continues (no per-session reset); `peek()` never consumes. |
+| B2-D3 | Chunk meta | `buildChunkMeta` = `isoWithOffset` shop-zone `startedAt`, rounded `durationSec`, checksum of exact bytes. |
+| B2-D4 | ApiClient auth | `Authorization: Bearer` on `gql`/`uploadChunk` only; absent on `healthz`/`login`; login stores token. |
+| B2-D5 | Upload ack | Only 201 or 200 `duplicate:true` is `ok`; queue deletes file+entry only then; sequential oldest-first. |
+| B2-D6 | Recorder | Legal walk idle→recording⇄paused→stopped→idle; android/web webm/opus 48 kHz, iOS wav PCM 16 kHz, mono; names `chunk-<seq>.webm/.wav`. |
+| B2-D7 | Money/dates/i18n | `formatAmount(null)` = "amount unclear"; real 0 = `₹0`; Indian grouping `₹1,20,000`; shop-zone dates; en/bn/hi key sets identical (240 each incl. 4 new mobile keys). |
+| B2-D8 | Contract guard | Every `OPS` string verbatim-matches a contract example whose `consumers` include `mobile` (02,04,05,07,08,12,13); no web-only op (06,09,10,11). |
+
+## Negative / limit / honesty cases
+
+| ID | Case | Expected result |
+|---|---|---|
+| B2-N1 | Invalid seq state: corrupt JSON, non-integer/negative `next` in storage | Sequencer never throws; falls back to seq 0 for the day (risk logged: same-day reuse → server `CHUNK_CONFLICT`, chunk kept failed, no silent renumber). |
+| B2-N2 | Limits: `clampChunkSec` 29/30/60/61/`NaN`/`Infinity`; `normalizeChunkDurationSec` ≤0/`NaN`; `splitIntoChunks` 0/negative/`NaN` | 30/30/60/60/45/45; duration → 0; split → `[]`; final partial chunk kept. |
+| B2-N3 | Failure: upload 5xx/429/network, non-ack 200 | Never `ok`, never deleted; queue backs off 1 s→30 s + jitter on injected clock, retries; 429 is retryable. |
+| B2-N4 | Failure: 409 `CHECKSUM_MISMATCH` ×2, 409 `CHUNK_CONFLICT`, 400/403/413/415 | Resend same bytes+seq once then `failed`; conflict `failed` no renumber, file kept; permanent set `failed` in 1 attempt, file kept. |
+| B2-N5 | Auth failure: `UNAUTHENTICATED` (GraphQL + upload 401) | Token cleared, callback fired, queue entry kept `queued` and paused; `resume()` after login drains; queue itself is never cleared. |
+| B2-N6 | Invalid input: `formatAmount(NaN/Infinity/undefined)`, `formatINR(null)`, invalid timestamps, unknown i18n key/lang | "amount unclear" / `—` (never `₹0` for unknown); `shopTime`/`shopDayMonth` → `""`, `isoDateIn` → `null`; unknown key → en fallback then the key itself; no throw. |
+| B2-N7 | Recorder limits: every illegal state×event pair (exhaustive 25-pair matrix) | Same state returned, never throws; no platform yields `.m4a`/AAC or a codec outside backend's allowed list. |
+| B2-N8 | Contract scan: raw literals outside `src/design`, `₹0`-for-null, chunk delete without ack, non-mobile ops, `.m4a` | No hits in B2 lib (scan + executable guards); `discard()` delete-without-ack surface is characterised and logged, not silently accepted. |
+| B2-N9 | Queue edges: `retryFailed` unknown/non-failed id, `drain` while paused, `hasPending` | Unknown/non-failed = no-op; paused drain makes no upload call; `hasPending` true only for queued/uploading. |
+| B2-N10 | Coverage/process | `src/lib` lines ≥ 80 %; jest+eslint+`tsc` exit 0 in Docker; B2 commits carry no `Co-Authored-By`; only `mobile/` (+ dev log) touched. |
+
+Deferred (not B2 failures): expo-file-system `ChunkFileStore` and expo-audio
+`AudioRecorder` device implementations (interfaces + fakes only — Record
+feature batch), screen-level §9.2 review/UI rows, emulator E2E (§10).

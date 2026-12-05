@@ -39,3 +39,13 @@
 - Files: mobile/src/lib/helpers.ts, dates.ts, i18n.tsx (+ nav.review/amount.unclear/device.pause/device.resume in en/bn/hi), operations.test.ts (contract guard), mobile/src/testing/fakes.ts (FakeApiClient/FakeRecorder/MemoryStorage/FakeClock/FakeFileStore)
 - Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (13 suites, 194/194 tests, eslint + tsc chain exit 0; src/lib lines 88.97% ≥ 80%)
 - Commit hash: 874e078
+
+## QA B2 — Data layer (guide §6/§7, §9.2 lib rows, §2.4 gate)
+- Files: qa/p4/test-plan.md (B2 section), qa/p4/report.md (B2 section), mobile/src/lib/qa-b2.test.ts
+- Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (14 suites, 226/226 tests, eslint + tsc chain exit 0; src/lib coverage 91.66% lines ≥ 80%)
+- Review: no raw literals outside src/design, no ₹0-for-null (formatAmount executable), no .m4a/backend-disallowed codec, no non-mobile operations (contract guard green), chunk upload-path deletes ack-only, no Co-Authored-By in 874e078/9ec2c62
+- Bugs (QA did not fix product code; all P3, loop does not pause):
+  - BUG-B2-1 (P3): mobile/src/lib/chunker.ts — corrupt/invalid persisted seq state silently resets counter to 0 for the same shop-day (server CHUNK_CONFLICT keeps chunk failed, no loss/renumber)
+  - BUG-B2-2 (P3): mobile/src/lib/uploadQueue.ts — `discard()` deletes chunk file+entry without a server ack (guide §12 literal); unused, explicit-user-delete — Record batch must gate it behind a confirm dialog or remove it
+  - BUG-B2-3 (P3): mobile/src/lib/uploadQueue.ts — `drain()` retries a persistently failing entry forever in one call (30s-capped backoff, no attempt limit); a caller awaiting drain never settles while backend is down
+  - BUG-B2-4 (P3): mobile/jest.config.js — coverage threshold still `lines: 0` (carried BUG-B1-4); §9.4 ≥80% reported at 91.66% but not enforced
