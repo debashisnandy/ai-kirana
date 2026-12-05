@@ -77,3 +77,48 @@ Executable tests: dev's 9 lib suites plus QA-added
 Deferred (not B2 failures): expo-file-system `ChunkFileStore` and expo-audio
 `AudioRecorder` device implementations (interfaces + fakes only — Record
 feature batch), screen-level §9.2 review/UI rows, emulator E2E (§10).
+
+---
+
+# P4 QA Test Plan — Batch B3 (UI components + app shell + screens, guide §4, §5, §8)
+
+Scope: §4 components, §5 AppShell/FolderTabs/BottomNav/DateStamp, §8.1 Login,
+§8.2 Today, §8.3 Record, §8.4 Review, §8.5 Dues, §9.2 UI/review rows, §5.3
+banners. Gate: execution-plan §2.4. Executable tests: dev's
+`mobile/src/components/ui/b3.test.tsx` (9) plus QA-added
+`mobile/src/components/ui/qa-b3.test.tsx` (Docker:
+`docker compose --profile test run --rm mobile-test`).
+
+## Default behaviour
+
+| ID | Case | Expected result |
+|---|---|---|
+| B3-D1 | KhataLine amount | CREDIT `₹450` (no sign), PAYMENT `+₹500`, real `0` → `₹0`; name from object or string customer shape. |
+| B3-D2 | ConfidenceSticker | `{pct}% sure`; ` • Needs Review` only below 0.6; band high ≥ 0.8. |
+| B3-D3 | Mock banner | Shown only for `mock:true` or `gemini:"fake"|"mock"` (§5.3); hidden for `google`/live. |
+| B3-D4 | FAILED job | `FAILED` → "Report delayed — retry" + Retry; Retry runs Process Now (`triggerProcessing(shopId, today)`, §8.2). |
+| B3-D5 | Stat | Value `numberOfLines=1`, `adjustsFontSizeToFit`, floor 13 px (`minimumFontScale` 13/24). |
+| B3-D6 | Review actions | Confirm → `confirmExtraction(id, KHATA)`; Dismiss asks first (dialog), then `dismissExtraction(id, KHATA)`; success invalidates review/dashboard/dues. |
+| B3-D7 | Process Now | Header button → `OPS.trigger {shopId, shop-local date}`; DONE invalidates dashboard/review/dues; busy spinner while running. |
+| B3-D8 | Dues | `customerDues` cards as returned (no local recompute); `totalDue 0` → "settled" in payment green; pull-to-refresh. |
+| B3-D9 | Shell | Red binding, DateStamp in shop tz, folder tabs + bottom bar (active haldi), recording dot + elapsed in header while recording; More dialog with Language + Logout. |
+
+## Negative / limit / honesty cases
+
+| ID | Case | Expected result |
+|---|---|---|
+| B3-N1 | Invalid amount: `null`, `undefined`, `NaN`, `Infinity` on a khata row | "amount unclear" in every case; never `₹0`, never blank, never a raw number. |
+| B3-N2 | Confidence limits: `0.59/0.60`, `0.79/0.80`, `>1`, `<0`, `NaN` | Review suffix only `< 0.6`; percent clamped 0–100; `NaN` must not present as a confident score. |
+| B3-N3 | Health values: `gemini "google"|""|"Fake"`, `mock:false`, null health | No banner (contract values are the exact lowercase `fake`/`mock` or `mock:true`). |
+| B3-N4 | Job states: `RUNNING/PENDING/DONE/null/""`, lowercase `failed` | No retry notice for any non-`FAILED` state. |
+| B3-N5 | Failure: confirm/dismiss/trigger mutation rejects | Error propagates; review row stays; error toast with server message; never a success toast. Today load failure → warning Notice, no demo rows. |
+| B3-N6 | Limits: very long Stat figure, long customer name/excerpt, qty `0`/`null` items | Stat stays one line ≥13 px; excerpt never truncated; items render without inventing a quantity. |
+| B3-N7 | Contract scan | No raw hex/`rgb(` outside `src/design`; ops used in screens ⊆ `OPS` (all `consumers∋mobile`); no `.m4a`; no chunk delete in B3 UI (Record has no queue wiring yet); no `Co-Authored-By` in `84097db`. |
+| B3-N8 | Login limits | Empty email/password → visible error, no API call; success stores token+shop and applies `preferredLanguage` only when the user has not already chosen a language (§8.1/§6). |
+| B3-N9 | Record limits | Start/Pause/Resume/Stop follow the pure state machine; status sticker matches `deriveDeviceStatus` (closed shop → Idle); `__DEV__` fixture button only in dev builds. |
+| B3-N10 | Process | Docker gate exit 0; `src/lib` lines ≥ 80 %; B3 commit touches only `mobile/` + `p4-mobile-dev.md`. |
+
+Deferred (not B3 failures): §10 screenshots/emulator E2E (no Android SDK),
+real `expo-audio` capture + queue wiring on Record (dev-logged), Today's
+khata entry rows (dashboard contract returns no entry list — text-only is
+the honest rendering, no fabricated rows).

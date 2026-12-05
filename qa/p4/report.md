@@ -76,3 +76,45 @@ the money, checksum, ack-only-delete and contract paths all hold.
 Deferred (per B2 scope, not failures): expo-file-system `ChunkFileStore` and
 expo-audio `AudioRecorder` device implementations (interfaces + fakes only,
 land with the Record feature batch), §9.2 review/UI screen rows, §10 E2E.
+
+---
+
+# P4 QA Report — Batch B3 (UI components + app shell + screens)
+
+Gate: execution-plan §2.4, guide §4/§5/§8/§9.2. Plan: [test-plan.md](test-plan.md) §B3.
+QA did not fix product code; defects below are for the dev fix loop.
+
+## Result
+
+| Check | Result |
+|---|---|
+| Docker gate `docker compose --profile test run --rm mobile-test` | PASS — 16 suites, 244/244 tests; eslint and `tsc --noEmit` chain exit 0 |
+| QA-added tests | 8 new in `mobile/src/components/ui/qa-b3.test.tsx`; dev's 9 B3 tests still pass |
+| Coverage (`mobile/src/lib`, guide §9.4) | 91.17 % lines (≥ 80 % PASS) — threshold itself still unenforced (carried BUG-B1-4/B2-4) |
+| Review scan: raw literals outside `src/design` | PASS (B1 guard suite green over B3 code; screens use `fs/space/color` tokens) |
+| Review scan: `₹0` for null / sample data / `.m4a` / non-mobile ops | PASS — executable: null/NaN → "amount unclear", real 0 → `₹0`; screens use only `OPS.*` (contract guard green); fixture bytes only behind `__DEV__` |
+| Review scan: chunk delete without ack | PASS in B3 UI — Record has no queue delete path (queue not wired yet, dev-logged) |
+| Commit `84097db` | No `Co-Authored-By` trailer; only `mobile/` + `p4-mobile-dev.md` touched |
+
+Cases: B3-D1–D3, D5–D9 pass (executable + inspection). B3-D4 fails at the
+screen wiring (BUG-B3-1). B3-N1–N7, N9, N10 pass (N2's `NaN`-confidence and
+N6's qty-`0` edges are BUG-B3-6). B3-N8 partially fails (BUG-B3-2).
+Two P2 defects: the loop should pause before the next batch.
+
+## Bugs
+
+| ID | Severity | Where | Defect |
+|---|---|---|---|
+| BUG-B3-1 | P2 | [index.tsx](/Users/debashis/myfolder/test_repos/voice-book-keeper/mobile/app/(shop)/index.tsx:75) | Today's FAILED-job Retry only re-queries the dashboard (`q.refetch()`); guide §8.2 requires it to run Process Now (`triggerProcessing`). A failed report can never be retried from Today — the banner's only action is a no-op refresh. |
+| BUG-B3-2 | P2 | [login.tsx](/Users/debashis/myfolder/test_repos/voice-book-keeper/mobile/app/login.tsx:41) | Login always applies `shop.preferredLanguage`, overwriting a language the user already chose and stored (`vbk_lang`); guide §8.1/§6 allow the shop default only when the user has not chosen. No "user chose" tracking exists. |
+| BUG-B3-3 | P3 | [_layout.tsx](/Users/debashis/myfolder/test_repos/voice-book-keeper/mobile/app/(shop)/_layout.tsx:31) | Process Now shows a success toast for every returned job state (including `FAILED` — only transport errors get the error toast), and is never disabled while chunks are unsent (guide §8.3 asks for disable + reason). |
+| BUG-B3-4 | P3 | [record.tsx](/Users/debashis/myfolder/test_repos/voice-book-keeper/mobile/app/(shop)/record.tsx:59) | Dev fixture upload hard-codes `chunkSeq: 0` and `clientChunkId: "fixture-dev-1"` and bypasses the queue/persist-first rule; a second press reuses the same seq (duplicate-ack or `CHUNK_CONFLICT` instead of a fresh chunk). Dev-only (`__DEV__`), but it is the §10.5 E2E path. |
+| BUG-B3-5 | P3 | [review.tsx](/Users/debashis/myfolder/test_repos/voice-book-keeper/mobile/app/(shop)/review.tsx:190) | Dismiss-confirm dialog renders a null amount as an empty string (`String(amount ?? "")`) instead of "amount unclear" — the one place the honesty wording is missing. |
+| BUG-B3-6 | P3 | [KhataLine.tsx](/Users/debashis/myfolder/test_repos/voice-book-keeper/mobile/src/features/review/KhataLine.tsx:56) | Item quantity `0` is dropped (`i.quantity ? …`), and a `NaN` confidence renders "0% sure" without the Needs Review suffix (`needsReview(NaN)` is false), presenting corrupt confidence as a clean low score. |
+| BUG-B3-7 | P3 | [record.tsx](/Users/debashis/myfolder/test_repos/voice-book-keeper/mobile/app/(shop)/record.tsx:43) | Status sticker derivation hard-codes `hasPending=false` (Uploading state unreachable) and Start is allowed while the shop is closed, leaving the sticker at Idle while the waveform runs. Partly moot until real capture lands. |
+| BUG-B3-8 | P3 | [login.tsx](/Users/debashis/myfolder/test_repos/voice-book-keeper/mobile/app/login.tsx:112) + [session.tsx](/Users/debashis/myfolder/test_repos/voice-book-keeper/mobile/src/features/auth/session.tsx:44) | Login errors show only the Notice (Field `error` is hard-coded `undefined`, guide §8.1 wants Field error too); the shop is kept in memory only, so after a restart with a valid token the shell falls back to `config.shopId`/`Asia/Kolkata` with a blank shop name. |
+
+Deferred (per B3 scope, not failures): §10 screenshots and emulator E2E
+(no Android SDK), real `expo-audio` capture and queue wiring on Record,
+Today's khata rows (contract returns no entry list; text-only, no
+fabricated rows — honest).

@@ -55,3 +55,17 @@
 - Files: mobile/src/components/ui/{Button,IconButton,Card,Stat,Sticker,ConfidenceSticker,Ledger,Notice,EmptyState,Skeleton,Spinner,Stamp,ScoreBadge,Field,Dialog,Toast,SegmentedTabs,Waveform,PageHeader,useReducedMotion}.tsx, mobile/src/components/{page-header/PageHeader,confidence-sticker/index,language-select/LanguageSelect,mock-banner/MockBanner}.tsx, mobile/src/components/layouts/app-shell/{AppShell,FolderTabs,BottomNav,DateStamp}.tsx, mobile/src/features/{auth/session,review/KhataLine,review/actions,dashboard/FailedJobNotice,processing/processNow}.tsx, mobile/src/lib/{client.ts,i18n.tsx (7 new keys x3 langs)}, mobile/app/{_layout,login,ui-gallery}.tsx, mobile/app/(shop)/{_layout,index,record,review,dues}.tsx, mobile/src/components/ui/b3.test.tsx (9 tests); qa-b2 key-count 240->247 for the sanctioned new keys
 - Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (15 suites, 235/235 tests, eslint + tsc --noEmit chain exit 0; src/lib lines 91.17% >= 80%)
 - Commit hash: (this commit; see git log)
+
+## QA B3 — Components, shell, screens (guide §4/§5/§8, §2.4 gate)
+- Files: qa/p4/test-plan.md (B3 section), qa/p4/report.md (B3 section), mobile/src/components/ui/qa-b3.test.tsx
+- Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (16 suites, 244/244 tests, eslint + tsc chain exit 0; src/lib coverage 91.17% lines ≥ 80%)
+- Review: no raw literals outside src/design, no ₹0-for-null (executable: null/NaN → "amount unclear"), no sample data outside __DEV__ fixture, no non-mobile operations, no .m4a, chunk delete n/a in B3 UI, no Co-Authored-By in 84097db
+- Bugs (QA did not fix product code):
+  - BUG-B3-1 (P2): mobile/app/(shop)/index.tsx — FAILED-job Retry refetches the dashboard instead of running Process Now (guide §8.2)
+  - BUG-B3-2 (P2): mobile/app/login.tsx — login overwrites the user's stored language with shop.preferredLanguage (guide §8.1 "unless already chosen")
+  - BUG-B3-3 (P3): mobile/app/(shop)/_layout.tsx — Process Now success toast on FAILED job state; never disabled while chunks unsent
+  - BUG-B3-4 (P3): mobile/app/(shop)/record.tsx — fixture upload hard-codes chunkSeq 0 / clientChunkId, bypasses queue persist-first
+  - BUG-B3-5 (P3): mobile/app/(shop)/review.tsx — dismiss dialog shows blank for a null amount, not "amount unclear"
+  - BUG-B3-6 (P3): mobile/src/features/review/KhataLine.tsx — qty 0 dropped; NaN confidence shows "0% sure" without Needs Review
+  - BUG-B3-7 (P3): mobile/app/(shop)/record.tsx — status sticker hasPending hard-coded false; Start allowed while shop closed
+  - BUG-B3-8 (P3): mobile/app/login.tsx + session.tsx — Field error never set; shop not persisted across restart
