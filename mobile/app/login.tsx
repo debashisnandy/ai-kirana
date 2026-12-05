@@ -21,7 +21,7 @@ import { useLanguage } from "../src/lib/i18n";
 
 /** Login screen (§8.1). */
 export default function Login(): React.JSX.Element {
-  const { t, setLang } = useLanguage();
+  const { t, applyShopLanguage } = useLanguage();
   const { setShop } = useSession();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -36,9 +36,12 @@ export default function Login(): React.JSX.Element {
     setBusy(true);
     api
       .login(email.trim(), password)
-      .then((r) => {
+      .then(async (r) => {
         setShop(r.shop);
-        if (r.shop.preferredLanguage) setLang(r.shop.preferredLanguage);
+        // Shop language is only a default: a language the user already
+        // chose (guide §8.1) must survive login.
+        if (r.shop.preferredLanguage)
+          await applyShopLanguage(r.shop.preferredLanguage);
         router.replace("/(shop)");
       })
       .catch((e: Error) => setError(e.message || t("login.wrong")))

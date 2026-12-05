@@ -2,9 +2,9 @@
  * Today route (guide §8.2). Responsibility: KPI grid, today's khata ledger,
  * score, restock, feedback. Must never: show demo data on failure.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { DECORATIVE } from "../../src/design/decorative";
 import { font } from "../../src/design/fonts";
@@ -12,12 +12,14 @@ import { border, color, fs, radius, space } from "../../src/design/tokens";
 import { PageHeader } from "../../src/components/page-header/PageHeader";
 import { MockBanner } from "../../src/components/mock-banner/MockBanner";
 import { Notice } from "../../src/components/ui/Notice";
+import { useToast } from "../../src/components/ui/Toast";
 import { ScoreBadge } from "../../src/components/ui/ScoreBadge";
 import { Skeleton } from "../../src/components/ui/Skeleton";
 import { Stamp } from "../../src/components/ui/Stamp";
 import { Stat } from "../../src/components/ui/Stat";
 import { useSession } from "../../src/features/auth/session";
 import { FailedJobNotice } from "../../src/features/dashboard/FailedJobNotice";
+import { processNow } from "../../src/features/processing/processNow";
 import { api } from "../../src/lib/client";
 import { config } from "../../src/lib/config";
 import { shopDate } from "../../src/lib/dates";
@@ -43,9 +45,36 @@ export default function Today(): React.JSX.Element {
   const { t } = useLanguage();
   const { shop } = useSession();
   const router = useRouter();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [retryBusy, setRetryBusy] = useState(false);
   const shopId = shop?.id ?? config.shopId;
   const tz = shop?.timezone ?? "Asia/Kolkata";
   const date = shopDate(tz).iso;
+  // FAILED-job Retry runs Process Now (guide §8.2), not a refetch: only
+  // triggerProcessing can move a FAILED job; result via toast, DONE
+  // invalidates dashboard/review/dues like the header button (§8.3).
+  const onRetry = useCallback(() => {
+    setRetryBusy(true);
+    processNow(api, shopId, date)
+      .then((r) => {
+        toast.success(
+          t("process.result", {
+            state: r.triggerProcessing.state,
+            message: r.triggerProcessing.message ?? "",
+          }),
+        );
+        if (r.triggerProcessing.state === "DONE") {
+          void qc.invalidateQueries({ queryKey: ["dashboard"] });
+          void qc.invalidateQueries({ queryKey: ["review"] });
+          void qc.invalidateQueries({ queryKey: ["dues"] });
+        }
+      })
+      .catch((e: Error) =>
+        toast.error(t("process.failed", { error: e.message })),
+      )
+      .finally(() => setRetryBusy(false));
+  }, [shopId, date, t, toast, qc]);
   const health = useQuery({
     queryKey: ["healthz"],
     queryFn: () => api.healthz(),
@@ -72,7 +101,8 @@ export default function Today(): React.JSX.Element {
         state={d?.lastJob?.state}
         label={t("dash.reportDelayed")}
         retryLabel={t("dash.retry")}
-        onRetry={() => void q.refetch()}
+        onRetry={onRetry}
+        retryLoading={retryBusy}
       />
       {q.isLoading ? <Skeleton rows={4} label={t("dash.loading")} /> : null}
       {d ? (

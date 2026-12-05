@@ -14,6 +14,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -21,6 +22,8 @@ import { asyncStorage, type Storage } from "./storage";
 
 export const DEFAULT_LANGUAGE = "en-IN";
 export const LANGUAGE_KEY = "vbk_lang";
+/** Storage flag ("1") set only when the user picks a language (guide §8.1). */
+export const LANGUAGE_CHOSEN_KEY = "vbk_lang_chosen";
 
 /** Languages the selector may offer — only these have dictionaries. */
 export const SHIPPED_LANGUAGES = [
@@ -844,12 +847,23 @@ export function translate(
 
 type Ctx = {
   lang: string;
+  /** User's explicit pick; persists vbk_lang + the chosen flag. */
   setLang: (l: string) => void;
+  /** True once the user has picked a language (guide §8.1). */
+  hasUserChosen: boolean;
+  /**
+   * Apply the shop default after login (guide §8.1/§6). Contract: no-op
+   * when the user already chose; unshipped codes are ignored. Side
+   * effects: persists vbk_lang (never the chosen flag) when applied.
+   */
+  applyShopLanguage: (l: string) => Promise<void>;
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
 const LanguageContext = createContext<Ctx>({
   lang: DEFAULT_LANGUAGE,
   setLang: () => {},
+  hasUserChosen: false,
+  applyShopLanguage: async () => {},
   t: (k, vars) => translate(DEFAULT_LANGUAGE, k, vars),
 });
 
@@ -866,12 +880,18 @@ export function LanguageProvider({
   storage?: Storage;
 }) {
   const [lang, setLangState] = useState(DEFAULT_LANGUAGE);
+  const [hasUserChosen, setHasUserChosen] = useState(false);
+  const chosenRef = useRef(false);
   useEffect(() => {
     let live = true;
-    storage
-      .get(LANGUAGE_KEY)
-      .then((saved) => {
-        if (live && saved && DICTS[saved]) setLangState(saved);
+    Promise.all([storage.get(LANGUAGE_KEY), storage.get(LANGUAGE_CHOSEN_KEY)])
+      .then(([saved, chosen]) => {
+        if (!live) return;
+        if (chosen === "1") {
+          chosenRef.current = true;
+          setHasUserChosen(true);
+        }
+        if (saved && DICTS[saved]) setLangState(saved);
       })
       .catch(() => undefined);
     return () => {
@@ -880,6 +900,28 @@ export function LanguageProvider({
   }, [storage]);
   const setLang = useCallback(
     (l: string) => {
+      chosenRef.current = true;
+      setHasUserChosen(true);
+      setLangState(l);
+      storage.set(LANGUAGE_KEY, l).catch(() => undefined);
+      storage.set(LANGUAGE_CHOSEN_KEY, "1").catch(() => undefined);
+    },
+    [storage],
+  );
+  const applyShopLanguage = useCallback(
+    async (l: string) => {
+      if (!DICTS[l] || chosenRef.current) return;
+      // Re-check storage: a pick in a previous session must win even
+      // when this provider has not finished its mount load yet.
+      try {
+        if ((await storage.get(LANGUAGE_CHOSEN_KEY)) === "1") {
+          chosenRef.current = true;
+          setHasUserChosen(true);
+          return;
+        }
+      } catch {
+        if (chosenRef.current) return;
+      }
       setLangState(l);
       storage.set(LANGUAGE_KEY, l).catch(() => undefined);
     },
@@ -889,7 +931,10 @@ export function LanguageProvider({
     (key, vars) => translate(lang, key, vars),
     [lang],
   );
-  const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
+  const value = useMemo(
+    () => ({ lang, setLang, hasUserChosen, applyShopLanguage, t }),
+    [lang, setLang, hasUserChosen, applyShopLanguage, t],
+  );
   return (
     <LanguageContext.Provider value={value}>
       {children}

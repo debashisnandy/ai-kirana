@@ -15,11 +15,14 @@ export function FailedJobNotice({
   label,
   retryLabel,
   onRetry,
+  retryLoading = false,
 }: {
   state: string | null | undefined;
   label: string;
   retryLabel: string;
   onRetry: () => void;
+  /** While the retry (Process Now) runs: spinner + presses ignored. */
+  retryLoading?: boolean;
 }): React.JSX.Element | null {
   if (!isFailedJob(state)) return null;
   return (
@@ -31,6 +34,7 @@ export function FailedJobNotice({
         size="sm"
         label={retryLabel}
         onPress={onRetry}
+        loading={retryLoading}
         testID="failed-job-retry"
       />
     </View>

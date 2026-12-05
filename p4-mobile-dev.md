@@ -69,3 +69,11 @@
   - BUG-B3-6 (P3): mobile/src/features/review/KhataLine.tsx — qty 0 dropped; NaN confidence shows "0% sure" without Needs Review
   - BUG-B3-7 (P3): mobile/app/(shop)/record.tsx — status sticker hasPending hard-coded false; Start allowed while shop closed
   - BUG-B3-8 (P3): mobile/app/login.tsx + session.tsx — Field error never set; shop not persisted across restart
+
+## FIX B3 — QA blockers BUG-B3-1, BUG-B3-2 (guide §8.2, §8.1/§6)
+- BUG-B3-1 (P2): mobile/app/(shop)/index.tsx — FAILED-job Retry now runs Process Now (`processNow` → `triggerProcessing(shopId, shop-local date)`) with `process.result`/`process.failed` toasts, DONE invalidates dashboard/review/dues, and a busy spinner via new optional `retryLoading` on mobile/src/features/dashboard/FailedJobNotice.tsx (was: `q.refetch()` dashboard-only no-op)
+- BUG-B3-2 (P2): mobile/src/lib/i18n.tsx + mobile/app/login.tsx — explicit picks (`setLang`) now persist `vbk_lang` plus a `vbk_lang_chosen` flag; new `applyShopLanguage` applies `shop.preferredLanguage` only when the user has not chosen (checks in-memory ref and re-checks storage, so a previous session's pick wins); login calls `applyShopLanguage` instead of unconditionally overwriting (was: `setLang(preferredLanguage)` on every login)
+- Tests: mobile/src/components/ui/b3-fix.test.tsx (5 tests: Retry sends triggerProcessing with shopId+date, trigger failure shows error toast, shop default applies when not chosen, in-session pick on the login screen survives login, previous-session pick survives restart)
+- Reproduction: pre-fix `docker compose --profile test run --rm mobile-test npx jest src/components/ui/b3-fix.test.tsx --coverage=false` — 3 failed / 1 passed (Retry never sent triggerProcessing, no failure toast, chosen hi-IN overwritten with bn-IN)
+- Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (17 suites, 249/249 tests, eslint + tsc --noEmit chain exit 0; src/lib lines 90.63% ≥ 80%); targeted b3/b3-fix/qa-b3/i18n-provider run 25/25 PASS; prettier --write applied to i18n.tsx + b3-fix.test.tsx
+- Commit hash: (this commit; see git log)
