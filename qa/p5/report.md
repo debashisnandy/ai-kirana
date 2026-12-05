@@ -291,3 +291,42 @@ No cloud calls (`BASH_ENV`/`ENV` unset for stub-PATH runs, no real `gcloud`); no
 Main-agent results: `make -C deploy check` all green (agent_engine 22, envs/demo 66, all 9 roots; tflint, shellcheck, cloudbuild structure). Harness TFS+CB: AE-N02b PASS, AE-N01…N04 PASS, CB-N05b PASS.
 
 **For QA:** CB-D02, CB-N03 and CB-N06 now fail only in the emulator: `qa_p5_tools.py cb-script` pastes the values into `args[1]` and does not set the step `env`, so the script stops with `GALLA_TAG: unbound variable`. Cloud Build substitutes into `env` entries. A reference emulator that does (env as data, `$$` → `$`, asserts no `${_` is left in the script) gives: valid → rc 0; empty, `LaTeSt`, quote injection, the CB-N05b here-document breakout (no marker), `https://x:443`, `asia-south1;x`, empty region → rc 1 with the expected messages.
+
+## 13. Re-run after fix round 2 (QA, commit `60bdd93`)
+
+### 13.1 Gate results
+
+| Group | Result |
+|---|---|
+| `make -C deploy check` | exit 0, all `ok`: 217 terraform tests (bootstrap 23, envs/demo 66, agent_engine 22, artifact_registry 11, cloud_run 28, gemini_enterprise 26, iam 12, secrets 13, storage 16); tflint, `bash -n`, shellcheck, cloudbuild structure clean |
+| `collect_tft.py` (repo QA files) | 181 runs in 24 files: **181 pass** |
+| `harness_test.sh` (all groups) | **106 PASS · 0 FAIL · 1 DEFERRED-FAIL (D-108b) · 3 CLD · 6 RECORD**, exit 0 |
+| `stack_test.sh` | **23 PASS · 1 RECORD** (SMK-N16); `customerDues(shop-1)` snapshot unchanged |
+
+### 13.2 QA test change (D-119 emulation)
+
+New `qa_p5_tools.py cb-run` (used by the harness `cbrun()` instead of `cb-script`) emulates `check-substitutions` as Cloud Build runs it: substitutions applied as data to every string of the step (`args` and `env`) in one left-to-right pass (a pasted value is never rescanned), `$$` → `$`; `bash` runs with exactly the step env plus `PATH` and `HOME`; exit 3 ("SPLICED") if any `${_…}` remains in the script text.
+
+- Negative control: `cloudbuild.yaml` of `bb2d842` (values in the script text) → exit 3.
+- `60bdd93`: valid values → rc 0 (`substitutions ok: tag 70de31796058, region asia-south1`); empty `_TAG`, `latest`/`Latest`/`LATEST`/`LaTeSt`, quote injection (no `PWN`), `a$(touch …)b` (no marker), `https://x:443`, `asia-south1;x`, empty `_REGION` → rc 1 with the expected message.
+
+### 13.3 Per-defect verdicts
+
+| Defect | Verdict | Evidence |
+|---|---|---|
+| D-116 (residual) | **Fixed** | AE-N02b: `galla_agent/queries.py -> ../.env` stops the plan on the precondition, no archive written. AE-N01…N04 pass. Extra probes, both stopped with no archive: `galla_agent` directory as a symlink, and `requirements.txt -> .env`. |
+| D-119 | **Fixed** | CB-N05b: multi-line `_TAG` → no marker, rc 1. CB-D02, N03…N07 pass under `cb-run`; no `${_` left in the script text. |
+
+New provider `hashicorp/external` v2.4.2: `envs/demo` and `modules/agent_engine` init and validate; tflint clean.
+
+### 13.4 Results per case (189 approved cases)
+
+**182 PASS · 0 FAIL · 1 BLOCKED (LEAK-N07b, D-108b) · 3 CLD (BOOT-N05, MK-N16, MK-N17) · 3 RECORD (CHK-N06, DOC-D01, SMK-N16).** Extra probes AE-N02b and CB-N05b pass. No new defects.
+
+### 13.5 Side effects
+
+No cloud calls (`BASH_ENV`/`ENV` unset for stub-PATH runs); no image builds or pulls; no `down -v`; no shop-data writes; no commits; no `deploy/.venv` or `deploy/.last-image-tag` created. QA files changed: `qa/p5/fixtures/qa_p5_tools.py` (`cb-run`), `qa/p5/harness_test.sh` (`cbrun` uses `cb-run`). No production file changed after `60bdd93`.
+
+### 13.6 Gate verdict
+
+**PASSED (fix round 2).** No defect from runs 1–2 is open except as agreed: D-108b BLOCKED on Lane A (P7 entry criterion); D-106, D-107, D-109 need the cloud (P7). D-100 closed.

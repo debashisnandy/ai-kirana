@@ -114,6 +114,44 @@ def cb_script(path, tag, api_url, region):
     return 0
 
 
+def cb_run(path, tag, api_url, region):
+    """Runs the check-substitutions step as Cloud Build would (fix round 2, D-119).
+
+    Cloud Build applies the user substitutions to every string of the step: the script in args
+    *and* the env entries. Values are pasted literally (data); `$$` becomes `$`. The step then
+    runs `bash -c <script>` with exactly the step env (plus PATH/HOME). Exit 3 if a `${_...}`
+    substitution is still spliced into the script text (the D-119 design rule)."""
+    import subprocess
+    import yaml
+    doc = yaml.safe_load(open(path, encoding="utf-8"))
+    step = next(s for s in doc["steps"] if s["id"] == "check-substitutions")
+    subs = {"${_TAG}": tag, "${_API_URL}": api_url, "${_REGION}": region}
+
+    def apply(text):
+        out, i = [], 0
+        while i < len(text):  # one left-to-right pass: a pasted value is never re-scanned
+            if text.startswith("$$", i):
+                out.append("$"); i += 2; continue
+            for k, v in subs.items():
+                if text.startswith(k, i):
+                    out.append(v); i += len(k); break
+            else:
+                out.append(text[i]); i += 1
+        return "".join(out)
+
+    raw = step["args"][-1]
+    if "${_" in raw:
+        print("SPLICED: a ${_...} substitution is pasted into the script text")
+        return 3
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp"}
+    for e in step.get("env", []):
+        k, v = e.split("=", 1)
+        env[k] = apply(v)
+    r = subprocess.run(["bash"] + [apply(a) for a in step["args"]], env=env, capture_output=True, text=True)
+    sys.stdout.write(r.stdout + r.stderr)
+    return r.returncode
+
+
 def leak_docs(files):
     """P5-LEAK-N07a (C-2): no text tells the operator to use the seeded/demo password in the cloud."""
     bad = []
@@ -172,6 +210,6 @@ def doc_record(tfroot):
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     fn = {"scan": lambda: scan(args), "tfvars": lambda: tfvars(*args), "cb-structure": lambda: cb_structure(*args),
-          "cb-script": lambda: cb_script(*args), "leak-docs": lambda: leak_docs(args), "par-d02": par_d02,
+          "cb-script": lambda: cb_script(*args), "cb-run": lambda: cb_run(*args), "leak-docs": lambda: leak_docs(args), "par-d02": par_d02,
           "doc-record": lambda: doc_record(*args)}[cmd]
     sys.exit(fn())

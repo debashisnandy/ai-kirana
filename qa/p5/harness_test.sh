@@ -628,7 +628,9 @@ if want CB; then
   Y="$R/deploy/cloudbuild.yaml"
   o="$("${TOOLS[@]}" cb-structure "$Y")"
   verdict P5-CB-D01 "$o" '[[ "$o" == "structure ok" ]]'
-  cbrun() { bash -c "$("${TOOLS[@]}" cb-script "$Y" "$1" "$2" "$3")" 2>&1; }
+  # Fix round 2: values reach the step through its env (Cloud Build substitutes args and env as
+  # data); cb-run emulates that and refuses a script that still splices ${_...} (exit 3).
+  cbrun() { "${TOOLS[@]}" cb-run "$Y" "$1" "$2" "$3" 2>&1; }
   GOOD_URL=https://galla-api-123456789.asia-south1.run.app
   o="$(cbrun 70de31796058 "$GOOD_URL" asia-south1)"
   rc=$?
