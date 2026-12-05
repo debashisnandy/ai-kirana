@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -328,8 +329,14 @@ func TestProcessStableIDsAndChunksDone(t *testing.T) {
 	for id := range s.Khata {
 		ids1[id] = true
 	}
-	if !ids1["khata-sess-1-0"] || !ids1["khata-sess-1-1"] {
-		t.Fatalf("stable khata IDs missing: %v", ids1)
+	// Content-based IDs (D-23): prefix-session-hash.
+	if len(ids1) != 2 {
+		t.Fatalf("want 2 khata, got %v", ids1)
+	}
+	for id := range ids1 {
+		if !strings.HasPrefix(id, "khata-sess-1-") {
+			t.Fatalf("khata ID %q lacks khata-sess-1- prefix", id)
+		}
 	}
 	// Re-run: IDs must not churn (P0-2)
 	app.Process(context.Background(), "shop-1", date)

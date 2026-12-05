@@ -73,7 +73,15 @@ services:
       context: ./backend
       target: test
     profiles: ["test"]
-    command: ["go", "test", "./...", "-count=1", "-cover"]
+    # -race and the repo-mounted parity tests (docs, .env.example) run in the standard harness (QA D-25).
+    environment:
+      QA_REPO_ROOT: /repo
+    volumes:
+      - ./docs:/repo/docs:ro
+      - ./backend/.env.example:/repo/backend/.env.example:ro
+      - ./agent/.env.example:/repo/agent/.env.example:ro
+      - ./mobile/.env.example:/repo/mobile/.env.example:ro
+    command: ["go", "test", "./...", "-count=1", "-race", "-cover"]
 
   frontend-test:
     build:

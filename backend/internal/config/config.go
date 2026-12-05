@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -85,10 +86,34 @@ func Load(lookup Lookup) (Config, error) {
 		},
 	}
 	if c.JWTSecret == "" {
-		c.JWTSecret, c.DevSecret = devJWTSecret, true
+		c.JWTSecret = devJWTSecret
 	}
+	c.DevSecret = WeakSecret(c.JWTSecret)
 	return c, c.validate()
 }
+
+// MinSecretLen is the shortest JWT secret that is not reported as a dev secret.
+const MinSecretLen = 16
+
+// knownWeakSecrets are placeholder values shipped in compose files and examples (D-15).
+var knownWeakSecrets = map[string]bool{
+	devJWTSecret: true, "change-me": true, "changeme": true, "secret": true, "jwt-secret": true, "dev": true, "test": true,
+}
+
+// WeakSecret reports whether a JWT secret is a known placeholder or shorter than MinSecretLen.
+// main logs a warning for it; the Terraform deployment always sets a generated secret.
+func WeakSecret(s string) bool {
+	return knownWeakSecrets[strings.ToLower(s)] || len(s) < MinSecretLen
+}
+
+var (
+	// projectRe: Google Cloud project ids are lower-case letters, digits and hyphens.
+	projectRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+	// locationRe: region ids such as asia-south1, us-central1, or "global".
+	locationRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+	// modelRe: model ids such as gemini-3.5-flash-lite or gemini-2.0-flash-001.
+	modelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+)
 
 // validate collects every problem so the operator can fix them in one pass.
 func (c Config) validate() error {
@@ -102,17 +127,34 @@ func (c Config) validate() error {
 		// would leak into logs.
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			errs = append(errs, errors.New("GEMINI_ENDPOINT: must be an http(s) URL with a host"))
-		} else if u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		} else if u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(e, "?#") || (u.Path != "" && u.Path != "/") {
+			// A bare "?" or "#" parses as empty query/fragment, but still breaks the joined URL (D-32).
 			errs = append(errs, errors.New("GEMINI_ENDPOINT: must be scheme://host[:port] only (no path, query or credentials)"))
 		}
 	}
-	if strings.ContainsAny(c.Gemini.Location, "/ ") {
-		errs = append(errs, fmt.Errorf("GEMINI_LOCATION: %q is not a location id", c.Gemini.Location))
+	// Ids go into the request URL: anything outside the allowed characters could change the path
+	// or the query (D-14). Values are not echoed, they may be pasted secrets.
+	if !locationRe.MatchString(c.Gemini.Location) {
+		errs = append(errs, errors.New("GEMINI_LOCATION: not a location id (lower-case letters, digits, hyphens)"))
 	}
-	for k, m := range map[string]string{"GEMINI_AUDIO_MODEL": c.Gemini.AudioModel, "GEMINI_TEXT_MODEL": c.Gemini.TextModel} {
-		if strings.ContainsAny(m, "/ :?") {
-			errs = append(errs, fmt.Errorf("%s: %q is not a model id", k, m))
+	if p := c.Gemini.Project; p != "" && !projectRe.MatchString(p) {
+		errs = append(errs, errors.New("GOOGLE_CLOUD_PROJECT: not a project id (lower-case letters, digits, hyphens)"))
+	}
+	for _, k := range []string{"GEMINI_AUDIO_MODEL", "GEMINI_TEXT_MODEL"} {
+		m := c.Gemini.AudioModel
+		if k == "GEMINI_TEXT_MODEL" {
+			m = c.Gemini.TextModel
 		}
+		if !modelRe.MatchString(m) {
+			errs = append(errs, fmt.Errorf("%s: not a model id (lower-case letters, digits, '.', '_', '-')", k))
+		}
+	}
+	// Exactly one credential mode (D-16): project (OAuth) or API key (express).
+	if c.Gemini.Project != "" && c.Gemini.APIKey != "" {
+		errs = append(errs, errors.New("GOOGLE_CLOUD_PROJECT and GEMINI_API_KEY are both set; set only one (the key would be ignored)"))
+	}
+	if c.Gemini.StaticToken != "" && c.Gemini.Project == "" && c.Gemini.APIKey != "" {
+		errs = append(errs, errors.New("GEMINI_STATIC_TOKEN is only used with GOOGLE_CLOUD_PROJECT; it is never sent in API-key mode"))
 	}
 	// A static token or a custom endpoint without a project would silently fall back to Mock;
 	// that hides a misconfiguration, so it is an error.

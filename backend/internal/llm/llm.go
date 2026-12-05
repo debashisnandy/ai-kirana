@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode"
 )
 
 // ConfidenceThreshold: extractions below this need owner review (plan §9).
@@ -184,7 +185,8 @@ func ValidateExtraction(ex Extraction) error {
 func CitedSessions(sysCtx string) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, tok := range strings.FieldsFunc(sysCtx, func(r rune) bool { return r == ' ' || r == ',' || r == ';' }) {
+	// Any white space (the chat context is one fact per line), comma or semicolon separates tokens.
+	for _, tok := range strings.FieldsFunc(sysCtx, func(r rune) bool { return unicode.IsSpace(r) || r == ',' || r == ';' }) {
 		if strings.HasPrefix(tok, "session:") {
 			id := strings.TrimPrefix(tok, "session:")
 			if id != "" && !seen[id] {

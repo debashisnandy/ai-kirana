@@ -99,6 +99,10 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("/__admin/reset", s.adminReset)
 	s.mux.HandleFunc("/__admin/requests", s.adminRequests)
 	s.mux.HandleFunc("/v1/", s.generate)
+	// Any other path (e.g. /v1beta/...) answers like Google does: JSON error, not Go's text 404 (D-51).
+	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		apiError(w, 404, "NOT_FOUND", "unknown path "+r.URL.Path)
+	})
 	return s
 }
 
