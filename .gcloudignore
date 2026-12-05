@@ -24,3 +24,13 @@ qa/
 .agents/
 .codex/
 .impeccable/
+# Local data, logs and overrides that git ignores either (QA D-111). /data/ is anchored at the
+# root: backend/internal/fixtures/data/ holds test fixtures the backend build needs.
+/data/
+**/*.db
+**/*.sqlite3
+**/*.log
+**/*.local
+docker-compose.override.yml
+docker-compose.local.yml
+**/coverage/

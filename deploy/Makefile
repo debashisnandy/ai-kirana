@@ -19,24 +19,24 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 # ---------------------------------------------------------------- inputs (checked, QA D-91)
-# Every value below can come from the command line. It is taken literally ($(value): never
-# expanded as make code), then accepted only if it is one word made of allowed characters.
+# Every value below can come from the command line. It is taken literally (copied with
+# $(value) into a simple variable, which make never expands again), then accepted only if it is one word made of allowed characters.
 # Only such values are passed to a shell (for the regex check and in the recipes), so a quote,
 # ';', '$', a space or a newline can never run a command. A recipe that would use an invalid
 # value stops with $(error), even under make -n.
 
-PROJECT      ?=
-REGION       ?= asia-south1
-AUTO_APPROVE ?=
-ALLOW_DIRTY  ?=
+# Values from the command line or the environment, taken literally.
+LITERAL_VARS := PROJECT REGION AUTO_APPROVE ALLOW_DIRTY ALLOW_DATA_LOSS ROOT STATE_BUCKET PYTHON DIRTY TAG
+TAG_FROM_USER := $(filter command environment,$(firstword $(origin TAG)))
+$(foreach v,$(LITERAL_VARS),$(if $(filter command environment,$(firstword $(origin $v))),$(eval override $v := $$(value $v))))
+
+# Defaults (used only when the variable was not given).
+PROJECT         ?=
+REGION          ?= asia-south1
+AUTO_APPROVE    ?=
+ALLOW_DIRTY     ?=
 ALLOW_DATA_LOSS ?=
-ROOT         ?= $(abspath ..)
-override PROJECT      := $(value PROJECT)
-override REGION       := $(value REGION)
-override AUTO_APPROVE := $(value AUTO_APPROVE)
-override ALLOW_DIRTY  := $(value ALLOW_DIRTY)
-override ALLOW_DATA_LOSS := $(value ALLOW_DATA_LOSS)
-override ROOT         := $(value ROOT)
+ROOT            ?= $(abspath ..)
 
 LOWER  := a b c d e f g h i j k l m n o p q r s t u v w x y z
 UPPER  := A B C D E F G H I J K L M N O P Q R S T U V W X Y Z
@@ -45,11 +45,11 @@ DIGITS := 0 1 2 3 4 5 6 7 8 9
 # _strip CHARS,TEXT: TEXT with every character of the list CHARS removed.
 _strip = $(if $1,$(call _strip,$(wordlist 2,$(words $1),$1),$(subst $(firstword $1),,$2)),$2)
 # only VAR,CHARS: "y" when VAR is one word made only of CHARS.
-only = $(if $(filter 1,$(words $(value $1))),$(if $(call _strip,$2,$(value $1)),,y))
+only = $(if $(filter 1,$(words $($1))),$(if $(call _strip,$2,$($1)),,y))
 # shape VAR,CHARS,REGEX: "y" when only(VAR,CHARS) and the value matches REGEX (bash =~).
-shape = $(if $(call only,$1,$2),$(shell [[ $(value $1) =~ $3 ]] && echo y))
+shape = $(if $(call only,$1,$2),$(shell [[ $($1) =~ $3 ]] && echo y))
 # truthy VAR: "y" for 1/true/yes only, so AUTO_APPROVE=0 or =false means no (QA D-92).
-truthy = $(if $(filter 1 true yes TRUE YES True Yes,$(value $1)),y)
+truthy = $(if $(filter 1 true yes TRUE YES True Yes,$($1)),y)
 
 RE_PROJECT := ^[a-z][a-z0-9-]{4,28}[a-z0-9]$$
 RE_REGION  := ^[a-z]+-[a-z]+[0-9]+$$
@@ -65,8 +65,6 @@ ROOT_OK    := $(call shape,ROOT,$(PATH_CHARS),$(RE_PATH))
 # Defaults that depend on other inputs are built from checked values only.
 ifeq ($(origin STATE_BUCKET),undefined)
 STATE_BUCKET := $(if $(PROJECT_OK),$(PROJECT)-galla-tfstate)
-else
-override STATE_BUCKET := $(value STATE_BUCKET)
 endif
 STATE_BUCKET_OK := $(if $(findstring google,$(STATE_BUCKET)),,$(call shape,STATE_BUCKET,$(LOWER) $(DIGITS) - _,$(RE_BUCKET)))
 
@@ -76,8 +74,6 @@ DEMO  := $(TF)/envs/demo
 VENV  := $(CURDIR)/.venv
 ifeq ($(origin PYTHON),undefined)
 PYTHON := $(VENV)/bin/python
-else
-override PYTHON := $(value PYTHON)
 endif
 PYTHON_OK := $(call shape,PYTHON,$(PATH_CHARS),$(RE_PATH))
 
@@ -88,27 +84,23 @@ PYTHON_OK := $(call shape,PYTHON,$(PATH_CHARS),$(RE_PATH))
 # `make deploy` without TAG= deploys that tag, never a new one that was not built.
 ifeq ($(origin DIRTY),undefined)
 DIRTY := $(if $(ROOT_OK),$(shell git -C $(ROOT) status --porcelain 2>/dev/null | head -1))
-else
-override DIRTY := $(value DIRTY)
 endif
 COMMIT := $(if $(ROOT_OK),$(shell git -C $(ROOT) rev-parse --short=12 HEAD 2>/dev/null))
 ifeq ($(origin TAG),undefined)
 TAG := $(if $(COMMIT),$(COMMIT)$(if $(DIRTY),-dirty-$(shell date -u +%Y%m%d%H%M%S 2>/dev/null)))
-else
-override TAG := $(value TAG)
 endif
 TAG_OK := $(if $(call shape,TAG,$(LOWER) $(UPPER) $(DIGITS) _ . -,$(RE_TAG)),$(shell t=$(TAG); [[ "$${t,,}" != latest ]] && echo y))
 
 LAST_TAG_FILE := $(CURDIR)/.last-image-tag
 LAST_TAG := $(strip $(if $(wildcard $(LAST_TAG_FILE)),$(file < $(LAST_TAG_FILE))))
-ifeq ($(origin TAG),command line)
+ifneq ($(TAG_FROM_USER),)
 DEPLOY_TAG := $(TAG)
 else
 DEPLOY_TAG := $(or $(LAST_TAG),$(TAG))
 endif
 DEPLOY_TAG_OK := $(if $(call shape,DEPLOY_TAG,$(LOWER) $(UPPER) $(DIGITS) _ . -,$(RE_TAG)),$(shell t=$(DEPLOY_TAG); [[ "$${t,,}" != latest ]] && echo y))
 # A fresh tag of a dirty tree was never built: deploy refuses it (it needs TAG= or make images).
-DEPLOY_TAG_BUILT := $(if $(or $(filter command line,$(origin TAG)),$(LAST_TAG),$(if $(DIRTY),,y)),y)
+DEPLOY_TAG_BUILT := $(if $(or $(TAG_FROM_USER),$(LAST_TAG),$(if $(DIRTY),,y)),y)
 
 # ---------------------------------------------------------------- checked values for recipes
 req = $(if $($1_OK),$($1),$(error $1 is not valid: $2))
@@ -168,7 +160,7 @@ images: guard-project guard-vars guard-tag guard-clean guard-tools .demo-init
 	  --substitutions=_REGION=$(P_REGION),_REPO=$$repo,_TAG=$(P_TAG),_API_URL=https://galla-api-$$number.$(P_REGION).run.app
 	@echo "$(P_TAG)" >$(LAST_TAG_FILE)
 
-deploy: guard-project guard-vars guard-deploy-tag guard-password guard-tools .demo-init venv
+deploy: guard-project guard-vars guard-password guard-deploy-tag guard-tools .demo-init venv
 	terraform -chdir=$(DEMO) apply -input=false $(APPROVE) $(TF_VARS) -var image_tag=$(P_DEPLOY_TAG) -var python=$(P_PYTHON)
 	@number="$$(gcloud projects describe $(P_PROJECT) --format='value(projectNumber)')"; \
 	expected="https://galla-api-$$number.$(P_REGION).run.app"; \

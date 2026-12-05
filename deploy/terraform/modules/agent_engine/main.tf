@@ -7,7 +7,10 @@
 # The source archive is an explicit allow-list of file names (var.agent_modules and
 # requirements.txt). Nothing else from agent/ (.env, .venv, tests, eval) is uploaded, and a file
 # that appears in galla_agent/ without being listed (for example a .py symlink to .env, QA D-116)
-# stops the plan instead of being packed. Files are packed with mode 0644 (QA D-118), so the
+# stops the plan instead of being packed. A listed name that is a symlink (for example
+# galla_agent/queries.py -> ../.env, QA D-116 residual) stops the plan too: Terraform's file
+# functions follow links, so data.external asks the filesystem (find -type l) before the archive
+# is written. Files are packed with mode 0644 (QA D-118), so the
 # runtime can read them whatever user unpacks them.
 #
 # The archive is read at plan time: this module has no depends_on, so the data source is never
@@ -19,10 +22,27 @@ locals {
   found   = sort(fileset(var.agent_dir, "galla_agent/*.py"))
 }
 
+# Symbolic links among the files to pack (find -P never follows them). Runs locally at plan
+# time; needs sh and find (any Linux or macOS shell).
+data "external" "symlinks" {
+  program = [
+    "sh", "-c",
+    "cd \"$1\" && links=$(find -P galla_agent requirements.txt -type l 2>/dev/null | LC_ALL=C tr -cd 'A-Za-z0-9_./\\n-' | tr '\\n' ' ') && printf '{\"links\":\"%s\"}' \"$links\"",
+    "galla-symlinks", var.agent_dir,
+  ]
+}
+
 data "archive_file" "source" {
   type             = "tar.gz"
   output_path      = var.archive_path
   output_file_mode = "0644"
+
+  lifecycle {
+    precondition {
+      condition     = trimspace(data.external.symlinks.result.links) == ""
+      error_message = "agent_dir has symbolic links among the files to pack (${trimspace(data.external.symlinks.result.links)}): replace them with regular files; a link could pack a file from outside the package (such as .env)."
+    }
+  }
 
   dynamic "source" {
     # Listed modules that exist (a missing one fails the precondition below, not a file read).

@@ -31,8 +31,12 @@ TIMEOUT="${SMOKE_TIMEOUT:-15}"
 
 usage() { echo "smoke: $*" >&2; exit 2; }
 
-# Base URLs: http(s)://host[:port] only (a path or query would change every request).
-url_ok() { [[ "$1" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]]; }
+# Base URLs: http(s)://host[:port] only (a path or query would change every request); the port
+# must be 1-65535 (QA D-104).
+url_ok() {
+  [[ "$1" =~ ^https?://[A-Za-z0-9.-]+(:([0-9]{1,5}))?/?$ ]] || return 1
+  [[ -z "${BASH_REMATCH[2]}" ]] || ((10#${BASH_REMATCH[2]} >= 1 && 10#${BASH_REMATCH[2]} <= 65535))
+}
 [[ -n "$API_URL" ]] || usage "API_URL is required"
 url_ok "$API_URL" || usage "API_URL must be http(s)://host[:port]"
 [[ -z "$WEB_URL" ]] || url_ok "$WEB_URL" || usage "WEB_URL must be http(s)://host[:port]"
@@ -52,14 +56,19 @@ skip() { echo "SKIP  $1"; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# http GET|POST URL [JSON body file] -> prints the status code; body in $TMP/body.
+# http GET|POST URL [JSON body file] -> prints the status code, or 000 when there was no answer
+# (curl itself prints 000 then, so nothing is added: QA D-102); body in $TMP/body.
 # No auth header is ever passed on the command line (it would show in `ps`): headers come
 # from a file.
 http() {
   local method="$1" url="$2" data="${3:-}"
   local args=(-sS -o "$TMP/body" -w '%{http_code}' --max-time "$TIMEOUT" -X "$method" -H @"$TMP/headers")
   [[ -n "$data" ]] && args+=(--data-binary @"$data")
-  curl "${args[@]}" "$url" 2>/dev/null || echo "000"
+  : >"$TMP/body"
+  local code
+  code="$(curl "${args[@]}" "$url" 2>/dev/null)" || true
+  [[ "$code" =~ ^[0-9]{3}$ ]] || code="000"
+  echo "$code"
 }
 
 # json EXPR: evaluates a Python expression on the parsed body (variable b); prints the result,

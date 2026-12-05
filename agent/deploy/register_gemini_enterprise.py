@@ -9,8 +9,13 @@ Calls the Discovery Engine API (``assistants/default_assistant/agents``) that Ge
 uses for ADK agents. The API version and body follow the public docs at the time of writing;
 verify both in P9 before the first real run (the dry run prints the exact request).
 
-``build_request`` is pure and unit-tested offline. ``send`` takes the HTTP client and an access
-token from the caller, so tests never touch the network and no credential is stored here.
+``build_request`` is pure and unit-tested offline. ``send`` and ``upsert`` take the HTTP client
+and an access token from the caller, so tests never touch the network and no credential is
+stored here.
+
+Re-running is safe (QA D-101): ``upsert`` first lists the app's agents. An agent with the same
+display name that already uses this reasoning engine is left alone; one that uses another
+engine (the engine was replaced) is updated in place; otherwise a new agent is created.
 """
 
 from __future__ import annotations
@@ -79,18 +84,59 @@ def gcloud_token() -> str:  # pragma: no cover - needs gcloud (P9)
     return subprocess.run(["gcloud", "auth", "print-access-token"], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def send(http: httpx.Client, url: str, body: dict[str, Any], token: str, project: str) -> dict[str, Any]:
-    """POST the registration. Raises RuntimeError with the status (never the token) on failure."""
-    resp = http.post(
-        url,
-        json=body,
-        headers={"Authorization": f"Bearer {token}", "x-goog-user-project": project},
-    )
+def _headers(token: str, project: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}", "x-goog-user-project": project}
+
+
+def _check(resp: httpx.Response, token: str, what: str) -> dict[str, Any]:
+    """The JSON answer, or RuntimeError with the status (never the token)."""
     if resp.status_code >= 300:
         # The body may echo request headers: drop the token and any bearer value (D-82).
         text = re.sub(r"(?i)bearer\s+\S+", "Bearer [redacted]", resp.text[:300]).replace(token, "[redacted]")
-        raise RuntimeError(f"registration failed: HTTP {resp.status_code}: {text}")
-    return resp.json()
+        raise RuntimeError(f"{what} failed: HTTP {resp.status_code}: {text}")
+    return resp.json() if resp.content else {}
+
+
+def send(http: httpx.Client, url: str, body: dict[str, Any], token: str, project: str) -> dict[str, Any]:
+    """POST the registration. Raises RuntimeError with the status (never the token) on failure."""
+    return _check(http.post(url, json=body, headers=_headers(token, project)), token, "registration")
+
+
+def _engine_of(agent: dict[str, Any]) -> str:
+    return agent.get("adkAgentDefinition", {}).get("provisionedReasoningEngine", {}).get("reasoningEngine", "")
+
+
+def upsert(http: httpx.Client, url: str, body: dict[str, Any], token: str, project: str) -> dict[str, Any]:
+    """Create the agent, or reuse/update the one with the same display name (no duplicates).
+
+    Returns the agent, with ``"galla_action"`` set to ``created``, ``updated`` or ``unchanged``.
+    """
+    agents: list[dict[str, Any]] = []
+    page = ""
+    for _ in range(50):  # pages of the agent list; 50 pages is far more than one app holds
+        params = {"pageToken": page} if page else {}
+        listing = _check(http.get(url, params=params, headers=_headers(token, project)), token, "listing agents")
+        agents += listing.get("agents", [])
+        page = listing.get("nextPageToken", "")
+        if not page:
+            break
+    same = [a for a in agents if a.get("displayName") == body["displayName"]]
+    if not same:
+        return {**send(http, url, body, token, project), "galla_action": "created"}
+    current = same[0]
+    if len(same) > 1:
+        print(f"warning: {len(same)} agents are named {body['displayName']!r}; updating {current.get('name')}", file=sys.stderr)
+    if _engine_of(current) == _engine_of(body):
+        return {**current, "galla_action": "unchanged"}
+    name = current["name"]
+    agent_url = url.split(f"/{API_VERSION}/", 1)[0] + f"/{API_VERSION}/{name}"
+    resp = http.patch(
+        agent_url,
+        params={"updateMask": "displayName,description,adkAgentDefinition"},
+        json=body,
+        headers=_headers(token, project),
+    )
+    return {**_check(resp, token, "updating the agent"), "galla_action": "updated"}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -107,7 +153,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(json.dumps({"url": url, "body": body}, indent=2))
     if not args.dry_run:  # pragma: no cover - needs cloud credentials
         with httpx.Client(timeout=30) as http:
-            print(json.dumps(send(http, url, body, gcloud_token(), args.project), indent=2))
+            print(json.dumps(upsert(http, url, body, gcloud_token(), args.project), indent=2))
     return 0
 
 

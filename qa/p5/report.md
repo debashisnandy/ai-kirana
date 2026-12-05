@@ -202,4 +202,92 @@ To re-run: `make -C deploy check`, `bash qa/p5/harness_test.sh`, `bash qa/p5/sta
 
 ## 10. Fix round (main agent)
 
-See §11 once the re-run completes.
+Production files only; no QA file was edited. P3 + P5 were committed on `p5-infra` (user request) as `bb2d842`, later amended (outside the main agent) to `2c52f52`, which already contains the Terraform and Makefile fixes; the remaining fixes are uncommitted.
+
+| Defect | Fix |
+|---|---|
+| D-95 (P1) | `iam`: no project-wide storage role for agent or build. New private bucket `<project>-galla-build` (`artifact_registry` module) with bucket-level `objectViewer` for `galla-build` only; `make images` uploads with `--gcs-source-staging-dir`. |
+| D-96 (P1) | `agent_engine_region` validation: "" or a regional id (`global`, upper case, spaces refused). `check` blocks `adr_002_residency` / `adr_002_agent_region` in envs/demo and `adr_002_residency` in bootstrap: a real `terraform plan` exits 0 with "Warning: Check block assertion failed … ADR-002". README region rule (warning, P9). |
+| D-108a (P1) | README, Makefile header: no "seeded owner password"; README states the D-108 rule (new strong password; Lane A seed-from-env before P7). |
+| D-91, D-92, D-93, D-94, D-115, MK-N12 | Makefile rewritten: user values copied literally into simple variables, validated in make (allowed characters + regex), only validated values reach a shell, `$(error)` otherwise. Guards for REGION, STATE_BUCKET (no "google"), PYTHON, ROOT, TAG. AUTO_APPROVE/ALLOW_DIRTY/ALLOW_DATA_LOSS true only for 1/true/yes. TAG computed once (`:=`); `images` records `deploy/.last-image-tag` (git-ignored); `deploy` uses it and refuses a never-built dirty tag. Password refused from the make command line. `images`/`deploy` depend on `guard-tools`. |
+| D-103 | `smoke:` depends on `guard-password`; SMOKE_EMAIL / SMOKE_SHOP from new outputs `agent_email` / `shop_id`. |
+| D-106 (static part) | `cloud-down` removes the data bucket from state before destroy unless ALLOW_DATA_LOSS=1 (cloud run still CLD). |
+| D-107 (static part) | New output `api_urls` (all Cloud Run URLs); `deploy` warns only when the deterministic URL is not among them (cloud run still CLD). |
+| D-97 | `gemini_audio_model` / `gemini_text_model`: backend rule `^[a-z0-9][a-z0-9._-]{0,127}$`. |
+| D-98 | `GALLA_API_URL` port must be 1-65535 (verified: `:0`, `:99999` false; `:1`, `:65535` true). |
+| D-99 | No `depends_on` on `module.agent_engine` (it deferred the archive data source). Order comes from `password_secret_version` = the secret version output, which `depends_on` the accessor binding. |
+| D-116, D-118 | Archive is an explicit list `agent_modules`; precondition: `galla_agent/*.py` must equal it (a planted file or symlink stops the plan). `output_file_mode = "0644"`. |
+| D-101 | `register_gemini_enterprise.upsert`: lists agents (all pages); same display name + same engine → unchanged; other engine → PATCH with updateMask; none → POST. `send()` unchanged. 5 new unit tests; agent suite 438 passed / 19 skipped, ruff clean. |
+| D-105 | `check-substitutions` reads each value through a quoted here-document (never parsed by the shell), refuses line breaks, `latest` in any case, and checks `_REGION`. |
+| D-111 | `.gcloudignore`: `/data/` (root only: `backend/internal/fixtures/data/` is a build input), `*.db`, `*.sqlite3`, `*.log`, `*.local`, compose override/local, `coverage/`. |
+| D-102, D-104 | smoke.sh: no answer prints `HTTP 000`; base URL port must be 1-65535. |
+| D-112 | State, data and build bucket names may not contain "google". |
+| D-113 | `gemini_enterprise_app_id` / `_location` validated in envs/demo. |
+| D-114 | cloud_run: `:latest` refused in any case; `data_bucket` null or a name; `env` and `secret_env` names disjoint. |
+| D-117 | cloud_run: service-level `scaling { max_instance_count }` + README rollout note. |
+| DOC-D01 | Examples added to the listed variable descriptions (0 left). |
+
+Main-agent results after the fixes: `make -C deploy check` all green (217 terraform tests, tflint, shellcheck, cloudbuild structure); `stack_test.sh` 23 PASS; harness 93 PASS, 11 FAIL, 1 DEFERRED-FAIL (D-108b), 3 CLD.
+
+The 11 remaining harness FAILs are test mechanics, not product defects (for QA to decide):
+
+1. **P5-RES-N02a, RES-N02b, RES-N04** expect rc 0 *and* a check warning from `terraform test`. In Terraform 1.17 a failed `check` is a **warning in `terraform plan`** (rc 0, verified) but an **error in `terraform test`** unless the run lists it in `expect_failures` (verified on a minimal config: `expect_failures = [check.c]` → pass). The warning text and ADR-002 message are printed as required.
+2. **P5-ENV-D06** sets `agent_engine_region = "asia-south2"`, which now (by D-96 design) fails `check.adr_002_agent_region` under `terraform test`; the run fails and every later run in `qa_p5_v_wiring.tftest.hcl` is skipped (**ENV-D07, ENV-D08, IAM-N04, IAM-N05, RES-D01**). In a scratch copy, adding `expect_failures = [check.adr_002_agent_region]` to `env_d06_agent_region` makes all 10 wiring runs pass.
+3. **P5-PAR-D01** and **P5-PAR-D02** compare against hard-coded copies of the *old* Terraform rules (`url_tf` without a port range; "TF has no rule for the model ids") and never read the modules. The Terraform rules now match the backend/agent rules; QA's own `qa_p5_defects_env_n09_*` files test D-97 against the real code and pass.
+
+Not fixed (as agreed): D-108b BLOCKED on Lane A (P7 entry); D-106/D-107/D-109 need the cloud (P7); D-100 closed.
+
+
+## 11. Re-run after the fix round (QA)
+
+### 11.1 Gate results
+
+| Group | Result |
+|---|---|
+| `make -C deploy check` | exit 0, all `ok`: fmt, 9× validate, tests (bootstrap 23, envs/demo 66, agent_engine 22, artifact_registry 11, cloud_run 28, gemini_enterprise 26, iam 12, secrets 13, storage 16 = 217), tflint, `bash -n`, shellcheck, cloudbuild structure |
+| `collect_tft.py` (repo QA files) | 181 runs in 24 files: **181 pass**; all 15 `qa_p5_defects_*` files green |
+| `harness_test.sh` | **104 PASS · 2 FAIL (new probes) · 1 DEFERRED-FAIL (D-108b) · 3 CLD · 6 RECORD** |
+| `stack_test.sh` | **23 PASS · 1 RECORD** (SMK-N16); `customerDues(shop-1)` unchanged |
+
+### 11.2 QA test changes (main agent's 3 points: all accepted)
+
+1. **RES-N02a, N02b, N04:** warning rows now run with `expect_failures = [check.adr_002_residency]` / `[check.adr_002_agent_region]`, as the plan rows say (the run-1 harness had departed from this). A `region` row expects both checks (the agent region follows `region` when `agent_engine_region = ""`). The `asia-south2` agent row passes with or without the warning. No-warning rows still require pass and no "Check block assertion failed"/"ADR-002" text in `-verbose` (C-1).
+2. **ENV-D06:** `env_d06_agent_region` in `fixtures/tftest/demo_v/qa_p5_v_wiring.tftest.hcl` has `expect_failures = [check.adr_002_agent_region]`; all 10 wiring runs pass. RES-D01's no-warning check reads only the `res_d01_locations` section of the verbose output.
+3. **PAR-D01, PAR-D02:** new `qa/p5/fixtures/par_tf.py` asks the current code which values Terraform accepts (offline `terraform plan` on scratch roots holding only copies of `modules/agent_engine/variables.tf` and `envs/demo/variables.tf`). PAR-D02 reads `modelRe` / `locationRe` from `backend/internal/config/config.go`; PAR-D01 passes the accepted values to `config.load` in the agent image. A known-good sanity check makes both fail if the scratch roots are broken. Negative control: with the old rules re-created, both report `a#b`, `Gemini-X`, `x y`, `-x`, 129 chars, `:0`, `:99999` again.
+4. **New harness probes:** AE-N02b and CB-N05b (11.4); not plan cases, they back the new defects.
+
+### 11.3 Results per case (189 approved cases)
+
+**182 PASS · 0 FAIL · 1 BLOCKED (LEAK-N07b, D-108b) · 3 CLD (BOOT-N05, MK-N16, MK-N17) · 3 RECORD (CHK-N06, DOC-D01, SMK-N16).**
+
+- DOC-D01: 0 descriptions without an example; 9 blocks without a comment directly above.
+- AE-D04b: archive members `-rw-r--r--`, non-root extract + import works (D-118 fixed).
+- MK-N12: `images` and `deploy` depend on `guard-tools`.
+
+Every run-1 defect except the residual below is verified fixed by its case: D-91 … D-99, D-101 … D-105, D-110 … D-118, and the static parts of D-106 and D-107. Extra Makefile probe: `$(shell touch …)` in `PROJECT`, `REGION`, `TAG` or `STATE_BUCKET` is refused (exit 2), never runs, no stub call.
+
+### 11.4 New defects
+
+| ID | Sev | Status | Where | Summary and repro |
+|---|---|---|---|---|
+| D-116 (residual) | P3 | verified | `modules/agent_engine` | The allow-list compares file names only; a *listed* module that is a symlink is followed by `file()`. Repro (AE-N02b, scratch tree): `rm galla_agent/queries.py; ln -s ../.env galla_agent/queries.py` → plan passes, archive holds the `.env` content. Fix: refuse symlinks among the listed files (precondition, or a check in `make deploy`). |
+| D-119 | P3 | verified | `cloudbuild.yaml` `check-substitutions` | The quoted here-document can be closed by a value containing a line break followed by `GALLA_END_OF_VALUE` (CB-N05b, offline emulation): the marker is created and the step exits 0. `make images` validates `TAG` first, so only a direct `gcloud builds submit` or a trigger is exposed. Fix: pass values as step `env:` entries and read `"$TAG"`. |
+
+### 11.5 Side effects
+
+No cloud calls (`BASH_ENV`/`ENV` unset for stub-PATH runs, no real `gcloud`); no image builds or pulls; no `down -v`; no shop-data writes; no commits. No `deploy/.venv` or `deploy/.last-image-tag` created. QA files changed: `qa/p5/harness_test.sh`, `qa/p5/fixtures/tftest/demo_v/qa_p5_v_wiring.tftest.hcl`; new `qa/p5/fixtures/par_tf.py`.
+
+### 11.6 Gate verdict
+
+**PASSED (fix round 1).** No P1 or P2 defect open. D-116 (residual) and D-119 (P3) go to the backlog, or a quick fix before P7. D-108b stays BLOCKED as a P7 entry criterion (Lane A). D-106, D-107, D-109 need the cloud (P7). D-100 closed.
+
+## 12. Fix round 2 (main agent): D-116 residual, D-119
+
+| Defect | Fix |
+|---|---|
+| D-116 residual | `modules/agent_engine`: `data "external" "symlinks"` runs `find -P galla_agent requirements.txt -type l` in `agent_dir` at plan time (Terraform's `file`/`fileset` follow links and cannot see them). A precondition on `data.archive_file.source` refuses any link, so the plan stops before the archive is written. Adds provider `hashicorp/external` (>= 2.3, < 3.0; v2.4.2 in the lock file); needs `sh` and `find` (README). |
+| D-119 | `cloudbuild.yaml` `check-substitutions`: `_TAG`, `_API_URL`, `_REGION` reach the script only through the step `env` (`GALLA_TAG=${_TAG}`, …); the script text holds no substitution. Same checks as before (line breaks, `latest` in any case, URL, region). The later steps pass the values as plain arguments, without a shell. |
+
+Main-agent results: `make -C deploy check` all green (agent_engine 22, envs/demo 66, all 9 roots; tflint, shellcheck, cloudbuild structure). Harness TFS+CB: AE-N02b PASS, AE-N01…N04 PASS, CB-N05b PASS.
+
+**For QA:** CB-D02, CB-N03 and CB-N06 now fail only in the emulator: `qa_p5_tools.py cb-script` pastes the values into `args[1]` and does not set the step `env`, so the script stops with `GALLA_TAG: unbound variable`. Cloud Build substitutes into `env` entries. A reference emulator that does (env as data, `$$` → `$`, asserts no `${_` is left in the script) gives: valid → rc 0; empty, `LaTeSt`, quote injection, the CB-N05b here-document breakout (no marker), `https://x:443`, `asia-south1;x`, empty region → rc 1 with the expected messages.

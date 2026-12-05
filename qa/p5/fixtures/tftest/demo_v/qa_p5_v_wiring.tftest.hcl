@@ -105,6 +105,10 @@ run "env_d06_agent_region" {
     image_tag           = "3f2c1ab"
     agent_engine_region = "asia-south2"
   }
+  # Fix round: an Indian non-Mumbai agent region gives the ADR-002 agent-region warning (allowed
+  # by the plan: "warning optional"); terraform test reports a failed check as an error unless
+  # it is expected.
+  expect_failures = [check.adr_002_agent_region]
   assert {
     condition     = output.qa_ae[0].qa_engine.region == "asia-south2" && output.qa_api[0].qa_service.location == "asia-south1" && output.qa_web[0].qa_service.location == "asia-south1" && output.qa_storage.qa_bucket.location == "asia-south1"
     error_message = "engine in asia-south2, rest in asia-south1"

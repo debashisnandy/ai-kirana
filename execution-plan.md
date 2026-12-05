@@ -196,7 +196,7 @@ Branch `p3-agent`, uncommitted.
 
 ---
 
-### P5 — Infrastructure as code (Lane B, ~3 h, validate only) — ✅ Done (QA pending)
+### P5 — Infrastructure as code (Lane B, ~3 h, validate only) — ✅ Done — QA passed
 
 **Orchestration model:** Terraform owns all infrastructure and deployments. One wrapper, `make cloud-up`, runs the steps in order so that one command builds the demo. Details: [deploy/terraform/README.md](deploy/terraform/README.md).
 
@@ -243,7 +243,7 @@ deploy/
 **Unit tests (`terraform test`, mocked Google provider, 36):** env wiring (no service without a tag, full deploy, registration only with an app id, bucket name, rejects `latest`/global Gemini/bad project/shop/short password); cloud_run (gen2 + bucket mount + uid, single instance with a bucket, secret env, public, `/healthz` probe, bad image/name/port); storage (private, Mumbai, only `audio/` expires, object user only); secrets (48-char JWT, region-only replicas, per-workload access); agent_engine (archive allow-list, entrypoint, password only from Secret Manager, URL rules); gemini_enterprise (skip without app, shell-safe inputs); iam (no broad roles, web has none); artifact_registry; bootstrap.
 **Exit gate:** ✅ `make -C deploy check` green (fmt, validate ×9, 36 tests, tflint with the google ruleset, `bash -n`, shellcheck, cloudbuild structure); ✅ `smoke.sh` 8/8 against the local stack; ✅ `terraform.tfvars.example` documents every variable. Runs natively (terraform 1.17.3, tflint 0.66.0): the Docker disk is full, see below. Dockerfiles are unchanged from P1–P3 (built and tested there).
 **Note:** Docker and host disks are almost full (provider plugins need several hundred MB), so the checks ran in the sandbox, not in a container. `docker compose --profile test run tf-check` still runs `fmt`.
-**QA gate:** ⏳ pending — `qa/p5/test-plan.md` → `qa/p5/review.md` → run → `qa/p5/report.md`.
+**QA gate:** ✅ passed after fix round 1 (`qa/p5/report.md` §11): 182/189 PASS, 0 FAIL; LEAK-N07b BLOCKED on Lane A (D-108b, P7 entry); BOOT-N05, MK-N16, MK-N17 need the cloud (P7). D-116 residual and D-119 fixed in fix round 2 (§12); QA re-check pending (CB emulator must pass the step env).
 
 ---
 

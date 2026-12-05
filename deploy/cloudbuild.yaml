@@ -24,16 +24,29 @@ timeout: 1800s
 
 steps:
   # Fail fast on missing or malformed substitutions (no image may be pushed with an empty tag
-  # or a web build pointing nowhere).
+  # or a web build pointing nowhere). The values reach the script only as environment variables
+  # (step env), never as script text, so no value (quotes, ';', line breaks, a here-document
+  # delimiter) can change what the script runs (QA D-105, D-119). The later steps pass them as
+  # plain arguments, without a shell, and wait for this check.
   - id: check-substitutions
     name: gcr.io/cloud-builders/docker
     entrypoint: bash
+    env:
+      - GALLA_TAG=${_TAG}
+      - GALLA_API_URL=${_API_URL}
+      - GALLA_REGION=${_REGION}
     args:
       - -c
       - |
         set -eu
-        [[ "${_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$$ && "${_TAG}" != "latest" ]] || { echo "_TAG must be a commit tag (not empty, not latest)"; exit 1; }
-        [[ "${_API_URL}" =~ ^https://[A-Za-z0-9.-]+$$ ]] || { echo "_API_URL must be https://host (the galla-api URL)"; exit 1; }
+        tag="$${GALLA_TAG}"
+        api_url="$${GALLA_API_URL}"
+        region="$${GALLA_REGION}"
+        nl=$$'\n'
+        [[ "$$tag" != *"$$nl"* && "$$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$$ && "$${tag,,}" != "latest" ]] || { echo "_TAG must be a commit tag (not empty, not latest)"; exit 1; }
+        [[ "$$api_url" != *"$$nl"* && "$$api_url" =~ ^https://[A-Za-z0-9.-]+$$ ]] || { echo "_API_URL must be https://host (the galla-api URL)"; exit 1; }
+        [[ "$$region" != *"$$nl"* && "$$region" =~ ^[a-z]+-[a-z]+[0-9]+$$ ]] || { echo "_REGION must be a region id such as asia-south1"; exit 1; }
+        echo "substitutions ok: tag $$tag, region $$region"
 
   # --- tests (parallel) ---
   - id: test-backend

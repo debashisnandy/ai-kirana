@@ -124,6 +124,14 @@ mkpw() { env -u AUTO_APPROVE -u ALLOW_DIRTY -u TAG -u REGION -u STATE_BUCKET -u 
   PATH="$PATH_STUB" /usr/bin/make -s --no-print-directory -C "$R/deploy" "$@" 2>&1; }
 P="PROJECT=galla-demo-123"
 
+# Variables-only scratch roots (PAR-D01/D02): plan with no resources and no providers, offline.
+VAL="$S/val"
+rm -rf "$VAL" && mkdir -p "$VAL/ae" "$VAL/demo"
+cp "$R/deploy/terraform/modules/agent_engine/variables.tf" "$VAL/ae/"
+cp "$R/deploy/terraform/envs/demo/variables.tf" "$VAL/demo/"
+for d in ae demo; do "$TFBIN" -chdir="$VAL/$d" init -input=false -no-color >/dev/null 2>&1; done
+if grep -qE '^\s*(resource|data|module|provider)\s' "$VAL"/*/variables.tf; then echo "ABORT: variables.tf holds more than variables"; exit 3; fi
+
 ########################################################################## SAFE
 echo "== SAFE"
 if ! safe_path_ok; then echo "ABORT: stub PATH does not shadow terraform/gcloud/python3"; exit 3; fi
@@ -187,7 +195,7 @@ if want STATIC; then
     'grep -qiE "warning" "$T/README.md" && grep -qiE "region" "$T/README.md" && grep -qE "P9" "$T/README.md" && grep -iE "warn" "$T/README.md" | grep -qi region'
   verdict P5-RES-N03 "[D-110] README does not document the Gemini Enterprise global location as an ADR-002 exception" \
     'grep -iE "gemini enterprise|GE app" "$T/README.md" | grep -qiE "global" && grep -qiE "(leave|outside) India" "$T/README.md" && grep -qiE "ADR-002.*exception|exception.*ADR-002" "$T/README.md"'
-  out="$("${TOOLS[@]}" par-d02)"
+  out="$(python3 "$F/par_tf.py" "$VAL" d02 "$R/backend/internal/config/config.go")"
   verdict P5-PAR-D02 "[D-97] $(tr '\n' ';' <<<"$out")" '[[ -z "$out" ]]'
   rec P5-DOC-D01 "$("${TOOLS[@]}" doc-record "$T" | tr '\n' ' ' | cut -c1-400)"
   rec P5-CHK-N06 "check.sh lints smoke.sh and check.sh only; Makefile recipe text is not linted (how D-91 got through)"
@@ -317,6 +325,16 @@ if want TFS; then
   tft "$A" qa_s_ae.tftest.hcl
   AR="$A/.build/qa-agent-source.tar.gz"
   verdict P5-AE-N02 "[D-116] a .py symlink packed its target (.env) into the archive" '[[ $TFRC != 0 ]] || ! zcat "$AR" | grep -qF "$NEEDLE"'
+  # AE-N02b (fix-round probe, D-116 residual): a *listed* module replaced by a symlink to .env
+  t="$(ae_tree symlink2)"
+  A="$t/deploy/terraform/modules/agent_engine"
+  echo "GALLA_API_PASSWORD=$NEEDLE" >"$t/agent/.env"
+  rm -f "$t/agent/galla_agent/queries.py"
+  ln -s ../.env "$t/agent/galla_agent/queries.py"
+  tft "$A" qa_s_ae.tftest.hcl
+  AR="$A/.build/qa-agent-source.tar.gz"
+  verdict P5-AE-N02b "[D-116 residual] galla_agent/queries.py -> ../.env (a listed name) packs .env into the archive (plan rc=$TFRC)" \
+    '[[ $TFRC != 0 ]] || ! zcat "$AR" | grep -qF "$NEEDLE"'
   # AE-N03: missing package files -> precondition
   n03=0
   for miss in galla_agent/agent.py galla_agent/__init__.py; do
@@ -355,7 +373,9 @@ if want TFS; then
   verdict P5-ENV-D06 "run env_d06_agent_region: $st" '[[ "$st" == pass ]]'
   # C-1: "no warning" is observed in the -verbose output
   st="$(runst res_d01_locations)"
-  verdict P5-RES-D01 "run res_d01_locations: $st, or a check warning in the output" '[[ "$st" == pass ]] && ! grep -qiE "Check block assertion failed|ADR-002" <<<"$VW"'
+  # only the res_d01 section of the verbose output (ENV-D06 in the same file expects a warning)
+  d01out="$(awk '/^  run "/{f=($0 ~ /run "res_d01_locations"/)} f' <<<"$VW")"
+  verdict P5-RES-D01 "run res_d01_locations: $st, or a check warning in its output" '[[ "$st" == pass && -n "$d01out" ]] && ! grep -qiE "Check block assertion failed|ADR-002" <<<"$d01out"'
   tft "$D" qa_p5_v_defect_iam_n03.tftest.hcl
   st="$(runst iam_n03_storage_principals)"
   verdict P5-IAM-N03 "[D-95] project-level storage roles for agent/build (run: $st)" '[[ "$st" == pass ]]'
@@ -363,44 +383,59 @@ if want TFS; then
   verdict P5-LEAK-N01 "needle or secret value printed" '! grep -qF "$NEEDLE" <<<"$VW" && grep -qE "secret_data +=  ?\(sensitive value\)" <<<"$VW" && grep -qE "result +=  ?\(sensitive value\)" <<<"$VW"'
 
   # ---- RES warnings (Q-2, C-1): one plan per row, -verbose
-  warnrun() { # NAME VARS-HCL -> sets W (1 if an ADR-002 check warning is printed) and WRC
-    printf '%s\n\nrun "%s" {\n  command = plan\n  variables {\n%s\n  }\n}\n' "$DEMO_PRELUDE" "$1" "$2" >"$D/tests/qa_s_$1.tftest.hcl"
+  # Fix round (Terraform 1.17): a failed check block is a warning in `terraform plan` but an error in
+  # `terraform test` unless the run lists it in expect_failures (plan rows RES-N02a/b, N04 say so).
+  # warnrun NAME VARS-HCL [CHECK]: with CHECK, the run expects that check to fail (warning row:
+  # WRC 0 only if it did fail); without, WRC 0 and W 0 mean "no warning" (C-1).
+  warnrun() {
+    local ef=""
+    [[ -n "${3:-}" ]] && ef="  expect_failures = [check.$3]"
+    printf '%s\n\nrun "%s" {\n  command = plan\n  variables {\n%s\n  }\n%s\n}\n' "$DEMO_PRELUDE" "$1" "$2" "$ef" >"$D/tests/qa_s_$1.tftest.hcl"
     tft "$D" "qa_s_$1.tftest.hcl" -verbose
     WRC=$TFRC
     if grep -qE "Check block assertion failed" <<<"$TFO" && grep -q "ADR-002" <<<"$TFO"; then W=1; else W=0; fi
   }
   n02a=""
   for row in 'region = "us-central1"' 'gemini_location = "us-central1"' 'region = "asia-south2"' 'gemini_location = "asia-south2"'; do
-    warnrun "res_w$(echo "$row" | tr -dc 'a-z0-9')" "    $row"
-    [[ $WRC == 0 && $W == 1 ]] || n02a+="[$row: rc=$WRC warning=$W] "
+    # with agent_engine_region = "" the agent follows region, so a region row warns twice
+    ck=adr_002_residency
+    [[ $row == region* ]] && ck="adr_002_residency, check.adr_002_agent_region"
+    warnrun "res_w$(echo "$row" | tr -dc 'a-z0-9')" "    $row" "$ck"
+    [[ $WRC == 0 ]] || n02a+="[$row: expected check.adr_002_residency warning, rc=$WRC] "
   done
   warnrun res_w_ok '    region = "asia-south1"'
   [[ $WRC == 0 && $W == 0 ]] || n02a+="[asia-south1 must give no warning: rc=$WRC warning=$W] "
   verdict P5-RES-N02a "[D-96] no ADR-002 warning outside asia-south1: $n02a" '[[ -z "$n02a" ]]'
   n02b=""
-  warnrun res_e_us '    agent_engine_region = "us-central1"'
-  [[ $WRC == 0 && $W == 1 ]] || n02b+="[us-central1: rc=$WRC warning=$W, want warning] "
+  warnrun res_e_us '    agent_engine_region = "us-central1"' adr_002_agent_region
+  [[ $WRC == 0 ]] || n02b+="[us-central1: expected check.adr_002_agent_region warning, rc=$WRC] "
   for row in '""' '"asia-south1"'; do
     warnrun "res_e_none$(echo "$row" | tr -dc 'a-z0-9')" "    agent_engine_region = $row"
     [[ $WRC == 0 && $W == 0 ]] || n02b+="[$row: rc=$WRC warning=$W, want none] "
   done
+  # asia-south2: no error; the warning is optional -> pass with or without the expected check
   warnrun res_e_s2 '    agent_engine_region = "asia-south2"'
-  [[ $WRC == 0 ]] || n02b+="[asia-south2: error] "
+  if [[ $WRC != 0 ]]; then
+    warnrun res_e_s2w '    agent_engine_region = "asia-south2"' adr_002_agent_region
+    [[ $WRC == 0 ]] || n02b+="[asia-south2: error] "
+  fi
   # error rows are TFT-D in the repo (qa_p5_defects_res_n02b_error_*); their result is read in CHK-D01
   verdict P5-RES-N02b "[D-96] agent_engine_region rows: $n02b" '[[ -z "$n02b" ]]'
   # bootstrap
   B="$t/deploy/terraform/bootstrap"
   tfinit "$B"
   bw() {
-    printf '%s\n%s\n\nrun "%s" {\n  command = plan\n  variables {\n    region = "%s"\n  }\n}\n' 'mock_provider "google" {}' \
-      "$(printf 'variables {\n  project_id   = "galla-demo-123"\n  state_bucket = "galla-demo-123-galla-tfstate"\n}')" "$1" "$2" >"$B/tests/qa_s_$1.tftest.hcl"
+    local ef=""
+    [[ -n "${3:-}" ]] && ef="  expect_failures = [check.$3]"
+    printf '%s\n%s\n\nrun "%s" {\n  command = plan\n  variables {\n    region = "%s"\n  }\n%s\n}\n' 'mock_provider "google" {}' \
+      "$(printf 'variables {\n  project_id   = "galla-demo-123"\n  state_bucket = "galla-demo-123-galla-tfstate"\n}')" "$1" "$2" "$ef" >"$B/tests/qa_s_$1.tftest.hcl"
     tft "$B" "qa_s_$1.tftest.hcl" -verbose
     WRC=$TFRC
     if grep -qE "Check block assertion failed" <<<"$TFO" && grep -q "ADR-002" <<<"$TFO"; then W=1; else W=0; fi
   }
   n04=""
-  bw boot_us us-central1
-  [[ $WRC == 0 && $W == 1 ]] || n04+="[us-central1: rc=$WRC warning=$W, want warning] "
+  bw boot_us us-central1 adr_002_residency
+  [[ $WRC == 0 ]] || n04+="[us-central1: expected check.adr_002_residency warning, rc=$WRC] "
   bw boot_s1 asia-south1
   [[ $WRC == 0 && $W == 0 ]] || n04+="[asia-south1: rc=$WRC warning=$W, want none] "
   verdict P5-RES-N04 "[D-96] bootstrap region rows: $n04" '[[ -z "$n04" ]]'
@@ -559,40 +594,32 @@ if want DKR; then
   done
   docker stop "$cid" >/dev/null 2>&1
   verdict P5-RES-D02 "healthz=$h" 'python3 -c "import json,sys; b=json.loads(sys.argv[1]); sys.exit(0 if (b[\"status\"],b[\"gemini\"],b[\"mock\"])==(\"ok\",\"google\",False) else 1)" "$h"'
-  # PAR-D01: every value Terraform accepts passes config.load
+  # PAR-D01: every value the current Terraform code accepts (par_tf.py, variables-only roots) passes
+  # config.load of the packed agent code. Fix round: the run-1 version hard-coded the old TF rules.
+  python3 "$F/par_tf.py" "$VAL" d01 "$S/par-accepted.json"
   cat >"$S/par.py" <<'PY'
-import re, sys
+import json, sys
 sys.path.insert(0, "/src")
 from galla_agent import config
-url_tf = re.compile(r"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$")
-shop_tf = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-model_tf = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
-email_tf = re.compile(r"^[^@\s]+@[^@\s]+$")
 base = {"GALLA_API_URL": "https://h", "GALLA_API_EMAIL": "a@b", "GALLA_API_PASSWORD": "pass1234", "GALLA_SHOP_ID": "shop-1"}
-cases = [("GALLA_API_URL", url_tf, ["https://h", "https://galla-api-123456789.asia-south1.run.app", "https://h:1", "https://h:65535", "https://h:0", "https://h:99999",
-                                     "http://h", "https://h/", "https://u:p@h", "HTTPS://h"]),
-         ("GALLA_SHOP_ID", shop_tf, ["shop-1", "a" * 64, "a" * 65, "../shop", "shop 1"]),
-         ("GALLA_AGENT_MODEL", model_tf, ["gemini-3.5-flash", "a" * 128, "Gemini", "-x", "a/b"]),
-         ("GALLA_API_EMAIL", email_tf, ["a@b", "owner@mondal.store", "owner", "a b@c"]),
-         ("GALLA_API_PASSWORD", re.compile(r"^\S(.{6,}\S)$", re.S), ["pass1234", "pässwörd", " pass12345"])]
 bad = []
-for key, rule, values in cases:
-    for v in values:
-        if rule.match(v):
-            try:
-                config.load(dict(base, **{key: v}))
-            except config.ConfigError as e:
-                bad.append(f"{key}={v!r}: accepted by Terraform, refused by config.load ({e})")
-print("\n".join(bad) or "all Terraform-accepted values pass config.load")
+acc = json.load(open("/src/par-accepted.json"))
+for key, v in acc:
+    try:
+        config.load(dict(base, **{key: v}))
+    except config.ConfigError as e:
+        bad.append(f"{key}={v!r}: accepted by Terraform, refused by config.load ({e})")
+print("\n".join(bad) or f"all {len(acc)} Terraform-accepted values pass config.load")
 sys.exit(1 if bad else 0)
 PY
   cid="$(docker create --network none -e PYTHONPATH= -w /src $AI python /src/par.py)"
   docker cp "$S/ae_extract/." "$cid:/src" >/dev/null 2>&1
   docker cp "$S/par.py" "$cid:/src/par.py" >/dev/null
+  docker cp "$S/par-accepted.json" "$cid:/src/par-accepted.json" >/dev/null
   o="$(docker start -a "$cid" 2>&1)"
   rc=$?
   docker rm "$cid" >/dev/null
-  verdict P5-PAR-D01 "[D-98] $(tr '\n' ';' <<<"$o" | cut -c1-300)" '[[ $rc == 0 ]]'
+  verdict P5-PAR-D01 "[D-98] $(tr '\n' ';' <<<"$o" | cut -c1-300)" '[[ $rc == 0 && -s "$S/par-accepted.json" ]]'
 fi
 
 ########################################################################## CB
@@ -618,6 +645,12 @@ if want CB; then
   o="$(cbrun 'x" ]] || true; echo PWN; [[ "a' "$GOOD_URL" asia-south1)"
   rc=$?
   verdict P5-CB-N05 "[D-105] injection: rc=$rc out=$(tr '\n' ' ' <<<"$o")" '[[ $rc != 0 ]] && ! grep -q PWN <<<"$o"'
+  # CB-N05b (fix-round probe, D-119): a value with a line break ends the quoted here-document early
+  rm -f "$S/cbpwn"
+  ml=$'x\nGALLA_END_OF_VALUE\n)"; touch '"$S/cbpwn"$'; tag="$(cat <<\'GALLA_END_OF_VALUE\'\nx'
+  o="$(cbrun "$ml" "$GOOD_URL" asia-south1)"
+  rc=$?
+  verdict P5-CB-N05b "[D-119] multi-line _TAG ran a command (marker=$([[ -e $S/cbpwn ]] && echo yes || echo no)) and passed the check (rc=$rc: $o)" '[[ $rc != 0 && ! -e "$S/cbpwn" ]]'
   bad=""
   for u in "" http://x https://x/path https:// https://u@x https://x:443; do
     o="$(cbrun 70de31796058 "$u" asia-south1)" && bad+="[$u] "
