@@ -21,3 +21,21 @@
   - BUG-B1-2 (P3): mobile/app.config.ts — invalid `EXPO_PUBLIC_CHUNK_SECONDS` yields NaN/out-of-range; clamp (guide §7.3) must land with the chunker batch
   - BUG-B1-3 (P3): mobile/app/_layout.tsx — `useFonts` error ignored; font failure leaves a permanent blank screen with no visible error
   - BUG-B1-4 (P3): mobile/jest.config.js — coverage threshold `lines: 0` does not enforce the §9.4 ≥80% src/lib gate (currently 100%, no breach)
+
+## DONE T3 — Data layer core (guide §7.1, §6 storage/errors)
+- Guide section: §7.1 api/operations/storage, §6 (token, errors)
+- Files: mobile/src/lib/api.ts, operations.ts, storage.ts, errors.ts, config.ts (chunkSeconds clamp, BUG-B1-2), mobile/jest.setup.js, mobile/jest.config.js (setupFiles)
+- Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (13 suites, 194/194 tests, eslint + tsc chain exit 0; src/lib lines 88.97%)
+- Commit hash: 874e078
+
+## DONE T4 — Chunker, upload queue, recorder (guide §7.2–§7.5)
+- Guide section: §7.2 codec table, §7.3 chunker, §7.4 uploadQueue, §7.5 recorder
+- Files: mobile/src/lib/chunker.ts, uploadQueue.ts, recorder.ts (+ tests; checksum hard-coded 0e35ff…b9ef for FIXTURE:hi-credit-suresh)
+- Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (13 suites, 194/194 tests, eslint + tsc chain exit 0; src/lib lines 88.97%)
+- Commit hash: 874e078
+
+## DONE T5 — Helpers, dates, i18n ports + testing fakes (guide §6, §9.2)
+- Guide section: §6 text/languages, §9.2 unit tests, §9.3.5 contract guard
+- Files: mobile/src/lib/helpers.ts, dates.ts, i18n.tsx (+ nav.review/amount.unclear/device.pause/device.resume in en/bn/hi), operations.test.ts (contract guard), mobile/src/testing/fakes.ts (FakeApiClient/FakeRecorder/MemoryStorage/FakeClock/FakeFileStore)
+- Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (13 suites, 194/194 tests, eslint + tsc chain exit 0; src/lib lines 88.97% ≥ 80%)
+- Commit hash: 874e078
