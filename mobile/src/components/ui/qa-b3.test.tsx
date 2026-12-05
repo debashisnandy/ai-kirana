@@ -106,7 +106,10 @@ describe("FAILED job + Process Now (B3-D/N)", () => {
     api.gqlResult = { triggerProcessing: { id: "j1", state: "DONE" } };
     await processNow(api, "shop-9", "2026-12-05");
     expect(api.gqlCalls).toEqual([
-      { query: OPS.trigger, variables: { shopId: "shop-9", date: "2026-12-05" } },
+      {
+        query: OPS.trigger,
+        variables: { shopId: "shop-9", date: "2026-12-05" },
+      },
     ]);
   });
 });
