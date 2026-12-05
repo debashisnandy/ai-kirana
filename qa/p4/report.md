@@ -118,3 +118,30 @@ Deferred (per B3 scope, not failures): §10 screenshots and emulator E2E
 (no Android SDK), real `expo-audio` capture and queue wiring on Record,
 Today's khata rows (contract returns no entry list; text-only, no
 fabricated rows — honest).
+
+---
+
+# P4 QA Re-check — B3 P2 fixes (BUG-B3-1, BUG-B3-2)
+
+Gate: execution-plan §2.4 step 4 — re-run exactly the cases that failed.
+
+## Result
+
+| Check | Result |
+|---|---|
+| Targeted re-check `docker compose --profile test run --rm mobile-test npx jest src/components/ui/b3-fix.test.tsx --coverage=false` | PASS — 1 suite, 5/5 tests |
+| Full Docker gate `docker compose --profile test run --rm mobile-test` | PASS — 17 suites, 249/249 tests; eslint + `tsc --noEmit` chain exit 0; `src/lib` coverage 90.63% lines (≥ 80%) |
+
+Cases re-run:
+
+- BUG-B3-1 (was B3-D4 fail): Retry sends `triggerProcessing(shopId, shop-local date)`; trigger failure shows the process-failed error toast — PASS.
+- BUG-B3-2 (was B3-N8 partial fail): shop default applies when not chosen; in-session pick on the login screen survives login; previous-session pick (`vbk_lang_chosen`) survives restart — PASS.
+
+## Verdict
+
+| ID | Severity | Verdict |
+|---|---|---|
+| BUG-B3-1 | P2 | RESOLVED — Today FAILED-job Retry now runs Process Now (`triggerProcessing`) per guide §8.2 |
+| BUG-B3-2 | P2 | RESOLVED — login applies `shop.preferredLanguage` only when the user has not already chosen (`vbk_lang_chosen`) per guide §8.1/§6 |
+
+No still-open P1/P2 from this re-check. Remaining B3 P3s (BUG-B3-3…B3-8) were out of scope for this re-check and are unchanged.

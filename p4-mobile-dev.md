@@ -77,3 +77,10 @@
 - Reproduction: pre-fix `docker compose --profile test run --rm mobile-test npx jest src/components/ui/b3-fix.test.tsx --coverage=false` — 3 failed / 1 passed (Retry never sent triggerProcessing, no failure toast, chosen hi-IN overwritten with bn-IN)
 - Docker command + result: `docker compose --profile test run --rm mobile-test` — PASS (17 suites, 249/249 tests, eslint + tsc --noEmit chain exit 0; src/lib lines 90.63% ≥ 80%); targeted b3/b3-fix/qa-b3/i18n-provider run 25/25 PASS; prettier --write applied to i18n.tsx + b3-fix.test.tsx
 - Commit hash: (this commit; see git log)
+
+## QA B3 re-check — BUG-B3-1, BUG-B3-2 (guide §8.2, §8.1/§6)
+- BUG-B3-1 (P2): RESOLVED — targeted Docker re-check PASS; Today FAILED Retry sends `triggerProcessing(shopId, shop-local date)`, failure shows process-failed toast
+- BUG-B3-2 (P2): RESOLVED — targeted Docker re-check PASS; shop default applies only when not chosen, in-session and previous-session (`vbk_lang_chosen`) picks survive login
+- Docker command + result: `docker compose --profile test run --rm mobile-test npx jest src/components/ui/b3-fix.test.tsx --coverage=false` — PASS (1 suite, 5/5); full gate `docker compose --profile test run --rm mobile-test` — PASS (17 suites, 249/249, eslint + tsc exit 0; src/lib lines 90.63%)
+- Report: qa/p4/report.md "P4 QA Re-check — B3 P2 fixes" section
+- Commit hash: (this commit; see git log)
