@@ -65,7 +65,7 @@ is removed. The target layout is in the GKE track introduction (§6, after P10).
 | P11 Live Gemini validation | ✅ Done — ≥ 3/4 real clips pass in every deployed run (4/4, 3/4, verifier 4/4); native-script transcripts; audio model → `gemini-3.5-flash`, tuned prompts (`3a9367d`), live on `galla-api-00003-dpf` | [docs/accuracy.md](docs/accuracy.md), [p11-dev.md](p11-dev.md) |
 | P15 Contract v4, SQL schema, shared packages | ✅ Done — packages, schema with forced RLS, 40 contract examples; backend race suite and Postgres/Pub/Sub/GCS integration green. **Open: your review of the v4 contract** (freezes it) | [p15-dev.md](p15-dev.md) |
 | P16 Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy | ✅ Done — applied live in `asia-south1` under U10 (270 added, 2 Identity Platform updates, 0 Cloud Run changes); U9 Decisions key version 1 in Secret Manager; real `sslip.io` hosts written; KEDA Ready (3/3), `record-service` IAM auth `SELECT 1` to `galla-pg`, Pub/Sub 5-attempt DLQ verified, `deploy/check.sh` green | [p16-dev.md](p16-dev.md), [first-deploy.md](first-deploy.md) |
-| P17 record-service, Cloud SQL data, migration, DLQ | ⏳ Not started | — |
+| P17 record-service, Cloud SQL data, migration, DLQ | ✅ Done — `internal/evidence`, `internal/match`, `cmd/record-service`, `cmd/migrate`, `cmd/dlq-handler`; Go 1.22 race suite (24/24) + Postgres/Pub/Sub/GCS integration + all 10 P15 internal contract examples (`i01`–`i10`) + distroless builds green; live `store.json` dry-run: `shops=1 users=1 shop_members=1 devices=2` | [p17-dev.md](p17-dev.md), [first-deploy.md](first-deploy.md) |
 | P18 voice-service + transcript-service (cleanup, Decisions API) | ⏳ Not started; live part needs U9 | — |
 | P19 analysis-service | ⏳ Not started | — |
 | P20 api-gateway | ⏳ Not started | — |
@@ -960,9 +960,9 @@ and Cloud Deploy can roll them out. Cloud Run is untouched.
 
 ### P17 — record-service, Cloud SQL data, migration and dead-letter handling
 
-**Status: ⏳ Not started.**
-
-**Lane A · Depends on:** P15 · **Blocks:** P20, P22 · **Effort:** about 10 agent-hours · **Branch:** `p17-record-service`
+**Status: ✅ Done (6 Dec 2026).** Branch `p17-record-service`.
+- **Built:** `internal/evidence`, `internal/match` (monolith rewired to `internal/evidence`, tests untouched and green), `cmd/record-service` (4 Pub/Sub consumers, single-tx Postgres writer under forced RLS, heatmap/summaries/reports, `/internal/v1/decisions/*` & `mask-terms`), `cmd/migrate` (`up`, `import-store`, `demo-reset`), and `cmd/dlq-handler` (7 DLQ subscriptions, `failed_messages`, auto-redrive + operator `redrive` CLI).
+- **Verified:** Go 1.22 Docker `backend-test` (`-race`, 24 packages) and `backend-integration` (Postgres 16, Pub/Sub emulator, `fake-gcs-server`, all 10 P15 internal contract examples `i01`–`i10`) green; `service-static` images build for all 3 binaries; scratch live `store.json` dry-run reported `shops=1 users=1 shop_members=1 devices=2`. Hand-off: [p17-dev.md](p17-dev.md), [first-deploy.md](first-deploy.md).
 
 **Goal.** The only writer of business data. It validates every model output, matches customers in code, stores one
 analysis in **one SQL transaction**, runs the owner's decisions, and computes the heatmap and estimates. There is no LLM in it.

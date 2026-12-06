@@ -220,3 +220,23 @@
   4. **Cloud Run untouched:** `galla-api` `/health` still returned `{"gemini":"google","mock":false,"status":"ok"}` and `galla-web` returned `200`.
   5. **Manifest & Terraform checks after `k8s-hosts`:** `make -C deploy k8s-check` passed (render staging 48 objects, prod 50 objects, no placeholders left, kubeconform 98/98, conftest 19/19) and `deploy/check.sh` on a clean scratch copy passed all checks.
 - **P16 marked ✅ Done** in [execution-plan.md](execution-plan.md) and [p16-dev.md](p16-dev.md). Changes committed locally on `p16-gke-apply`.
+
+## 6 Dec 2026 — P17 started: shared evidence/matching, migrate CLI, record-service & dlq-handler
+
+- Created branch `p17-record-service` from `p16-gke-apply` (`19dc0b3`).
+- Extracted `backend/internal/evidence` (v3 monolith helpers + v4 line-ID/redaction/confirming-line checks, Indian-script `AmountInText`, `RupeesToPaise`, content-based `RecordID`) and `backend/internal/match` (honorific trimming in Latin/Devanagari/Bengali, label matching, and ADR-019 same-name candidate ranking). Rewired `internal/llm` and `cmd/server/pipeline.go` to delegate to `internal/evidence` without changing monolith behaviour.
+- Implemented `backend/cmd/migrate` (`up`, idempotent `import-store` with `--dry-run` under forced RLS, and shop-scoped `demo-reset` with `--confirm` + GCS prefix cleanup) with unit and Postgres integration tests.
+- Unit tests green with `-race` for `internal/evidence`, `internal/match`, and `cmd/migrate`.
+- Noted a pre-existing typo in `deploy/k8s/overlays/{prod,staging}/settings.env` (`CLOUDSQL_CONNECTION_NAME` path expansion; kept out of P17 scope and flagged for `p17-dev.md`).
+- Next: implement `cmd/record-service`, `cmd/dlq-handler`, run the full Docker `backend-test` + `backend-integration` suites and the `migrate import-store --dry-run` against a scratch copy of live `store.json`.
+- Implemented `backend/cmd/record-service` (`types.go`, `service.go`, `http.go`, `main.go`):
+  - Consumes `transcript.ready`, `transcript.cleaned`, `day.close` (scheduled keyed by Pub/Sub publish time; owner waits up to 30 min then marks missing chunks `FAILED_WAITING` and publishes cleaned objects to `day.ready`), and `analysis.ready`.
+  - Validates every proposal in code (`internal/evidence`) and matches customers in code (`internal/match`), persisting records, `demand_heatmap` (`Asia/Kolkata`, `all` + ISO week), `daily_summaries`, `reports` (`DAY`/`WEEK`/`MONTH`, `estimated=true`, Improvement Score), and `processing_runs` in one shop-scoped SQL transaction under `galla_record` forced RLS.
+  - Serves `/health`, `/healthz`, `POST /internal/v1/decisions/{approve|reject|approve-all-clear|select-customer|update-khata|mark-paid|set-demand-status|add-customer|add-customer-label}` (writing `audit_log`), and `GET /internal/v1/shops/{id}/mask-terms` behind `X-Internal-Token`.
+- Implemented `backend/cmd/dlq-handler` (`handler.go`, `main.go`): consumes all 7 `DLQ_*_SUBSCRIPTION` subscriptions, records ID/code/fingerprint-only rows in `failed_messages`, updates `audio_chunks`/`sessions` status to `FAILED_WAITING` or `CORRUPT`, auto-redrives `TEMPORARY` failures up to 3 times, provides operator CLI `dlq-handler redrive --id|--fingerprint`, and serves `/health` + `/healthz`.
+- **P17 verification (all green):**
+  - `docker compose --profile test run --rm --build backend-test` (Go 1.22, `-race`, `-cover`): all 24 packages pass, including monolith `cmd/server` (82.9%), `internal/evidence` (77.9%), `internal/match` (90.2%), `cmd/migrate`, `cmd/record-service`, and `cmd/dlq-handler`.
+  - `docker compose --profile test run --rm backend-integration` (Postgres 16, Pub/Sub emulator, `fake-gcs-server`): `cmd/record-service`, `cmd/migrate`, `cmd/dlq-handler`, `internal/db`, `internal/gcs`, and `internal/pubsub` all pass — including all 10 P15 internal API contract examples (`i01`–`i10`) validated against the frozen v4 JSON Schemas under `galla_record` RLS, rollback-on-error, idempotency, acted-on preservation, 30-min day-close timeout, and DLQ auto/manual redrive.
+  - Live scratch dry-run: copied `gs://build-with-gemini-516904-galla-data/store.json` into a temporary `/tmp` dir (removed on exit, never committed) and ran `migrate import-store --dry-run` → `dry-run: shops=1 users=1 shop_members=1 devices=2`.
+  - Verified `docker build --target service-static` succeeds for `record-service`, `dlq-handler`, and `migrate`, and `go vet` / `gofmt` are clean.
+- **P17 marked ✅ Done** in [execution-plan.md](execution-plan.md) and [p17-dev.md](p17-dev.md).

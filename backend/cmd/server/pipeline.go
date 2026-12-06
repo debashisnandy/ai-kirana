@@ -23,8 +23,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"log"
 	"os"
@@ -34,12 +32,13 @@ import (
 	"strings"
 	"time"
 
+	"voice-book-keeper/backend/internal/evidence"
 	"voice-book-keeper/backend/internal/llm"
 	"voice-book-keeper/backend/internal/store"
 )
 
 // MaxExcerptRunes limits a stored excerpt. Cut on a character boundary (D-3).
-const MaxExcerptRunes = 200
+const MaxExcerptRunes = evidence.MaxExcerptRunes
 
 // chunkRef is the part of a chunk that transcription needs.
 type chunkRef struct{ ID, Path, Codec string }
@@ -221,12 +220,9 @@ func (a *App) extractSession(ctx context.Context, text, lang string) (llm.Extrac
 	return ex, nil
 }
 
-// RecordID is the content-based ID of an extracted record: prefix-session-hash. The same record
-// in a re-run gets the same ID (idempotency); a different record never collides with an
-// approved one (D-23).
+// RecordID is the content-based ID of an extracted record: prefix-session-hash (D-23).
 func RecordID(prefix, sessionID string, parts ...string) string {
-	h := sha256.Sum256([]byte(strings.Join(parts, "\x1f")))
-	return prefix + "-" + sessionID + "-" + hex.EncodeToString(h[:6])
+	return evidence.RecordID(prefix, sessionID, parts...)
 }
 
 func amountKey(a *float64) string {
