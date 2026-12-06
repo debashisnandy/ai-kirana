@@ -19,7 +19,7 @@ import { Stamp } from "../../src/components/ui/Stamp";
 import { Stat } from "../../src/components/ui/Stat";
 import { useSession } from "../../src/features/auth/session";
 import { FailedJobNotice } from "../../src/features/dashboard/FailedJobNotice";
-import { processNow } from "../../src/features/processing/processNow";
+import { runProcessNow } from "../../src/features/processing/processNow";
 import { api } from "../../src/lib/client";
 import { config } from "../../src/lib/config";
 import { shopDate } from "../../src/lib/dates";
@@ -40,6 +40,20 @@ interface DashData {
   };
 }
 
+/**
+ * Empty-state rule for the Today's khata card (W6, R7). Contract: the
+ * "No khata entries yet today" sentence is honest only when the
+ * 12-dashboard call reports both no khata given today and nothing
+ * waiting for review; any other combination must show the figures.
+ * Errors: none. Side effects: none.
+ */
+export function shouldShowNoKhataToday(
+  totalKhataGivenToday: number,
+  needsReviewCount: number,
+): boolean {
+  return totalKhataGivenToday === 0 && needsReviewCount === 0;
+}
+
 /** Today screen (§8.2). */
 export default function Today(): React.JSX.Element {
   const { t } = useLanguage();
@@ -56,24 +70,24 @@ export default function Today(): React.JSX.Element {
   // invalidates dashboard/review/dues like the header button (§8.3).
   const onRetry = useCallback(() => {
     setRetryBusy(true);
-    processNow(api, shopId, date)
-      .then((r) => {
-        toast.success(
-          t("process.result", {
-            state: r.triggerProcessing.state,
-            message: r.triggerProcessing.message ?? "",
-          }),
-        );
-        if (r.triggerProcessing.state === "DONE") {
-          void qc.invalidateQueries({ queryKey: ["dashboard"] });
-          void qc.invalidateQueries({ queryKey: ["review"] });
-          void qc.invalidateQueries({ queryKey: ["dues"] });
-        }
-      })
-      .catch((e: Error) =>
-        toast.error(t("process.failed", { error: e.message })),
-      )
-      .finally(() => setRetryBusy(false));
+    void runProcessNow({
+      api,
+      shopId,
+      date,
+      pendingMessage: t("process.pendingUpload"),
+      resultMessage: (r) =>
+        t("process.result", {
+          state: r.triggerProcessing.state,
+          message: r.triggerProcessing.message ?? "",
+        }),
+      failedMessage: (error) => t("process.failed", { error }),
+      toast,
+      invalidateOnDone: () => {
+        void qc.invalidateQueries({ queryKey: ["dashboard"] });
+        void qc.invalidateQueries({ queryKey: ["review"] });
+        void qc.invalidateQueries({ queryKey: ["dues"] });
+      },
+    }).finally(() => setRetryBusy(false));
   }, [shopId, date, t, toast, qc]);
   const health = useQuery({
     queryKey: ["healthz"],
@@ -181,22 +195,62 @@ export default function Today(): React.JSX.Element {
                 style={{
                   fontFamily: font("body", 700),
                   fontSize: fs[14],
-                  color: color.credit,
+                  color: color.text,
                   textDecorationLine: "underline",
                 }}
               >
                 {t("dash.openKhata")}
               </Text>
             </Pressable>
-            <Text
-              style={{
-                fontFamily: font("body", 500),
-                fontSize: fs[14],
-                color: color.textMuted,
-              }}
-            >
-              {t("dash.noKhataToday")}
-            </Text>
+            {shouldShowNoKhataToday(
+              d.totalKhataGivenToday,
+              d.needsReviewCount,
+            ) ? (
+              <Text
+                testID="today-khata-empty"
+                style={{
+                  fontFamily: font("body", 500),
+                  fontSize: fs[14],
+                  color: color.textMuted,
+                }}
+              >
+                {t("dash.noKhataToday")}
+              </Text>
+            ) : (
+              <View style={{ gap: space[2] }}>
+                <Text
+                  testID="today-khata-credit"
+                  style={{
+                    fontFamily: font("mono", 600),
+                    fontSize: fs[14],
+                    color: color.text,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {t("dash.creditTotal", {
+                    amount: formatINR(d.totalKhataGivenToday),
+                  })}
+                </Text>
+                {d.needsReviewCount > 0 ? (
+                  <Pressable
+                    accessibilityRole="link"
+                    testID="today-khata-review-link"
+                    onPress={() => router.push("/(shop)/review" as never)}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: font("body", 700),
+                        fontSize: fs[14],
+                        color: color.text,
+                        textDecorationLine: "underline",
+                      }}
+                    >
+                      {t("dash.needsReview")}: {d.needsReviewCount}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
           </View>
           <View
             style={{

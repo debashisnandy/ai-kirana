@@ -57,6 +57,8 @@ const en: Dict = {
   "process.running": "Processing…",
   "process.result": "Processing {state}: {message}",
   "process.failed": "Process Now failed: {error}",
+  "process.pendingUpload":
+    "Chunks are still uploading — wait until they finish, then Process Now.",
   "common.view": "View",
   "common.sure": "sure",
   "common.needsReview": "Needs Review",
@@ -323,6 +325,8 @@ const bn: Dict = {
   "process.running": "প্রসেস হচ্ছে…",
   "process.result": "প্রসেস {state}: {message}",
   "process.failed": "এখন প্রসেস ব্যর্থ: {error}",
+  "process.pendingUpload":
+    "অংশগুলো এখনও আপলোড হচ্ছে — শেষ হলে তারপর এখন প্রসেস করুন।",
   "common.view": "দেখুন",
   "common.sure": "নিশ্চিত",
   "common.needsReview": "যাচাই দরকার",
@@ -580,6 +584,8 @@ const hi: Dict = {
   "process.running": "प्रोसेस हो रहा है…",
   "process.result": "प्रोसेस {state}: {message}",
   "process.failed": "अभी प्रोसेस विफल: {error}",
+  "process.pendingUpload":
+    "हिस्से अभी अपलोड हो रहे हैं — पूरे होने के बाद प्रोसेस करें।",
   "common.view": "देखें",
   "common.sure": "sure",
   "common.needsReview": "समीक्षा चाहिए",
