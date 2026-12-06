@@ -111,3 +111,47 @@ func TestRecordIDDeterministic(t *testing.T) {
 		t.Fatalf("unexpected ids: %q %q %q", a, b, c)
 	}
 }
+
+func TestBuildLineIndex_MultiChunkQualification(t *testing.T) {
+	ts := []CleanTranscript{
+		{
+			SessionID: "sess-1",
+			ChunkID:   "ch-1",
+			Lines: []CleanLine{
+				{ID: "L0001", Speaker: "A", Role: "shopkeeper", Text: "Ramesh ji 450 rupay likh diya", StartSec: 1, EndSec: 4, Label: "BUSINESS"},
+				{ID: "L0002", Speaker: "B", Role: "customer", Text: "Pepsodent hai kya", StartSec: 5, EndSec: 7, Label: "BUSINESS"},
+			},
+		},
+		{
+			SessionID: "sess-2",
+			ChunkID:   "ch-2",
+			Lines: []CleanLine{
+				{ID: "L0001", Speaker: "A", Role: "shopkeeper", Text: "Suresh bhai 300 rupay jama", StartSec: 2, EndSec: 5, Label: "BUSINESS"},
+			},
+		},
+	}
+	idx, err := BuildLineIndex(ts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Plain L0001 is ambiguous across ch-1 and ch-2, so it must be rejected.
+	if _, err := CheckLines(idx, []string{"L0001"}, "Ramesh ji 450 rupay"); err == nil {
+		t.Fatal("expected ambiguous plain line ID L0001 to be rejected")
+	}
+	// Qualified IDs resolve to the exact chunk and session.
+	ev1, err := CheckLines(idx, []string{QualifiedLineID("ch-1", "L0001")}, "Ramesh ji 450 rupay")
+	if err != nil || ev1.SessionID != "sess-1" {
+		t.Fatalf("ch-1:L0001 got %+v err=%v", ev1, err)
+	}
+	ev2, err := CheckLines(idx, []string{QualifiedLineID("ch-2", "L0001")}, "Suresh bhai 300 rupay")
+	if err != nil || ev2.SessionID != "sess-2" {
+		t.Fatalf("ch-2:L0001 got %+v err=%v", ev2, err)
+	}
+	if !HasConfirmingLine(idx, "ch-2:L0001") {
+		t.Fatal("expected qualified shopkeeper line ch-2:L0001 to confirm")
+	}
+	// Unique plain ID L0002 still works both plain and qualified.
+	if _, err := CheckLines(idx, []string{"L0002"}, "Pepsodent hai kya"); err != nil {
+		t.Fatalf("unique plain L0002 failed: %v", err)
+	}
+}

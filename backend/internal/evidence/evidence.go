@@ -213,21 +213,46 @@ type IndexedLine struct {
 // LineIndex maps line ID -> IndexedLine across all clean transcripts of a shop day.
 type LineIndex map[string]IndexedLine
 
-// BuildLineIndex indexes every line of the given clean transcripts by line ID.
+// QualifiedLineID names a line uniquely within a shop day: voice-service numbers lines L0001…
+// again in every chunk, so a day with several chunks repeats plain IDs (P19).
+func QualifiedLineID(chunkID, lineID string) string {
+	if chunkID == "" {
+		return lineID
+	}
+	return chunkID + ":" + lineID
+}
+
+// BuildLineIndex indexes every line of the given clean transcripts by its qualified ID
+// ("<chunk>:<line>") and, when the plain line ID is unique across the day, by the plain ID too.
+// A plain ID that appears in more than one chunk is ambiguous and is not indexed, so a proposal
+// citing it is rejected rather than matched to the wrong chunk.
 func BuildLineIndex(ts []CleanTranscript) (LineIndex, error) {
 	idx := make(LineIndex)
+	ambiguous := map[string]bool{}
 	for _, t := range ts {
 		for _, l := range t.Lines {
 			if strings.TrimSpace(l.ID) == "" {
 				return nil, fmt.Errorf("evidence: empty line id in session %s", t.SessionID)
 			}
-			idx[l.ID] = IndexedLine{
+			il := IndexedLine{
 				Line:           l,
 				SessionID:      t.SessionID,
 				ChunkID:        t.ChunkID,
 				ChunkStartedAt: t.StartedAt,
 			}
+			if q := QualifiedLineID(t.ChunkID, l.ID); q != l.ID {
+				idx[q] = il
+			}
+			if prev, seen := idx[l.ID]; seen && prev.ChunkID != t.ChunkID {
+				ambiguous[l.ID] = true
+			}
+			if !ambiguous[l.ID] {
+				idx[l.ID] = il
+			}
 		}
+	}
+	for id := range ambiguous {
+		delete(idx, id)
 	}
 	return idx, nil
 }

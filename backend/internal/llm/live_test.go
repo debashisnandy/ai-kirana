@@ -22,6 +22,7 @@ package llm_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -30,6 +31,7 @@ import (
 	"time"
 
 	"voice-book-keeper/backend/internal/config"
+	"voice-book-keeper/backend/internal/evidence"
 	"voice-book-keeper/backend/internal/fixtures"
 	"voice-book-keeper/backend/internal/gemini"
 	"voice-book-keeper/backend/internal/llm"
@@ -188,4 +190,117 @@ func describeKhata(ks []llm.Khata) []string {
 		out = append(out, k.CustomerName+" "+k.Type+" "+fmtAmount(k.Amount))
 	}
 	return out
+}
+
+func describeDayKhata(ks []llm.DayKhata) []string {
+	out := make([]string, 0, len(ks))
+	for _, k := range ks {
+		out = append(out, k.SpokenName+" "+k.Type+" "+fmtAmount(k.Amount)+" lines="+strings.Join(k.LineIDs, ","))
+	}
+	return out
+}
+
+// TestLive_GoldenFixtures_ExtractDayMatchesExpected verifies the P19 v4 day-analysis extraction
+// (line_ids + confirming_line_id + evidence.CheckLines) stays at 4/4 on the golden fixtures.
+func TestLive_GoldenFixtures_ExtractDayMatchesExpected(t *testing.T) {
+	c := liveClient(t)
+	p := llm.Gemini{C: c}
+	for _, fx := range fixtures.All() {
+		fx := fx
+		t.Run(fx.Name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+			defer cancel()
+
+			lines := make([]evidence.CleanLine, 0, len(fx.Lines))
+			for i, l := range fx.Lines {
+				lines = append(lines, evidence.CleanLine{
+					ID:       fmt.Sprintf("L%04d", i+1),
+					Speaker:  l.Speaker,
+					Role:     l.Role,
+					Text:     l.Text,
+					StartSec: float64(i * 3),
+					EndSec:   float64(i*3 + 3),
+					Label:    "BUSINESS",
+				})
+			}
+			ct := []evidence.CleanTranscript{{
+				SessionID: "sess-" + fx.Name,
+				ChunkID:   "ch-" + fx.Name,
+				Language:  fx.Language,
+				Lines:     lines,
+			}}
+			idx, err := evidence.BuildLineIndex(ct)
+			if err != nil {
+				t.Fatalf("build line index: %v", err)
+			}
+			day := llm.BuildDay(ct)
+
+			got, err := p.ExtractDay(ctx, day, fx.Language, llm.Hints{})
+			if err != nil {
+				t.Fatalf("extract day: %v", err)
+			}
+
+			for i, g := range got.Khata {
+				if _, err := evidence.CheckLines(idx, g.LineIDs, g.Words); err != nil {
+					t.Errorf("khata[%d] failed evidence.CheckLines: %v", i, err)
+				}
+			}
+			for i, g := range got.Demand {
+				if _, err := evidence.CheckLines(idx, g.LineIDs, g.Words); err != nil {
+					t.Errorf("demand[%d] failed evidence.CheckLines: %v", i, err)
+				}
+			}
+			for i, g := range got.Feedback {
+				if _, err := evidence.CheckLines(idx, g.LineIDs, g.Words); err != nil {
+					t.Errorf("feedback[%d] failed evidence.CheckLines: %v", i, err)
+				}
+			}
+
+			used := make([]bool, len(got.Khata))
+			for _, w := range fx.Expected.Khata {
+				found := false
+				for i, g := range got.Khata {
+					if !used[i] && g.Type == w.Type && nameMatches(g.SpokenName, w.CustomerName) && amountMatches(g.Amount, w.Amount) {
+						used[i], found = true, true
+						t.Logf("v4 khata ok: %s %s %s (spoken=%q lines=%v confirm=%q conf=%.2f)",
+							w.CustomerName, w.Type, fmtAmount(w.Amount), g.SpokenName, g.LineIDs, g.ConfirmingLineID, g.Confidence)
+						break
+					}
+				}
+				if !found {
+					t.Errorf("missing khata: %s %s %s; got %+v", w.CustomerName, w.Type, fmtAmount(w.Amount), describeDayKhata(got.Khata))
+				}
+			}
+			for i, g := range got.Khata {
+				if !used[i] {
+					t.Errorf("extra khata record: %q %s %s words %q", g.SpokenName, g.Type, fmtAmount(g.Amount), g.Words)
+				}
+			}
+
+			for _, w := range fx.Expected.Demand {
+				found := false
+				for _, g := range got.Demand {
+					if strings.EqualFold(strings.TrimSpace(g.ItemName), w.ItemName) || strings.Contains(strings.ToLower(g.ItemName), strings.ToLower(w.ItemName)) {
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Errorf("missing demand %q; got %+v", w.ItemName, got.Demand)
+				}
+			}
+			for _, w := range fx.Expected.Feedback {
+				found := false
+				for _, g := range got.Feedback {
+					if g.Category == w.Category && g.Sentiment == w.Sentiment {
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Errorf("missing feedback %s/%s; got %+v", w.Category, w.Sentiment, got.Feedback)
+				}
+			}
+		})
+	}
 }
