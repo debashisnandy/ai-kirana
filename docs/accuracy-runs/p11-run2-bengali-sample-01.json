@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-05",
+  "job": {
+    "date": "2026-12-05",
+    "finishedAt": "2026-12-06T11:25:13.324034924Z",
+    "id": "job-31",
+    "message": "Processed 1 session(s) (mock=false)",
+    "processedChunks": 1,
+    "shopId": "shop-c57d64faaf61",
+    "stage": "report",
+    "startedAt": "2026-12-06T11:25:03.636088629Z",
+    "state": "DONE",
+    "totalChunks": 1
+  },
+  "sessions": [
+    {
+      "audioChunkIds": [
+        "chunk-16"
+      ],
+      "date": "2026-12-05",
+      "deviceId": "sample-uploader",
+      "excerptAudioPath": null,
+      "id": "sess-17",
+      "language": "bn-IN",
+      "shopId": "shop-c57d64faaf61",
+      "status": "DONE",
+      "transcript": "[A/shopkeeper] মিত্রবাবু আজকে 500 টাকা দিয়ে গেল\n[A/shopkeeper] শ্যামবাবু বলেছে 300 টাকা দুদিন পর দেবে\n[A/shopkeeper] এবারে নুনটা ভালো আসেনি, damaged এসেছে\n[A/shopkeeper] আরে রমেশ কাকা তুমি কেমন আছো? বাড়িতে সব ঠিকঠাক চলছে তো?"
+    }
+  ],
+  "khata": [
+    {
+      "amount": 300,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:25:13Z",
+      "customer": {
+        "id": "cust-33",
+        "name": "শ্যামবাবু",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": "দুদিন পর দেবে",
+      "excerpt": "শ্যামবাবু বলেছে 300 টাকা দুদিন পর দেবে",
+      "id": "khata-sess-17-7d41d79d2cbb",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-17",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    },
+    {
+      "amount": 500,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:25:13Z",
+      "customer": {
+        "id": "cust-32",
+        "name": "মিত্রবাবু",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "মিত্রবাবু আজকে 500 টাকা দিয়ে গেল",
+      "id": "khata-sess-17-e361a4c2f59e",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-17",
+      "shopId": "shop-c57d64faaf61",
+      "type": "PAYMENT"
+    }
+  ],
+  "demand": [],
+  "feedback": [
+    {
+      "category": "QUALITY",
+      "confidence": 0.8,
+      "createdAt": "2026-12-06T11:25:13Z",
+      "excerpt": "এবারে নুনটা ভালো আসেনি, damaged এসেছে",
+      "id": "fb-sess-17-19f88ef2bf19",
+      "needsReview": false,
+      "sentiment": "NEGATIVE",
+      "sessionId": "sess-17",
+      "shopId": "shop-c57d64faaf61",
+      "text": "The salt received was of poor quality and damaged."
+    }
+  ]
+}

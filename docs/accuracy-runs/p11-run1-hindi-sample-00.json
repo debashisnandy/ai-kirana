@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-02",
+  "job": null,
+  "sessions": [
+    {
+      "audioChunkIds": [
+        "chunk-1"
+      ],
+      "date": "2026-12-02",
+      "deviceId": "sample-uploader",
+      "excerptAudioPath": null,
+      "id": "sess-2",
+      "language": "hi-IN",
+      "shopId": "shop-c57d64faaf61",
+      "status": "DONE",
+      "transcript": "[A/shopkeeper] Gupta ji ka pachaas paisa pending hai.\n[A/shopkeeper] Mishra ji ne aaj ek sau rupaye ka payment kiya hai.\n[A/shopkeeper] Methi ka stock is baar achha nahi aaya hai.\n[A/shopkeeper] Pepsodent ka naya stock aa gaya hai.\n[A/shopkeeper] Chaudhary babu ka ek sau rupaye pending hai."
+    }
+  ],
+  "khata": [
+    {
+      "amount": null,
+      "confidence": 0.3,
+      "confirmed": false,
+      "createdAt": "2026-12-06T10:56:07Z",
+      "customer": {
+        "id": "cust-4",
+        "name": "Mishra ji",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "Mishra ji ne aaj ek sau rupaye ka payment kiya hai.",
+      "id": "khata-sess-2-b48113cb7a4a",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-2",
+      "shopId": "shop-c57d64faaf61",
+      "type": "PAYMENT"
+    }
+  ],
+  "demand": [],
+  "feedback": []
+}

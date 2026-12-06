@@ -57,7 +57,8 @@ Enterprise "Who owes me money?" in Hindi/Bengali and gets a grounded answer.
 | P6 follow-up: sessions end with the account | ✅ Done — merged to main (`fabea65`): a token works only while its user, shop and role are live; all backend tests pass | [p6-dev.md](p6-dev.md) "Follow-up" |
 | P9 Identity Platform and deploy configuration | ✅ Done — merged (`234cc1c`); applied live in P10 (Identity Platform, Google provider, Auth keys, agent secret wiring) | [p9-dev.md](p9-dev.md), [first-deploy.md](first-deploy.md) |
 | P10 Provision and deploy | ✅ Done — `galla-api-00002-g75` / `galla-web-00002-pgs` live in `asia-south1`; smoke green, `/health` → `mock:false, gemini:google`; judge shop `shop-c57d64faaf61` survives a new revision; fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** (no Google owner has signed up yet; P12 needs it) | [first-deploy.md](first-deploy.md) |
-| P11–P14 | ⏳ This plan (§6) | |
+| P11 Live Gemini validation | ✅ Done — ≥ 3/4 real clips pass in every deployed run (4/4, 3/4, verifier 4/4); native-script transcripts; audio model → `gemini-3.5-flash`, tuned prompts (`3a9367d`), live on `galla-api-00003-dpf` | [docs/accuracy.md](docs/accuracy.md), [p11-dev.md](p11-dev.md) |
+| P12–P14 | ⏳ This plan (§6) | P12 waits for U7 |
 
 ### 1.3 Facts every phase must know (found 6 Dec)
 
@@ -574,6 +575,8 @@ revision.
 
 ### P11 — Live Gemini validation
 
+**Status: ✅ Done (6 Dec 2026)** — gate met on Cloud Run (`galla-api-00003-dpf`, image `3a9367d7cb0f`): run 2 4/4, run 3 3/4, independent verifier 4/4; golden fixtures 4/4 live. Baseline on the P10 build was 2/4 (`gemini-3.5-flash-lite` romanized every clip), so the audio model was switched to `gemini-3.5-flash` (Terraform default) and the prompts tuned. Open: shopkeeper-spoken feedback is flaky (§7 2b). Hand-off: [p11-dev.md](p11-dev.md), [docs/accuracy.md](docs/accuracy.md).
+
 **Lane A · Depends on:** P10b · **Time box:** 45 min (parallel with P12)
 
 **Goal.** Measured evidence that live Gemini transcribes and extracts our recordings.
@@ -659,6 +662,8 @@ Terraform; iOS recording status as verified.
 2a. Backend: accept Hindi/Bengali number words ("सौ", "তিনশো") in the amount evidence check
     (`AmountInText`), so amounts spoken as words are not shown as "amount unclear"
     (`audio-sample/hindi-sample-01.mp3`).
+2b. Extraction: name the shopkeeper's own stock-quality notes in the feedback rule; the methi note in
+    `hindi-sample-00` was missed in 1 of 5 P11 runs (docs/accuracy.md).
 3. Narrow `roles/aiplatform.user` to a custom role with `aiplatform.endpoints.predict` for
    `galla-api` and `galla-agent` (after the first green smoke).
 4. Agent per owner: map the Gemini Enterprise user to their shop instead of one `AGENT_SHOP_ID`.

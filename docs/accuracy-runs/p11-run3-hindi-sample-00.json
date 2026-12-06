@@ -1,0 +1,97 @@
+{
+  "date": "2026-12-02",
+  "job": {
+    "date": "2026-12-02",
+    "finishedAt": "2026-12-06T11:25:34.787483762Z",
+    "id": "job-34",
+    "message": "Processed 1 session(s) (mock=false)",
+    "processedChunks": 1,
+    "shopId": "shop-c57d64faaf61",
+    "stage": "report",
+    "startedAt": "2026-12-06T11:25:24.85961759Z",
+    "state": "DONE",
+    "totalChunks": 1
+  },
+  "sessions": [
+    {
+      "audioChunkIds": [
+        "chunk-1"
+      ],
+      "date": "2026-12-02",
+      "deviceId": "sample-uploader",
+      "excerptAudioPath": null,
+      "id": "sess-2",
+      "language": "hi-IN",
+      "shopId": "shop-c57d64faaf61",
+      "status": "DONE",
+      "transcript": "[A/shopkeeper] गुप्ता जी का 50 पैसा pending है\n[A/shopkeeper] मिश्रा जी ने आज 100 रुपए का payment किया है\n[A/shopkeeper] अ मेथी का stock इस बार अच्छा नहीं आया है\n[A/shopkeeper] Pepsodent का नया stock आ गया है\n[A/shopkeeper] चौधरी बाबू का 100 रुपया pending है"
+    }
+  ],
+  "khata": [
+    {
+      "amount": 100,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:25:34Z",
+      "customer": {
+        "id": "cust-23",
+        "name": "मिश्रा जी",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "मिश्रा जी ने आज 100 रुपए का payment किया है",
+      "id": "khata-sess-2-f708b976fbbb",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-2",
+      "shopId": "shop-c57d64faaf61",
+      "type": "PAYMENT"
+    },
+    {
+      "amount": null,
+      "confidence": 0.3,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:25:34Z",
+      "customer": {
+        "id": "cust-22",
+        "name": "गुप्ता जी",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "गुप्ता जी का 50 पैसा pending है",
+      "id": "khata-sess-2-b66dc5f40fad",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-2",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    },
+    {
+      "amount": 100,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:25:34Z",
+      "customer": {
+        "id": "cust-24",
+        "name": "चौधरी बाबू",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "चौधरी बाबू का 100 रुपया pending है",
+      "id": "khata-sess-2-09ff6c22d1d2",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-2",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    }
+  ],
+  "demand": [],
+  "feedback": []
+}

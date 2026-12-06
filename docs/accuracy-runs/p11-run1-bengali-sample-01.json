@@ -1,0 +1,78 @@
+{
+  "date": "2026-12-05",
+  "job": null,
+  "sessions": [
+    {
+      "audioChunkIds": [
+        "chunk-16"
+      ],
+      "date": "2026-12-05",
+      "deviceId": "sample-uploader",
+      "excerptAudioPath": null,
+      "id": "sess-17",
+      "language": "bn-IN",
+      "shopId": "shop-c57d64faaf61",
+      "status": "DONE",
+      "transcript": "[A/shopkeeper] Mitro babu ajke 500 taka diye galo.\n[A/shopkeeper] Shyam babu boleche 300 taka dudin por debe.\n[A/shopkeeper] Ebare nun ta bhalo aseni damaged esheche.\n[A/shopkeeper] Are Ramesh kaka tumi kemon acho?\n[A/shopkeeper] Barite sob thik thak cholche to?"
+    }
+  ],
+  "khata": [
+    {
+      "amount": 500,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T10:56:37Z",
+      "customer": {
+        "id": "cust-19",
+        "name": "Mitro babu",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "Mitro babu ajke 500 taka diye galo.",
+      "id": "khata-sess-17-4f16a42743e9",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-17",
+      "shopId": "shop-c57d64faaf61",
+      "type": "PAYMENT"
+    },
+    {
+      "amount": 300,
+      "confidence": 0.9,
+      "confirmed": false,
+      "createdAt": "2026-12-06T10:56:37Z",
+      "customer": {
+        "id": "cust-20",
+        "name": "Shyam babu",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": "will pay in two days",
+      "excerpt": "Shyam babu boleche 300 taka dudin por debe.",
+      "id": "khata-sess-17-4d0de8db17ec",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-17",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    }
+  ],
+  "demand": [],
+  "feedback": [
+    {
+      "category": "QUALITY",
+      "confidence": 0.9,
+      "createdAt": "2026-12-06T10:56:37Z",
+      "excerpt": "Ebare nun ta bhalo aseni damaged esheche.",
+      "id": "fb-sess-17-ec476e9cde59",
+      "needsReview": false,
+      "sentiment": "NEGATIVE",
+      "sessionId": "sess-17",
+      "shopId": "shop-c57d64faaf61",
+      "text": "The salt received was of poor quality and damaged."
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-04",
+  "job": null,
+  "sessions": [
+    {
+      "audioChunkIds": [
+        "chunk-9"
+      ],
+      "date": "2026-12-04",
+      "deviceId": "sample-uploader",
+      "excerptAudioPath": null,
+      "id": "sess-10",
+      "language": "bn-IN",
+      "shopId": "shop-c57d64faaf61",
+      "status": "DONE",
+      "transcript": "[A/shopkeeper] Ramesh er 500 taka baki.\n[A/shopkeeper] Sam 40 taka aj diye gelo.\n[A/shopkeeper] Montu Kaku 50 taka debe kal ke.\n[A/shopkeeper] Pasher flater Rahul 30 taka toothpaste nilo.\n[A/shopkeeper] Pepsodent er stock ta ses hoye gelo ajke."
+    }
+  ],
+  "khata": [
+    {
+      "amount": 50,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T10:56:26Z",
+      "customer": {
+        "id": "cust-14",
+        "name": "Montu Kaku",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "Montu Kaku 50 taka debe kal ke.",
+      "id": "khata-sess-10-3140d7b434cd",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    },
+    {
+      "amount": 500,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T10:56:26Z",
+      "customer": {
+        "id": "cust-12",
+        "name": "Ramesh",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "Ramesh er 500 taka baki.",
+      "id": "khata-sess-10-9540069b785f",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    },
+    {
+      "amount": 40,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T10:56:26Z",
+      "customer": {
+        "id": "cust-13",
+        "name": "Sam",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "Sam 40 taka aj diye gelo.",
+      "id": "khata-sess-10-4e2cf54c84a1",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "type": "PAYMENT"
+    },
+    {
+      "amount": 30,
+      "confidence": 0.9,
+      "confirmed": false,
+      "createdAt": "2026-12-06T10:56:26Z",
+      "customer": {
+        "id": "cust-15",
+        "name": "Rahul",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "Pasher flater Rahul 30 taka toothpaste nilo.",
+      "id": "khata-sess-10-5f38f13fc317",
+      "items": [
+        {
+          "name": "toothpaste",
+          "quantity": "",
+          "unitPrice": null
+        }
+      ],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    }
+  ],
+  "demand": [
+    {
+      "confidence": 0.9,
+      "count": 1,
+      "excerpt": "Pepsodent er stock ta ses hoye gelo ajke.",
+      "firstSeenAt": "2026-12-06T10:56:26Z",
+      "id": "dem-sess-10-26e466582de8",
+      "itemName": "toothpaste",
+      "lastSeenAt": "2026-12-06T10:56:26Z",
+      "needsReview": false,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "status": "OPEN"
+    }
+  ],
+  "feedback": []
+}

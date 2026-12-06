@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-04",
+  "job": {
+    "date": "2026-12-04",
+    "finishedAt": "2026-12-06T11:25:59.91146131Z",
+    "id": "job-36",
+    "message": "Processed 1 session(s) (mock=false)",
+    "processedChunks": 1,
+    "shopId": "shop-c57d64faaf61",
+    "stage": "report",
+    "startedAt": "2026-12-06T11:25:49.691812869Z",
+    "state": "DONE",
+    "totalChunks": 1
+  },
+  "sessions": [
+    {
+      "audioChunkIds": [
+        "chunk-9"
+      ],
+      "date": "2026-12-04",
+      "deviceId": "sample-uploader",
+      "excerptAudioPath": null,
+      "id": "sess-10",
+      "language": "bn-IN",
+      "shopId": "shop-c57d64faaf61",
+      "status": "DONE",
+      "transcript": "[A/shopkeeper] রমেশের 500 টাকা বাকি\n[A/shopkeeper] শ্যাম 40 টাকা আজ দিয়ে গেল\n[A/shopkeeper] মন্টু কাকু 50 টাকা দেবে কালকে\n[A/shopkeeper] পাশের ফ্ল্যাটের রাহুল 30 টাকার টুথপেস্ট নিল\n[A/shopkeeper] পেপসোডেন্টের স্টকটা শেষ হয়ে গেল আজকে"
+    }
+  ],
+  "khata": [
+    {
+      "amount": 40,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:25:59Z",
+      "customer": {
+        "id": "cust-28",
+        "name": "শ্যাম",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "শ্যাম 40 টাকা আজ দিয়ে গেল",
+      "id": "khata-sess-10-b8593f667208",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "type": "PAYMENT"
+    },
+    {
+      "amount": 50,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:25:59Z",
+      "customer": {
+        "id": "cust-29",
+        "name": "মন্টু কাকু",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "মন্টু কাকু 50 টাকা দেবে কালকে",
+      "id": "khata-sess-10-33c79dce1368",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    },
+    {
+      "amount": 500,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:25:59Z",
+      "customer": {
+        "id": "cust-27",
+        "name": "রমেশ",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "রমেশের 500 টাকা বাকি",
+      "id": "khata-sess-10-6c3a1b5fd40e",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    },
+    {
+      "amount": 30,
+      "confidence": 0.8,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:25:59Z",
+      "customer": {
+        "id": "cust-30",
+        "name": "রাহুল",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "পাশের ফ্ল্যাটের রাহুল 30 টাকার টুথপেস্ট নিল",
+      "id": "khata-sess-10-0e797c7f62fa",
+      "items": [
+        {
+          "name": "toothpaste",
+          "quantity": "",
+          "unitPrice": null
+        }
+      ],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    }
+  ],
+  "demand": [
+    {
+      "confidence": 1,
+      "count": 1,
+      "excerpt": "পেপসোডেন্টের স্টকটা শেষ হয়ে গেল আজকে",
+      "firstSeenAt": "2026-12-06T11:25:59Z",
+      "id": "dem-sess-10-6d340eefefb9",
+      "itemName": "Pepsodent",
+      "lastSeenAt": "2026-12-06T11:25:59Z",
+      "needsReview": false,
+      "sessionId": "sess-10",
+      "shopId": "shop-c57d64faaf61",
+      "status": "OPEN"
+    }
+  ],
+  "feedback": []
+}
