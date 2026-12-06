@@ -54,9 +54,11 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     p.add_argument("--location", default="asia-south1")
     p.add_argument("--staging-bucket", required=True, help="gs://bucket for the Agent Engine package")
     p.add_argument("--api-url", required=True, help="Cloud Run URL of the Galla API")
-    p.add_argument("--email", default="owner@mondal.store", help="service login of the agent")
+    # No defaults (execution-plan v3 P6): there is no default account; pass the backend's
+    # AGENT_EMAIL and the shop id it may read (AGENT_SHOP_ID).
+    p.add_argument("--email", required=True, help="the agent's service login (backend AGENT_EMAIL)")
     p.add_argument("--password-secret", default="galla-agent-password", help="Secret Manager secret id")
-    p.add_argument("--shop-id", default="shop-1")
+    p.add_argument("--shop-id", required=True, help="shop the agent answers for (backend AGENT_SHOP_ID)")
     p.add_argument("--model", default="gemini-3.5-flash")
     p.add_argument("--display-name", default="Galla Assistant")
     p.add_argument("--dry-run", action="store_true", help="print the plan, deploy nothing")

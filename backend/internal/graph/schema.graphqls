@@ -26,7 +26,11 @@ type CustomerDue { customer: Customer! totalDue: Float! lastEntryAt: DateTime en
 type JobStatus { id: ID! shopId: ID! date: Date! state: JobState! stage: String processedChunks: Int! totalChunks: Int! message: String startedAt: DateTime finishedAt: DateTime }
 type ChatMessage { id: ID! shopId: ID! role: String! content: String! language: String citedSessionIds: [ID!]! createdAt: DateTime! }
 type AuthPayload { token: String! shop: Shop! expiresAt: DateTime! }
-type User { id: ID! email: String! shopId: ID! }
+enum Role { OWNER AGENT }
+type User { id: ID! email: String! shopId: ID! role: Role! }
+enum GoogleSignInStatus { SIGNED_IN NEEDS_REGISTRATION }
+type GoogleSignInResult { status: GoogleSignInStatus! auth: AuthPayload email: String! displayName: String }
+input RegisterShopInput { shopName: String! ownerName: String! preferredLanguage: String! timezone: String }
 type Query {
   me: User
   shop(id: ID!): Shop
@@ -50,6 +54,8 @@ type Query {
 input UpdateShopInput { name: String ownerName: String preferredLanguage: String timezone: String }
 type Mutation {
   login(email: String!, password: String!): AuthPayload!
+  signInWithGoogle(idToken: String!): GoogleSignInResult!
+  registerShop(idToken: String!, input: RegisterShopInput!): AuthPayload!
   registerDevice(shopId: ID!, label: String!): Device!
   createUploadSession(deviceId: ID!): ID!
   markKhataPaid(khataEntryId: ID!, amount: Float): KhataEntry!

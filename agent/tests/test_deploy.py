@@ -15,6 +15,10 @@ DEPLOY = [
     "gs://galla-staging",
     "--api-url",
     "https://api.run.app/",
+    "--email",
+    "agent@example.test",
+    "--shop-id",
+    "shop-test",
     "--dry-run",
 ]
 ENGINE = "projects/galla-demo-123/locations/asia-south1/reasoningEngines/42"
@@ -155,3 +159,15 @@ def test_upsert_list_error_hides_token():
         with pytest.raises(RuntimeError) as e:
             R.upsert(h, _URL, _body(), "secret-token", "galla-demo-123")
     assert "500" in str(e.value) and "secret-token" not in str(e.value)
+
+
+def test_email_and_shop_have_no_default(capsys):
+    """v3 P6: there is no default account, so the agent login and shop must be passed."""
+    for flag in ("--email", "--shop-id"):
+        i = DEPLOY.index(flag)
+        try:
+            D.parse_args(DEPLOY[:i] + DEPLOY[i + 2 :])
+        except SystemExit as e:
+            assert e.code == 2
+        else:
+            raise AssertionError(f"{flag} has a default")

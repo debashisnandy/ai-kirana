@@ -18,7 +18,7 @@
  * Exposed on localhost:
  *   Frontend  http://localhost:5173
  *   Backend   http://localhost:8080  (/healthz, /graphql, /api/upload/chunk)
- *   Login     owner@mondal.store / demo1234
+ *   Sign-in   no default account: scripts/dev-signup.sh <email> "<shop name>"
  *
  * No dependencies — Node 18+ only. Docker with Compose v2 required.
  */
@@ -96,7 +96,7 @@ async function up() {
   console.log("\nVoice Book Keeper is up (Docker):");
   console.log(`  Frontend  ${FRONTEND_URL}   ← open this in your browser`);
   console.log(`  Backend   ${BACKEND_URL}/graphql`);
-  console.log("  Login     owner@mondal.store / demo1234");
+  console.log('  Sign-in   no default account: scripts/dev-signup.sh <email> "<shop name>"');
   console.log("\nStop:  node start.js down    Logs:  node start.js logs    Tests:  node start.js test");
 }
 

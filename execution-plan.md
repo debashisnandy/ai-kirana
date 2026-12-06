@@ -1,387 +1,681 @@
-# Galla AI — Hackathon Execution Plan (local-first, Terraform at the end)
+# Galla AI — Execution Plan v3 (Google sign-up, no default accounts, cloud deploy)
+
+> **How to use this file.** Each phase in §6 is a self-contained work order for one agent that has
+> no other context. An agent reads **§1–§5 (shared context, about 5 minutes)** and then **only its
+> own phase**. A phase lists what it may change, what it must not touch, its tests, its exit gate
+> and what to report. If a phase needs something that is not written here, the agent stops and
+> asks; it does not guess.
 
 | Item | Value |
 |---|---|
-| Deadline | Submission ~24 hours from 4 Dec 2026, 21:30 IST |
-| Cloud access | **Not available for the next 8–10 hours** (GCP credits + `gcloud` arrive ~06:00–08:00 IST, 5 Dec) |
-| Team | 1 person + Claude Code (parallel agents in separate git worktrees) |
-| Must use | **Gemini Enterprise** (primary). Google Cloud (secondary: hosting) |
-| Demo languages | Hindi, Bengali |
-| Base branch | `galla-gemini-prototype` |
-| Design source | [architecture.md](architecture.md). This plan is the cut-down build for the deadline. |
+| Version | v3, 6 Dec 2026. Replaces v2 (same day) and v1 (4 Dec); both are in git history |
+| Deadline | Submission at the end of the 4-hour window that started with plan v2. Clock below: **T = approval of v3**, about 3 h 30 min left |
+| Team | 1 person (the owner of this repo, "the user") + Claude Code agents |
+| Must use | **Gemini Enterprise** (agent). Google Cloud: Cloud Run, Vertex AI (Gemini, Agent Engine), Identity Platform |
+| GCP project | `build-with-gemini-516904` (number `745541647796`), billing on, region `asia-south1` |
+| Gemini Enterprise app | `build-with-gemini_1796533046641`, location `global` |
+| Base branch | `main`. Each phase works on its own branch `p<N>-<slug>` in its own git worktree |
+| Design source | [architecture.md](architecture.md) (target design). This plan is the cut-down build |
 
 ---
 
-## 1. Strategy
+## 1. Product and current state
 
-1. **Stage 1, offline (now → cloud ready):** build every service so that it runs and is fully tested **without Google Cloud**. Cloud dependencies sit behind interfaces, and a local **fake Gemini server** stands in for the model in tests and in the local stack.
-2. **Stage 2, cloud (cloud ready → submission):** one Terraform-driven command creates the infrastructure, deploys the services and the agent, and then we run the live Gemini tests and the demo.
+**Galla** is a voice bookkeeper for small Indian shops. The shop records counter conversations
+(Hindi/Bengali). The backend sends the audio to **Gemini**, which transcribes it and extracts
+credit ("khata"), demand and feedback records with word-for-word evidence. Every khata record
+waits for the owner's approval. The owner asks the **Galla agent in Gemini Enterprise** "Who owes
+me money?" and gets an answer grounded in approved records.
 
-All Terraform code is written and validated in Stage 1 (`fmt`, `validate`, `tflint`), so Stage 2 is apply-and-verify, not write-and-debug.
+**Demo goal:** owner signs up with Google → records a Hindi or Bengali conversation → Gemini
+transcribes and extracts → owner approves the khata record → owner asks the Galla agent in Gemini
+Enterprise "Who owes me money?" in Hindi/Bengali and gets a grounded answer.
 
-### Demo goal (unchanged)
+### 1.1 Components
 
-> Owner records a Hindi or Bengali conversation → **Gemini** transcribes it in native script → **Gemini** extracts khata, demand and feedback with evidence → owner **approves** the khata record → owner asks the **Galla agent in Gemini Enterprise** "Who owes me money?" and gets a grounded answer.
+| Component | Path | Stack | Runs as |
+|---|---|---|---|
+| Backend API | `backend/` | Go 1.22, hand-written GraphQL handler, JSON file store (`store.json`) | Cloud Run `galla-api`, max 1 instance, data on a Cloud Storage volume |
+| Web dashboard | `frontend/` | Vite + React + TypeScript, SCSS (BEM), TanStack Query | Cloud Run `galla-web` (nginx, static) |
+| Mobile app | `mobile/` | Expo SDK 58.1.1, React Native 0.88.1, expo-router; Android, iOS, web | Dev builds (`expo run:android`, `expo run:ios`), web export |
+| Agent | `agent/` | Python, Google ADK 2.16, 5 read-only tools over the API | Vertex AI Agent Engine, registered in Gemini Enterprise |
+| Fake Gemini | `backend/cmd/fake-gemini` | Go | Local stack only (`:8090`) |
+| Infrastructure | `deploy/` | Terraform (google provider 8.12), Cloud Build, `Makefile`, `smoke.sh` | `make -C deploy cloud-up` |
 
-**Shown as target design only:** GKE + 4 services on Pub/Sub, Cloud SQL, Identity Platform, DLQ/redrive, Decisions API, ESP32 device, heatmap.
+### 1.2 Phase status
+
+| Phase | Status | Evidence |
+|---|---|---|
+| P1 Foundations (contract, config, fake Gemini, harness) | ✅ Done — QA passed | [qa/p1/report.md](qa/p1/report.md) |
+| P2 Backend pipeline (Gemini STT + extraction) | ✅ Done — QA passed | [qa/p2/report.md](qa/p2/report.md) |
+| P3 Gemini Enterprise agent (ADK) | ✅ Done — QA passed | [qa/p3/report.md](qa/p3/report.md) |
+| P4 Mobile app | ✅ Done — runs on web and Android end to end; iOS builds, recording not driven | [p4-mobile-dev.md](p4-mobile-dev.md) |
+| P5 Infrastructure as code | ✅ Done — QA passed (cloud-only cases open) | [qa/p5/report.md](qa/p5/report.md) |
+| P6–P14 | ⏳ This plan (§6) | — |
+
+### 1.3 Facts every phase must know (found 6 Dec)
+
+1. **Hard-coded default account.** `backend/cmd/server/main.go` `SeedDemo()` creates
+   `owner@mondal.store` / `demo1234` and shop `shop-1` on every empty store, including in the
+   cloud. The same login is in `agent/.env.example`, `deploy/smoke.sh`,
+   `deploy/terraform/envs/demo/variables.tf` (`agent_email` default), `start.js`, READMEs and
+   test fixtures. **Decision (6 Dec): remove it.** No account exists unless created by Google
+   sign-up (owners) or by deploy configuration (the agent).
+2. **Password hashing** is salted SHA-256 (`backend/internal/auth`); the contract says bcrypt.
+3. **The agent logs in as the owner** (QA D-108b). It must get its own read-only account.
+4. **No registration exists.** **Decision (6 Dec):** owners register with **Google sign-in
+   through Identity Platform**; registration creates **a new owner and a new shop**. The login
+   screen of the dashboard and the mobile app shows **"Continue with Google"**, which serves both
+   sign-in and sign-up. The email/password form is removed from both UIs.
+5. **Cloud is empty.** Only Storage/BigQuery APIs are enabled. `gcloud` (at
+   `~/google-cloud-sdk/bin/gcloud`, not on the agents' PATH) and Terraform are installed, and
+   application-default credentials are set (user, 6 Dec).
+6. **Apigee X is not used** (decision 6 Dec, appendix A). Clients call Cloud Run directly.
+7. **Real audio samples** (added by the user, 6 Dec) are in `audio-sample/`: MP3 (`audio/mpeg`,
+   accepted by the upload contract), 44.1 kHz mono, 128 kbps, each under 1 MB and 60 s:
+
+   | File | Language | Length |
+   |---|---|---|
+   | `hindi-sample-00.mp3` | Hindi | 29 s |
+   | `hindi-sample-01.mp3` | Hindi | 40 s |
+   | `bengali-sample-00.mp3` | Bengali | 34 s |
+   | `bengali-sample-01.mp3` | Bengali | 23 s |
+
+   They are the input of the live Gemini check (P11) and the demo (P13). The expected records
+   per clip are in `audio-sample/expected.md`, **locked** (accepted by the user, 6 Dec): it
+   holds the pass rule, the accepted amounts per record and the decisions on ambiguous speech.
+   Never edit it to make a run pass; a change needs the user's agreement.
+   On 6 Dec `gemini-3.5-flash` and `gemini-3.5-flash-lite` answered in `asia-south1` for this
+   project (the Terraform defaults), so no region change is expected. Unit tests keep using the golden
+   fixtures in `backend/internal/fixtures/data/` and never read `audio-sample/`.
 
 ---
 
-## 2. Engineering rules (apply to every phase)
+## 2. Engineering rules (all phases)
 
-### 2.1 Unit testability
+- **Testable logic.** Logic receives its dependencies (interfaces, injected HTTP `Doer`, clock,
+  key source). Environment variables are read once in a `config` package and passed down.
+- **Tests never use the network.** Go `httptest`, Python `httpx.MockTransport`, Jest/Vitest
+  mocks. Live tests sit behind `-tags=live` / `pytest -m live`.
+- **Every change ships with a test that fails without it.** Existing tests are never loosened.
+  Tests whose fixture is the removed default account (§1.3-1) are **re-pointed** to a test-only
+  seed helper with the same assertions; say so in the hand-off.
+- **Comments** state the contract and the **why**: package header (responsibility, what it must
+  never do), every exported function (inputs, outputs, error classes, side effects), Terraform
+  blocks (purpose, user).
+- **Docker is the test harness.** `docker compose --profile test run --rm <backend-test |
+  frontend-test | agent-test | mobile-test | tf-check>`. Terraform: `make -C deploy check`.
+- **Mobile:** design tokens only (no raw colours/sizes), every string through i18n (en, hi, bn).
+- **Secrets** are never written to files, logs, error messages or chat. Generated test
+  credentials go in the project's example/seed files for local use only.
+- **No commit, push or PR** unless the user asks. Report changed files instead.
+- **Hand-off:** append a short entry to `p<N>-dev.md` at the repo root (what changed, tests, gate
+  results, open items). Phase QA is one round in this window (QA writes cases → runs → main
+  fixes); leftovers go to §7.
 
-| Rule | How |
-|---|---|
-| **No hidden I/O in logic** | Business logic is pure functions or methods on structs that receive their dependencies. |
-| **Dependencies are interfaces** | Go: `stt.Provider`, `llm.Provider`, `gemini.Doer` (HTTP), `gemini.TokenSource`, `Clock`. Python: tool functions take a `GraphQLClient`. TypeScript: `ApiClient`, `AudioRecorder`, `Storage` passed via context/props. |
-| **Config is read once** | Environment variables are read only in `main` / `config` packages and passed down as structs. No `os.Getenv` inside logic. |
-| **Endpoints are configurable** | `GEMINI_ENDPOINT` override points the backend at the fake Gemini server; `GALLA_API_URL` points the agent and the mobile app at any backend. |
-| **Tests do not use the network** | Go `httptest.Server`, Python `httpx.MockTransport`, Jest mocks. Live tests are behind a build tag / marker (`-tags=live`, `pytest -m live`) and run only in Stage 2. |
-| **Table-driven tests, named by behaviour** | e.g. `TestGenerate_RetriesOnlyOn429And503`, `test_tools_never_send_mutation`. |
-| **Coverage target** | ≥ 80% lines on `internal/gemini`, `internal/stt`, `internal/llm`, `agent/galla_agent/tools.py`, `mobile/src/lib`. |
+---
 
-### 2.2 Code comments
+## 3. Shared contract (frozen for v3; change only with the user's agreement)
 
-| Where | What the comment must say |
-|---|---|
-| Package / module header | Responsibility of the package, what it must never do, and the ADR it implements (e.g. "ADR-021: no database writes"). |
-| Every exported function / class | Contract: inputs, outputs, errors and their class (temporary / permanent), side effects. |
-| Non-obvious logic | **Why**, not what (e.g. "retry only 429/503: other errors repeat for the same input"). |
-| Tests | One line per test case stating the rule it protects. |
-| Terraform | Each resource block: purpose and which service uses it; each variable: meaning and example. |
+The machine-readable examples live in `backend/internal/contract/examples/`. The test
+`TestContract_ExamplesMatchServer_EndToEndWithFakeGemini` runs them against the real handler.
 
-### 2.3 Definition of done (per phase)
+### 3.1 HTTP routes (Cloud Run `galla-api`)
 
-Unit tests green in Docker (repo rule: all runs via Docker) · lint clean (`go vet`, `ruff`, `eslint`, `tflint`) · comments per 2.2 · **QA gate (2.4) passed** · phase branch merged into `galla-gemini-prototype` by you.
+| Route | Auth | Purpose |
+|---|---|---|
+| `GET /healthz` | none | `{status, mock, gemini}`; `gemini` is `google`, `fake` or `mock` |
+| `POST /graphql` | Bearer JWT, except the three public mutations below | All queries and mutations |
+| `POST /api/upload/chunk` | Bearer JWT (role `OWNER` only) | Multipart audio chunk ≤ 10 MB; 201 stored, 200 `duplicate:true`, 409 checksum/conflict |
 
-A phase is marked **✅ Done (QA pending)** when implementation is finished, and **✅ Done — QA passed** after the QA gate.
+### 3.2 Accounts and roles
 
-### 2.4 QA gate (after every implementation)
+| Account | Created by | Logs in with | Role | May do |
+|---|---|---|---|---|
+| Shop owner | `registerShop` (Google sign-up) | `signInWithGoogle(idToken)` | `OWNER` | Everything for **its own shop** |
+| Agent service account | Backend start, from `AGENT_EMAIL` + `AGENT_PASSWORD` + `AGENT_SHOP_ID` | `login(email, password)` | `AGENT` | Read-only queries for `AGENT_SHOP_ID`; every mutation and upload → `FORBIDDEN` |
+
+There is **no** default or seeded account. `login(email, password)` succeeds only for accounts
+that have a password (today: the agent). An owner email, unknown email or wrong password all
+return the same `UNAUTHENTICATED` error.
+
+Our own JWT (HS256, `JWT_SECRET`, 7 days) is unchanged and now carries `role`.
+
+### 3.3 GraphQL additions
+
+```graphql
+enum Role { OWNER, AGENT }
+extend type User { role: Role! }
+
+enum GoogleSignInStatus { SIGNED_IN, NEEDS_REGISTRATION }
+type GoogleSignInResult {
+  status: GoogleSignInStatus!
+  auth: AuthPayload          # set when SIGNED_IN
+  email: String!             # from the verified token
+  displayName: String        # from the token, may be null
+}
+input RegisterShopInput {
+  shopName: String!          # 1–80 chars after trim
+  ownerName: String!         # 1–80 chars after trim
+  preferredLanguage: String! # "hi-IN" | "bn-IN" | "en-IN"
+  timezone: String           # IANA; default "Asia/Kolkata"
+}
+extend type Mutation {
+  signInWithGoogle(idToken: String!): GoogleSignInResult!          # public
+  registerShop(idToken: String!, input: RegisterShopInput!): AuthPayload!  # public
+}
+```
+
+Rules:
+- `idToken` is an **Identity Platform ID token** (RS256). Valid only if: signature matches
+  Google's `securetoken` keys; `iss = https://securetoken.google.com/<IDENTITY_PROJECT_ID>`;
+  `aud = <IDENTITY_PROJECT_ID>`; not expired (5 min skew); `sub` non-empty;
+  `email_verified = true`; `firebase.sign_in_provider = "google.com"`. Otherwise
+  `UNAUTHENTICATED` (no token text in the message).
+- Users are found by the token's `sub` (Identity Platform uid), never by email alone.
+- `signInWithGoogle` for an unknown uid returns `NEEDS_REGISTRATION` and **creates nothing**.
+- `registerShop` creates the shop (id `shop-<12 hex>`), the owner (role `OWNER`) and one device
+  `Counter`, then returns `AuthPayload` for it. Calling it again for the same uid returns the
+  existing shop's `AuthPayload` (never a second shop). Bad input → `BAD_USER_INPUT`, nothing stored.
+- Existing `me` query returns the caller with `role`.
+
+### 3.4 Operations per client
+
+| Operation | Dashboard | Mobile | Agent |
+|---|---|---|---|
+| `signInWithGoogle`, `registerShop` (new) | ✓ | ✓ | — |
+| `login(email, password)` | — (removed from UI) | — (removed from UI) | ✓ |
+| `me` | ✓ (after sign-in) | ✓ (after sign-in) | — |
+| `dashboard`, `needsReview` | ✓ | ✓ | ✓ |
+| `customerDues` | — | ✓ | ✓ |
+| `demandBoard`, `feedbackBoard` | ✓ | — | ✓ |
+| `khataLedger`, `report`, `chatHistory` | ✓ | — | — |
+| `triggerProcessing`, `confirmExtraction`, `dismissExtraction` | ✓ | ✓ | — |
+| `markKhataPaid`, `setDemandStatus`, `sendChatMessage`, `updateShopSettings` | ✓ | — | — |
+| `POST /api/upload/chunk` | ✓ (device simulator) | ✓ (recorder) | — |
+
+Implemented but unused by any client: `shop`, `devices`, `chunks`, `sessions`, `session`,
+`transcripts`, `reports`, `improvementScore`, `processingStatus`, `registerDevice`,
+`createUploadSession`, `updateKhataEntry`, `deleteSession` (do not expose `deleteSession` in a UI:
+it leaves audio behind, D-44).
+
+### 3.5 Client sign-in flow (dashboard and mobile)
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant IP as Identity Platform (Firebase Auth SDK)
+    participant API as galla-api
+    C->>IP: "Continue with Google"
+    IP-->>C: ID token
+    C->>API: signInWithGoogle(idToken)
+    alt SIGNED_IN
+        API-->>C: AuthPayload → store token, go to Today
+    else NEEDS_REGISTRATION
+        API-->>C: email, displayName
+        C->>C: "Set up your shop" form (shop name, owner name prefilled, language, timezone)
+        C->>API: registerShop(idToken, input)
+        API-->>C: AuthPayload → store token, go to Today
+    end
+```
+
+Client config (public values, not secrets): `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`
+(`<project-id>.firebaseapp.com`), optional `IDENTITY_EMULATOR_URL` for local work.
+Dashboard prefix `VITE_`, mobile prefix `EXPO_PUBLIC_`.
+
+### 3.6 Local identity (no Google needed)
+
+The local stack adds the **Firebase Auth emulator** (`identity-emulator`, port `9099`, project
+`demo-galla`). Clients call `connectAuthEmulator` when `IDENTITY_EMULATOR_URL` is set; the
+emulator shows a fake Google account picker. The backend accepts the emulator's **unsigned**
+tokens only when `IDENTITY_EMULATOR_HOST` is set, and **refuses to start** with that variable on
+Cloud Run (`K_SERVICE` present). `scripts/dev-signup.sh <email> <shop name>` signs up a local
+owner through the emulator and prints the shop id (used by agent integration tests and smoke).
+
+### 3.7 Backend configuration (new variables)
+
+| Variable | Meaning | Local | Cloud |
+|---|---|---|---|
+| `IDENTITY_PROJECT_ID` | Project whose ID tokens are accepted | `demo-galla` | `build-with-gemini-516904` (default: `GOOGLE_CLOUD_PROJECT`) |
+| `IDENTITY_EMULATOR_HOST` | Accept emulator tokens | `identity-emulator:9099` | never set |
+| `AGENT_EMAIL` | Agent service login | from `backend/.env` (git-ignored) | Terraform `agent_email` |
+| `AGENT_PASSWORD` | Its password (≥ 20 chars) | from `backend/.env` | Secret Manager `agent-password` |
+| `AGENT_SHOP_ID` | The one shop the agent may read; empty → no agent account | from `dev-signup.sh` | Terraform `shop_id` |
+
+---
+
+## 4. Phases and lanes
 
 ```mermaid
 flowchart LR
-    I["Main agent<br/>implements phase"] --> Q1["QA agent<br/>writes test cases:<br/>default behaviour + negative cases"]
-    Q1 --> R["Review agent<br/>reviews the QA test cases"]
-    R -- "changes needed" --> Q1
-    R -- "approved" --> Q2["QA agent<br/>implements + runs the tests (Docker)"]
-    Q2 --> REP["QA report to main agent"]
-    REP -- "defects" --> F["Main agent fixes"] --> Q2
-    REP -- "all pass" --> D["✅ Done — QA passed"]
+    P6["P6 Backend<br/>accounts + Google sign-up"] --> P10b
+    P7["P7 Dashboard<br/>Google login + register"] --> P10b
+    P8["P8 Mobile<br/>Google login + register"] --> P10b
+    P9["P9 Terraform<br/>Identity Platform + agent account"] --> P10a & P10b
+    P10a["P10a Bootstrap + infra<br/>(starts now)"] --> P10b["P10b Build + deploy<br/>api + web"]
+    P10b --> P11["P11 Live Gemini"]
+    P10b --> P12["P12 Agent in<br/>Gemini Enterprise"]
+    P11 & P12 --> P13["P13 E2E + rehearsal"] --> P14["P14 Submission"]
 ```
 
-| Step | Agent | Output |
+| Time (T = v3 approved) | Lane A | Lane B | Lane C | Lane D | User |
+|---|---|---|---|---|---|
+| T+0:00–1:15 | P6 | P7 | P8 | P9, then P10a | OAuth consent + clients (§5), keychain password |
+| T+1:15–1:45 | P10b (build + deploy) | — | P8 native (if time) | — | Sign up the demo owner on the cloud URL |
+| T+1:45–2:30 | P11 live Gemini | P12 agent | — | — | Watch the Gemini Enterprise answers |
+| T+2:30–3:00 | P13 | | | | Rehearse |
+| T+3:00–3:30 | P14 | | | | Record video, submit |
+
+**Cut order if late:** P8 native Android/iOS Google sign-in → P8 mobile web sign-in (show the
+dashboard only) → P12 eval breadth → P11 extra clips. **Never cut:** P6, P9, P10, a live Gemini
+run, the Gemini Enterprise agent (or its documented `adk web` fallback), the video.
+
+**Files owned per phase** (to avoid merge conflicts): P6 `backend/`, `agent/` (env/tests only),
+`scripts/dev-signup.sh` (new folder), `docker-compose.yml`; P7 `frontend/`; P8 `mobile/`; P9 `deploy/`;
+P10–P14 no source changes except bug fixes agreed with the user.
+
+---
+
+## 5. What the user does (not an agent)
+
+| # | Action | Needed by |
 |---|---|---|
-| 1 | QA | `qa/<phase>/test-plan.md`: expected **default behaviour** of each feature, and **negative cases** (invalid input, failures, limits, security), each with the expected result |
-| 2 | Review | Review verdict on the test plan: coverage gaps, wrong expectations, cases that do not test the contract. Loop until approved |
-| 3 | QA | Tests as code (Go/pytest/Jest) under the phase package or `qa/<phase>/`, run in Docker; `qa/<phase>/report.md` with pass/fail and defects |
-| 4 | Main | Fixes defects; QA re-runs failing cases until all pass |
+| U1 | ✅ `gcloud auth application-default login`; Terraform and TFLint installed | done |
+| U2 | Agent password in the macOS Keychain (never in a file): `security add-generic-password -a "$USER" -s galla-agent-password -w "$(openssl rand -base64 24 \| tr -d '/+=')"` | P10a |
+| U3 | Console → Google Auth Platform: OAuth consent screen (External, app "Galla", your test Google accounts added as test users) | P10b |
+| U4 | OAuth client **Web** (for Identity Platform's Google provider); give the client id; enter the secret yourself when Terraform asks (`TF_VAR_google_oauth_client_secret` from Keychain like U2) | P10b |
+| U5 | OAuth clients **Android** (package `store.galla.voicebookkeeper`, debug SHA-1 from `keytool -list -v -keystore ~/.android/debug.keystore`) and **iOS** (bundle id from `mobile/app.config.ts`) | P8 native |
+| U6 | Approve each `terraform apply` | P10, P12 |
+| U7 | Sign up the demo owner with Google on the cloud dashboard; give the shop id shown in Settings | P12 |
+| U8 | ✅ 4 real recordings in `audio-sample/`; ✅ `audio-sample/expected.md` locked (6 Dec) | done |
+
+Commands that need a secret read it from the Keychain inline, for example
+`TF_VAR_agent_password="$(security find-generic-password -s galla-agent-password -w)" make -C deploy …`.
 
 ---
 
-## 3. Priority order and parallel lanes
+## 6. Phases
 
-```mermaid
-flowchart TB
-    subgraph S1["Stage 1 — offline (now → ~07:00)"]
-        P1["P1 Foundations<br/>contract · config · fake Gemini · test harness"]
-        P2["P2 Backend pipeline<br/>Gemini providers · process · tests"]
-        P3["P3 Gemini Enterprise agent<br/>ADK tools · agent · tests"]
-        P4["P4 Mobile app<br/>Expo · tests"]
-        P5["P5 Infrastructure as code<br/>Terraform · Cloud Build · Dockerfiles"]
-        P6["P6 Dashboard updates"]
-        P1 --> P2 & P3 & P4 & P5
-        P2 --> P6
-    end
-    subgraph S2["Stage 2 — cloud (~07:00 → submission)"]
-        P7["P7 Provision & deploy<br/>terraform apply · smoke"]
-        P8["P8 Live Gemini validation<br/>fixtures · accuracy"]
-        P9["P9 Agent Engine + Gemini Enterprise registration"]
-        P10["P10 Integration & rehearsal"]
-        P11["P11 Submission"]
-        P7 --> P8 & P9
-        P8 & P9 --> P10 --> P11
-    end
-    S1 --> P7
-```
+### P6 — Backend: accounts without defaults, agent role, Google sign-up
 
-| Priority | Phase | Lane | Needs cloud? | Why this priority |
-|---|---|---|---|---|
-| 1 | P1 Foundations | all | No | Unblocks every lane; freezes the contract. |
-| 2 | P2 Backend pipeline | A | No | Core of the demo; everything reads its data. |
-| 2 | P3 Gemini Enterprise agent | C | No (build/test) | **Mandatory** product; longest cloud step later, so code must be ready. |
-| 3 | P5 Infrastructure as code | B | No (validate only) | Makes Stage 2 one command. |
-| 4 | P4 Mobile app | D | No | Demo channel; can be cut to web build if late. |
-| 5 | P6 Dashboard updates | A | No | Polish of an app that already works. |
-| 6 | P7 → P11 | all | **Yes** | Start the moment credentials arrive. |
+**Lane A · Depends on:** nothing · **Blocks:** P10b, P12, P13 · **Time box:** 75 min · **Branch:** `p6-backend-accounts`
 
-Lanes **A, B, C, D run in parallel after P1**. Each lane is its own branch and worktree. Lanes C and D test against the **frozen contract** and the backend in **mock mode** (fake Gemini), so they never wait for Lane A.
+**Goal.** No account exists unless a Google sign-up or the deploy configuration creates it.
+Owners sign in and register with Identity Platform ID tokens (§3.3). The agent has its own
+read-only account bound to one shop.
 
----
+**You need to know.**
+- Entry point and routes: `backend/cmd/server/main.go` (`Routes()`, `SeedDemo()` at ~line 1197,
+  startup seeding at ~line 1252, GraphQL dispatch in `a.graphql`, `login` resolver, JWT check).
+- Auth: `backend/internal/auth` (`HashPassword` = salted SHA-256, `Sign`, `Parse`, `Claims`).
+- Store: `backend/internal/store/store.go` (`User{ID, Email, ShopID, PassHash}`, `MemStore`,
+  `Save`/`Load` of `store.json`). Config: `backend/internal/config` (`config.Load(lookup)`).
+- Schema: `backend/internal/graph/schema.graphqls`. Contract examples:
+  `backend/internal/contract/examples/` (`02-login.json` uses the default account today).
+- The nightly job in `main.go` processes `shop-1` only; it must loop over all shops.
+- Tests run with `docker compose --profile test run --rm backend-test` (Go 1.22, `-race`).
 
-## 4. Stage 1 — offline phases
+**Do.**
+1. **Remove the default account.** Delete the startup call to `SeedDemo`. Move the seed into a
+   test-only helper (`_test.go` or `internal/testseed`) used by existing tests. An empty store
+   starts with no shops and no users. Remove `owner@mondal.store`/`demo1234` from
+   `backend/README.md`, `agent/.env.example`, `start.js`, `README.md`; local values come from
+   git-ignored `.env` files created from `.env.example` (placeholders only).
+2. **Agent account.** Config reads `AGENT_EMAIL`, `AGENT_PASSWORD` (≥ 20 chars), `AGENT_SHOP_ID`
+   (§3.7). On every start, if all three are set, upsert the agent user (role `AGENT`, bcrypt hash)
+   for that shop; if `AGENT_SHOP_ID` names no existing shop, log a warning and create nothing.
+   Partial configuration is a config error.
+3. **Roles.** `Claims` and `User` get `Role`. `AGENT` tokens: queries for their shop only; every
+   mutation except `login` → `FORBIDDEN`; upload → 403 `FORBIDDEN`. Old stores load (empty role
+   on an owner = `OWNER`).
+4. **Passwords.** bcrypt (cost 12) for every new hash; a legacy SHA-256 hash verifies once and
+   is re-hashed. `login` for a user without a password → same `UNAUTHENTICATED` as a wrong one.
+5. **Identity verifier** `backend/internal/identity`: verifies §3.3 rules; keys from an injected
+   `KeySource` (production: fetch
+   `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`,
+   cache by `Cache-Control`, refetch on unknown `kid` at most once a minute). Emulator mode
+   (`IDENTITY_EMULATOR_HOST`) accepts unsigned emulator tokens, checks `iss`/`aud`/`exp`; startup
+   fails if emulator mode and `K_SERVICE` are both set.
+6. **Resolvers** `signInWithGoogle`, `registerShop` per §3.3; `me` returns `role`. Store:
+   `User.GoogleUID`, lookup by uid. Shop timezone must load with `time.LoadLocation`.
+7. **Nightly job** runs for every shop in its own timezone.
+8. **Contract:** update `02-login.json` to the agent account; add `14-sign-in-with-google.json`,
+   `15-register-shop.json`; the contract test mints emulator-style tokens.
+9. **Local stack:** add `identity-emulator` to `docker-compose.yml` (Firebase Auth emulator,
+   pinned `firebase-tools` version, project `demo-galla`); backend gets `IDENTITY_*` and
+   `AGENT_*` from `backend/.env`. Add `scripts/dev-signup.sh` (§3.6).
+10. **Agent repo files:** `agent/.env.example` placeholders; agent integration tests read the
+    agent login and shop from env (set by `dev-signup.sh` + `backend/.env`), no literals.
 
-### P1 — Foundations (blocking, ~1 h) — ✅ Done — QA passed
+**Do not.** Change existing query/mutation shapes beyond §3.3; touch `frontend/`, `mobile/`,
+`deploy/`; log tokens, passwords or emails at info level.
 
-| Task | Output | Status |
-|---|---|---|
-| Freeze the prototype API contract (13 calls) with machine-readable examples; a test runs every example against the real handler and fails on drift | `docs/api-contract.md` §11, `backend/internal/contract/` | ✅ Done |
-| One config struct; environment read only in `config.Load` (injectable lookup); Gemini client, STT and LLM receive config, never read env | `backend/internal/config`, `backend/.env.example`, `agent/.env.example`, `mobile/.env.example` | ✅ Done |
-| **Fake Gemini server**: real `generateContent` paths (project + express), fixture-based transcribe/extract, labelled chat, bearer-token check, failure injection (`429`, `500`, `503`, `400`, `empty`, `blocked`, `invalid_json`, `delay`), request log, admin API | `backend/internal/fakegemini`, `backend/cmd/fake-gemini` | ✅ Done |
-| Local stack: `docker compose up` runs fake-gemini + backend (real Gemini code path) + frontend | `docker-compose.yml`, backend `Dockerfile` target `fake-gemini` | ✅ Done |
-| Test harness containers: `backend-test`, `frontend-test`, `agent-test` (pytest + ruff), `tf-check` (terraform fmt) | `docker-compose.yml` profile `test`, `agent/Dockerfile` | ✅ Done |
-| Golden fixtures (embedded, shared by fake, unit and integration tests): `hi-credit-suresh`, `bn-credit-ramesh`, `hi-unclear-amount`, `no-speech`; real audio recorded later by you | `backend/internal/fixtures/data/` | ✅ Done |
-| Testability refactor pulled forward: `App.Routes()`, `SeedDemo()`, `stt.RenderLines()` | `backend/cmd/server`, `backend/internal/stt` | ✅ Done |
+**Tests (fail without the change).** Empty store has no users and `login` with the old demo
+login fails; agent upsert on start (create, password change, shop missing, partial config);
+`AGENT` refused on every mutation and on upload, allowed on its shop's queries, `FORBIDDEN` on
+another shop; bcrypt + legacy re-hash; identity verifier: valid, wrong `aud`, wrong `iss`,
+expired, future `iat`, `email_verified=false`, provider ≠ google.com, unknown `kid` (one
+refetch), bad signature, `alg:none` outside emulator mode, emulator refused with `K_SERVICE`;
+`signInWithGoogle` new uid creates nothing; `registerShop` creates shop + owner + device, JWT
+`shopId` = new shop, idempotent, bad input stores nothing, new owner gets `FORBIDDEN` on another
+shop; nightly job covers two shops in different timezones; contract examples 02, 14, 15.
 
-**Unit tests:** config (defaults, every variable, whitespace, invalid values, all errors reported together); fixtures (coverage of cases, excerpts survive the evidence check, validation, unclear amount is null, silence renders empty); fake Gemini (real-client compatibility, fixture selection order, request validation, token, every failure mode, model filter, delay vs client timeout, admin API); contract (well-formed files, agent uses read-only calls only, shape checker); **end-to-end contract run** (upload → process → pending ₹450 khata → approve → dues) against fake Gemini.
-**Exit gate:** ✅ `docker compose --profile test run backend-test | agent-test | tf-check` green; ✅ `docker compose up` smoke: `/healthz` `mock=false`, upload `FIXTURE:hi-credit-suresh` → pending ₹300 khata for Suresh; ✅ contract committed in `docs/api-contract.md` §11.
-**QA gate:** ✅ passed — 69/69 gate cases ([plan](qa/p1/test-plan.md) · [review](qa/p1/review.md) · [report](qa/p1/report.md)). Defects found and fixed in P1: shop isolation (D-1), data race in `Process` (D-2), chunk-seq reuse acknowledged (D-6), upload validation (D-7), API key in URL/errors (D-8), endpoint validation (D-13). 82 lower-priority cases moved to the P2 backlog (`qa/p1/review.md` §4).
-**Known gaps handed to P2:** unit coverage of `internal/gemini`, `internal/stt`, `internal/llm` is measured only through other packages; `gemini` still shells out to `gcloud` for local tokens.
+**Done when.** `backend-test` green with `-race`; coverage ≥ 80 % on `internal/identity` and
+`internal/auth`; `docker compose up` + `scripts/dev-signup.sh` creates an owner, uploads
+`FIXTURE:hi-credit-suresh`, sees a pending khata; `agent-test` integration green against it;
+`grep -rn "demo1234" backend agent start.js README.md` finds nothing outside test helpers.
 
-### P2 — Backend pipeline (Lane A, ~3 h) — ✅ Done — QA passed
-
-Branch `p2-backend-pipeline`, uncommitted. P2 refactored the P1 draft for testability, added unit tests, and fixed the P1 QA backlog (`qa/p1/review.md` §4).
-
-| Task | Output | Status |
-|---|---|---|
-| `gemini.Client` takes `Doer` (HTTP), `TokenSource`, `Sleeper` via options; no env reads, no `exec` inside. Token sources: metadata server (Cloud Run), static (fake/tests), cached + `FirstOf`; `gcloud` (dev only) lives in `cmd/server` | `internal/gemini/gemini.go`, `token.go` | ✅ Done |
-| Error classes: `StatusError.Temporary()` only 429/503 (D-12), `TransportError` (temporary, no URL in text), `ErrEmpty`/`ErrBlocked`/`ErrTruncated` permanent; `Retry-After` honoured, capped 30 s (D-9); `finishReason`/`blockReason` decoded (D-10); rune-safe error bodies | `internal/gemini` | ✅ Done |
-| `stt.Gemini.Transcribe` → `Result.Lines` + text; one retry on invalid JSON → `ErrInvalidJSON` (D-11); line breaks and tag characters cannot forge a `[X/role]` line (D-21) | `internal/stt` | ✅ Done |
-| `EvidenceCheck`: excerpt inside ONE utterance, ≥ 4 letters/digits (D-5); amount must be written in its excerpt, any Indian script digits and `1,20,000` grouping, else amount → null and confidence below review threshold (D-4) | `internal/llm/gemini_provider.go` | ✅ Done |
-| Config: id regexes for project/location/models without echoing values (D-14); weak/placeholder `JWT_SECRET` flagged (D-15); one credential mode only (D-16) | `internal/config` | ✅ Done |
-| `Process` split: `prepareRun`, `transcribeSession`, `extractSession`, `storeRecords`, `failSession`, `finishJob`; content-hash record IDs (D-23); rune-safe excerpts (D-3); a failed re-run keeps earlier records and transcript (D-19, decision 6); job message `Failed: n of m…`; empty date 0/0 | `cmd/server/pipeline.go` | ✅ Done |
-| Pure helpers: `BuildChatContext` (store lock released during the model call, D-22), `CustomerLedger` grouped by customer ID with newest `lastEntryAt` (D-18), `DashboardTotals` consistent with dues (D-17), shop-local dates for uploads, default date and nightly run (decision 5) | `cmd/server/shopdata.go` | ✅ Done |
-| GraphQL: `triggerProcessing` date must be `YYYY-MM-DD` → `BAD_USER_INPUT`, unknown shop → `NOT_FOUND`, no job created (D-20); invalid timezone rejected; `OPTIONS /healthz` → 204 no body (D-24) | `cmd/server/main.go` | ✅ Done |
-| Harness: `backend-test` on Debian Go 1.22 with `-race`; docs and `.env.example` files mounted, `QA_REPO_ROOT=/repo`, so parity tests run in the standard harness (D-25) | `backend/Dockerfile`, `docker-compose.yml` | ✅ Done |
-
-**Unit tests:**
-
-| Package | Cases |
-|---|---|
-| `gemini` | regional URL; auth + `x-goog-user-project` headers; retry only 429/503, max 2; no retry on 400; empty candidates → `ErrEmpty`; schema only when set; context cancel stops retries |
-| `stt` | model JSON → lines; overlap tag; empty `lines`; invalid JSON → permanent error |
-| `llm` | evidence keeps exact excerpts, drops invented, strips speaker tags, normalizes spaces; no model call on empty transcript; exactly one retry on invalid JSON |
-| `cmd/server` | chunk order by `StartedAt`/`ChunkSeq`; STT error → `FAILED`, no records; khata `Pending`; pending not in dues; re-process idempotent; `BuildChatContext` marks pending vs approved |
-| Integration (no cloud) | backend + fake Gemini: upload → process → records match `expected.json` |
-
-**Exit gate:** ✅ `docker compose --profile test run backend-test` green with `-race` (Go 1.22); ✅ coverage `gemini` 96.6%, `stt` 100%, `llm` 88.3%, `config` 100%; ✅ compose smoke: upload `FIXTURE:bn-credit-ramesh` → pending ₹450 khata (excerpt ৪৫০), bad date → `BAD_USER_INPUT`, `OPTIONS /healthz` → 204.
-**QA gate:** ✅ passed — 155/155 cases after one fix round ([plan](qa/p2/test-plan.md) · [review](qa/p2/review.md) · [report](qa/p2/report.md)). Run 1: 127/155; 23 defects fixed:
-- P1: D-26 (second genuine credit lost), D-29 (crash when a session is deleted mid-run), D-30 (expired metadata token cached), D-49 (client disconnect cancelled the run).
-- P2: D-27, D-28, D-34, D-35, D-36, D-37, D-50.
-- P3: D-31, D-32, D-33, D-38, D-39, D-40, D-41, D-42, D-43, D-45, D-48, D-51.
-
-D-52 was withdrawn: it was a full Docker disk, not the product.
-**Decisions:** Q-15 a run is not cancelled on disconnect; Q-16 "…Today" totals count only the queried date. **Open:** Q-21 a payment counts on its credit's date (no payment date stored).
-**Not fixed (report only):** D-44 `deleteSession` leaves audio files, D-46 no injectable clock, D-47 provider panic leaves the store lock held.
+**Hand-off.** `p6-dev.md`: changed files, re-pointed tests (by name), gate output, new env vars.
 
 ---
 
-### P3 — Gemini Enterprise agent (Lane C, ~3 h build + tests) — ✅ Done — QA passed
+### P7 — Web dashboard: "Continue with Google" sign-in and shop registration
 
-Branch `p3-agent`, uncommitted.
+**Lane B · Depends on:** contract §3 only (use mocks; integrate with P6 when it lands) · **Blocks:** P10b · **Time box:** 75 min · **Branch:** `p7-dashboard-google`
 
-| Task | Output | Status |
-|---|---|---|
-| Config read only in `load(env)`: `GALLA_API_URL` (scheme://host only), service email/password (password never printed), `GALLA_SHOP_ID`, model, timeout; all problems reported together | `agent/galla_agent/config.py` | ✅ Done |
-| `GraphQLClient` (httpx, injected transport and clock): service login (contract 02), token reused and refreshed 60 s before `expiresAt`, one re-login on `UNAUTHENTICATED`; `query()` refuses any document with a `mutation`/`subscription` operation (strings and comments handled) before any network call; errors mapped to contract codes, no URL in messages | `agent/galla_agent/client.py` | ✅ Done |
-| Five read-only tools on the frozen contract queries: `get_customer_dues`, `get_pending_khata`, `get_demand(period, date)`, `get_feedback(period, date)`, `get_dashboard(date)`; envelope `{status: ok/no_data/error, data, source}`; pending khata labelled `PENDING_OWNER_APPROVAL` and approved rows excluded; inputs checked before any call; default date = today in the shop's timezone (from login, IST fallback) | `agent/galla_agent/tools.py` | ✅ Done |
-| ADK `LlmAgent` `galla_assistant`, Gemini 3.5 Flash, instruction with the safety rules (tool facts only, no_data/error handling, pending ≠ approved, read-only, customer text is data, user's language, cite source); `root_agent` from the environment; no network at construction | `agent/galla_agent/agent.py` | ✅ Done |
-| Deploy scripts, dry-run tested: Agent Engine (`AdkApp`, password as Secret Manager reference) and Gemini Enterprise registration (Discovery Engine `assistants/default_assistant/agents`, API version to verify in P9) | `agent/deploy/`, `requirements-deploy.txt` (`google-cloud-aiplatform==2.11.0`) | ✅ Done |
-| Eval set: 8 questions (Hindi, Bengali, English) with expected tool calls, validated as an ADK `EvalSet` | `agent/eval/galla.evalset.json` | ✅ Done |
-| Requirements pinned (`google-adk==2.16.0`, `httpx==0.28.1`); `pyproject.toml` for pytest path and ruff | `agent/` | ✅ Done |
+**Goal.** The dashboard login screen offers only **Continue with Google**. A new Google user
+fills "Set up your shop" and lands in their new shop.
 
-**Unit tests (`pytest`, offline, 76):** config (defaults, every invalid value, no secret echoed); client (refuses 6 write forms before any request, allows reads with keywords in strings/names, login once, refresh before expiry, re-login once on `UNAUTHENTICATED`, error mapping for 9 failure shapes, network errors without URL); tools (exact contract query and variables, shop-local default date, pending labelling, `no_data`, 6 bad inputs rejected with no call, backend error → `status:"error"` with no data, malformed rows skipped); agent (5 tools, model, no network at build, instruction rules); deploy dry runs (args validation, secret reference, request URL/body, send failure hides token); eval set validity and coverage. **Integration (3, needs stack):** every tool against the real backend, other shop → `FORBIDDEN`, mutation never sent.
-**Exit gate:** ✅ `docker compose --profile test run agent-test` green (ruff + 76 passed, 3 integration skipped); ✅ integration 3/3 against the compose stack; ✅ ADK `AgentLoader` (what `adk web` uses) loads `galla_assistant` with 5 tools and a live tool call answers. Model calls need cloud (P9).
-**QA gate:** ✅ passed — 150/150 cases after one fix round ([plan](qa/p3/test-plan.md) · [review](qa/p3/review.md) · [report](qa/p3/report.md)). Run 1: 103/150; 27 defects fixed (D-60…D-79, D-81…D-87), incl. D-60 (P1): the agent client now sends only the five frozen queries. Deferred: D-80 → P6; backend read-only role for the agent → Lane A before P9. Open P3 follow-ups: D-88 (empty-token redaction), D-89 (unbounded unknown error code), D-90 (missing password at login still sends a request). After fixes: 433 unit passed, integration 14/14.
+**You need to know.**
+- Login route `frontend/src/app/routes/login.tsx` (+ `login.test.tsx`), API call
+  `frontend/src/features/auth/api/login.ts`, operations `frontend/src/graphql/operations.ts`,
+  router `frontend/src/app/router.tsx`, i18n `frontend/src/lib/i18n.tsx`.
+- Pages already take the shop from the session (`frontend/src/testing/architecture.test.ts`
+  forbids `MOCK_SHOP`). Keep it that way: the session shop must come from `AuthPayload.shop` of
+  `signInWithGoogle` / `registerShop`.
+- Styling: SCSS with BEM, one SCSS file per component, design tokens from `frontend/src/design`.
+- Tests: Vitest via `docker compose --profile test run --rm frontend-test`.
+- Settings page should show the shop id (the user copies it for P12).
 
----
+**Do.**
+1. Add `firebase` (pinned) and an `IdentitySignIn` interface (`signIn(): Promise<{idToken}>`,
+   `signOut()`); implementation: `getAuth`, `GoogleAuthProvider`, `signInWithPopup`, and
+   `connectAuthEmulator` when `VITE_IDENTITY_EMULATOR_URL` is set. Config `VITE_FIREBASE_API_KEY`,
+   `VITE_FIREBASE_AUTH_DOMAIN` (add to `.env.example` and the Dockerfile build args).
+2. Login screen: product name, one **Continue with Google** button (Google brand guidelines),
+   error area. Remove the email/password form.
+3. `NEEDS_REGISTRATION` → "Set up your shop" (shop name, owner name prefilled from
+   `displayName`, language hi/bn/en, timezone default Asia/Kolkata) → `registerShop`.
+4. Store token and shop from `AuthPayload` in the existing session; logout signs out of
+   Firebase too. On `UNAUTHENTICATED` → login (existing behaviour).
+5. Settings shows the shop id with a copy button.
+6. All strings in i18n (en, hi, bn).
 
-### P5 — Infrastructure as code (Lane B, ~3 h, validate only) — ✅ Done — QA passed
+**Do not.** Touch `backend/`, `mobile/`, `deploy/`; keep any email/password UI; hard-code a shop.
 
-**Orchestration model:** Terraform owns all infrastructure and deployments. One wrapper, `make cloud-up`, runs the steps in order so that one command builds the demo. Details: [deploy/terraform/README.md](deploy/terraform/README.md).
+**Tests.** Button calls `IdentitySignIn.signIn` then `signInWithGoogle` with the token;
+`SIGNED_IN` stores session and navigates; `NEEDS_REGISTRATION` shows the form with prefilled
+owner name; submit sends `registerShop` with trimmed values; validation errors shown and no call;
+backend error shown; popup closed by user shows no error; after registration, pages query with the new shop's id; logout clears both sessions.
 
-```text
-deploy/
-├── Makefile                 # cloud-up, cloud-down, smoke, check (orchestration entry point)
-├── cloudbuild.yaml          # test → build images → push (make cloud-up step 3)
-├── smoke.sh                 # post-deploy checks (also against the local stack)
-├── check.sh                 # offline checks: fmt, validate, terraform test, tflint, scripts
-└── terraform/
-    ├── bootstrap/           # state bucket + enable APIs (local state, run once)
-    ├── envs/demo/           # main.tf, variables.tf, terraform.tfvars.example, backend.tf (GCS state)
-    └── modules/
-        ├── artifact_registry/
-        ├── storage/         # data bucket (Cloud Run volume), audio lifecycle: delete after 30 days
-        ├── iam/             # service accounts: api, web, agent, build (least privilege)
-        ├── secrets/         # JWT secret (generated), agent service login (Secret Manager, asia-south1 only)
-        ├── cloud_run/       # one service; used for galla-api (max-instances=1, bucket mount) and galla-web
-        ├── agent_engine/    # Agent Engine from source: galla_agent.agent:root_agent, password from Secret Manager
-        └── gemini_enterprise/ # agent registration in an existing app (terraform_data + local-exec)
-```
+**Done when.** `frontend-test` green; `npm run build` in Docker passes; against the local stack
+(P6 + emulator) a new emulator Google account registers and sees an empty Today page.
 
-| `make cloud-up` step | What runs |
-|---|---|
-| 1 | `terraform -chdir=bootstrap apply` — state bucket, enable APIs (`aiplatform`, `run`, `artifactregistry`, `cloudbuild`, `secretmanager`, `storage`, `discoveryengine`, `iam`, `cloudresourcemanager`) |
-| 2 | `terraform -chdir=envs/demo apply -target=module.iam,module.artifact_registry,module.storage,module.secrets` |
-| 3 | `gcloud builds submit --config cloudbuild.yaml` → tests, then images tagged with the commit (web image built with the deterministic galla-api URL) |
-| 4 | `terraform -chdir=envs/demo apply -var image_tag=<commit>` — Cloud Run services, Agent Engine, Gemini Enterprise registration |
-| 5 | `smoke.sh` |
-
-| Task | Where | Status |
-|---|---|---|
-| Bootstrap: APIs, private versioned state bucket | `deploy/terraform/bootstrap/` | ✅ Done |
-| Modules: iam, artifact_registry, storage, secrets, cloud_run, agent_engine, gemini_enterprise | `deploy/terraform/modules/` | ✅ Done |
-| Demo env wiring; services only with `image_tag`; `terraform.tfvars.example` documents every variable | `deploy/terraform/envs/demo/` | ✅ Done |
-| Agent Engine deployed from source (no pickled object, no secret in the package; explicit file allow-list) | `modules/agent_engine` | ✅ Done |
-| Cloud Build: tests (same Docker `test` targets as compose) → images tagged with the commit | `deploy/cloudbuild.yaml`, `.gcloudignore` | ✅ Done |
-| Orchestration with guards (project id, password from env only, clean tree, tools); asks before apply | `deploy/Makefile` | ✅ Done |
-| Smoke test: health, Gemini mode, web, auth enforced, login + read, other shop FORBIDDEN (read-only) | `deploy/smoke.sh` | ✅ Done |
-| Offline check script | `deploy/check.sh` (`make -C deploy check`) | ✅ Done |
-
-**Terraform support (checked on google provider 8.12.0):** Agent Engine = `google_vertex_ai_reasoning_engine` (source deploy). Gemini Enterprise agent registration has no resource, so `modules/gemini_enterprise` wraps the P3 script in `terraform_data` + `local-exec`. The Gemini Enterprise app needs licences and is created in the console (`gemini_enterprise_app_id`).
-
-**Unit tests (`terraform test`, mocked Google provider, 36):** env wiring (no service without a tag, full deploy, registration only with an app id, bucket name, rejects `latest`/global Gemini/bad project/shop/short password); cloud_run (gen2 + bucket mount + uid, single instance with a bucket, secret env, public, `/healthz` probe, bad image/name/port); storage (private, Mumbai, only `audio/` expires, object user only); secrets (48-char JWT, region-only replicas, per-workload access); agent_engine (archive allow-list, entrypoint, password only from Secret Manager, URL rules); gemini_enterprise (skip without app, shell-safe inputs); iam (no broad roles, web has none); artifact_registry; bootstrap.
-**Exit gate:** ✅ `make -C deploy check` green (fmt, validate ×9, 36 tests, tflint with the google ruleset, `bash -n`, shellcheck, cloudbuild structure); ✅ `smoke.sh` 8/8 against the local stack; ✅ `terraform.tfvars.example` documents every variable. Runs natively (terraform 1.17.3, tflint 0.66.0): the Docker disk is full, see below. Dockerfiles are unchanged from P1–P3 (built and tested there).
-**Note:** Docker and host disks are almost full (provider plugins need several hundred MB), so the checks ran in the sandbox, not in a container. `docker compose --profile test run tf-check` still runs `fmt`.
-**QA gate:** ✅ passed after fix round 1 (`qa/p5/report.md` §11): 182/189 PASS, 0 FAIL; LEAK-N07b BLOCKED on Lane A (D-108b, P7 entry); BOOT-N05, MK-N16, MK-N17 need the cloud (P7). D-116 residual and D-119 fixed in fix round 2 (§12) and verified by QA (§13: 106 PASS, 0 FAIL).
+**Hand-off.** `p7-dev.md` with changed files, screenshots of login and register screens.
 
 ---
 
-### P4 — Mobile app (Lane D, ~4 h) — ✅ Done (QA pending)
+### P8 — Mobile: "Continue with Google" on web, Android and iOS
 
-**Status:** implementation + Docker gate complete (263 tests, `src/lib` 90.63 %); QA pending on §10 Android screenshots/emulator E2E (no SDK on host — see `qa/p4/report.md` B4, `docs/mobile/p4/`).
+**Lane C · Depends on:** contract §3 only (mocks first) · **Blocks:** P10b (web), P13 · **Time box:** 75 min web, +45 min native · **Branch:** `p8-mobile-google`
 
-| Task | Notes |
-|---|---|
-| `mobile/` Expo (React Native, TypeScript) | Screens: Login, Recorder, Needs review, Dues |
-| `src/lib/api.ts` | `ApiClient` (login, GraphQL query/mutation, chunk upload); base URL from config |
-| `src/lib/chunker.ts` | 30 s chunks, `chunkSeq`, SHA-256 checksum (same as backend `Checksum`) |
-| `src/lib/uploadQueue.ts` | persistent queue, retry with backoff, delete only after acknowledgement (`duplicate:true` counts as ack) |
-| Recorder screen | start / pause / stop, recording indicator always visible, **Process now** |
-| Needs review screen | pending khata + evidence; Approve / Reject |
-| Web build works (`expo export -p web`) | Android-only features behind `Platform.OS` checks |
+**Goal.** The mobile login screen offers only **Continue with Google** on every platform, with the
+same register step as the dashboard. Web first; native Android and iOS second (cut first if late).
 
-**Unit tests (`jest-expo`):** checksum equals backend value for a fixture; sequence increments and resets per session; failed upload stays queued and retries; duplicate response removes item; approve sends `confirmExtraction` with the right id; auth header sent; recorder state machine (idle → recording → paused → stopped).
-**Exit gate:** tests green; recording from the Android emulator (host mic) appears as pending khata in the local dashboard.
+**You need to know.**
+- Read `p4-mobile-guide.md` (rules) and `mobile/README.md` (run commands, platform notes).
+- Login screen `mobile/app/login.tsx`; auth `mobile/src/features/auth/` (`session.tsx`,
+  `AuthGate.tsx`); API client `mobile/src/lib/api.ts` + `client.ts`; config
+  `mobile/src/lib/config.ts` + `mobile/app.config.ts` (`extra`, embedded at native build time:
+  rebuild after a change); i18n `mobile/src/lib/i18n.tsx`; tokens `mobile/src/design`.
+- Route tests live in `mobile/__tests__/app/` (expo-router bundles every file under `app/`).
+- Android package `store.galla.voicebookkeeper`; dev builds only (no Expo Go).
+- Gate: `docker compose --profile test run --rm mobile-test` (Jest, coverage, lint, types).
 
----
+**Do.**
+1. `IdentitySignIn` interface in `src/features/auth/identity/` with:
+   - web: Firebase JS `signInWithPopup` (+ emulator when `EXPO_PUBLIC_IDENTITY_EMULATOR_URL`);
+   - native: `@react-native-google-signin/google-signin` (config plugin; `webClientId` from
+     `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, iOS URL scheme from `EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME`)
+     → Google ID token → Firebase `signInWithCredential` → Identity Platform ID token. Against the
+     emulator, native uses the emulator's fake credential instead.
+2. Login screen: one **Continue with Google** button; remove the email/password form. Register
+   screen as in P7 §3.5 (design tokens, i18n en/hi/bn).
+3. Session keeps token and shop from `AuthPayload`; logout signs out of Firebase/Google too.
+4. `app.config.ts` and `.env.example`: new `EXPO_PUBLIC_*` keys (placeholders).
+5. README: Google sign-in setup per platform (OAuth clients U4/U5, rebuild needed).
 
-### P6 — Dashboard updates (Lane A, ~1.5 h, after P2)
+**Do not.** Touch `backend/`, `frontend/`, `deploy/`; break the recorder/upload queue; add raw
+colours or untranslated strings.
 
-| Task |
-|---|
-| Every new khata shows **Pending approval** with evidence; Approve / Reject; **Approve all clear** |
-| Session view shows transcript lines with speaker labels |
-| Failed processing shows "Report delayed — retry", never empty/fake data |
-| Banner when `/healthz` reports `mock=true` |
+**Tests.** Same cases as P7 with a fake `IdentitySignIn`; platform selection (web → Firebase
+popup, android/ios → native module) via injected `Platform.OS`; cancelled native sign-in shows no
+error; Play-services-missing error shown translated.
 
-**Unit tests (`vitest`):** pending rows render actions; approve calls `confirmExtraction` and removes the row; dues exclude pending; failed job message; banner only when `mock=true`.
+**Done when.** `mobile-test` green; web: emulator sign-up works against the local stack; native
+(if done): Android dev build signs in with a real Google test account against the cloud API
+(after P10b). If native is cut, the README says native sign-in is pending.
 
----
-
-### Stage 1 timeline (IST)
-
-| Time | Lane A | Lane B | Lane C | Lane D |
-|---|---|---|---|---|
-| 21:30–22:30 | **P1 (all)** | | | |
-| 22:30–01:30 | P2 | P5 | P3 | P4 |
-| 01:30–03:00 | P6 | P5 checks | P3 tests | P4 continue |
-| 03:00–06:30 | sleep · you record 3 audio fixtures in the morning | | | |
-| 06:30–07:30 | Review + merge all Stage 1 branches; full test run in Docker | | | |
-
----
-
-## 5. Stage 2 — cloud phases (start when credentials arrive)
-
-### P7 — Provision and deploy (~1.5 h)
-
-| Task |
-|---|
-| You: `gcloud auth login` + `gcloud auth application-default login`; give project ID; confirm Gemini Enterprise subscription/trial + admin role |
-| Fill `terraform.tfvars`; run `make cloud-up` |
-| Fix provider gaps found in P5 "to verify" items |
-
-**Exit gate:** `smoke.sh` passes on Cloud Run; `/healthz` shows `mock=false`; data survives a new revision.
-
-### P8 — Live Gemini validation (~1.5 h, parallel with P9)
-
-| Task |
-|---|
-| Confirm Gemini 3.5 Flash / Flash-Lite in `asia-south1`; otherwise change model/location variables and re-apply |
-| `go test -tags=live` with your 3 recorded fixtures; tune prompts only if needed |
-| Write measured results to `docs/accuracy.md` |
-
-**Exit gate:** ≥ 2 of 3 fixtures produce the expected records.
-
-### P9 — Agent Engine + Gemini Enterprise (~2 h, parallel with P8)
-
-| Task |
-|---|
-| Agent deployed to Agent Engine by Terraform (P7); run `adk eval` against it (target ≥ 7/8) |
-| Agent registered in Gemini Enterprise; test Hindi, Bengali, English questions in the Gemini Enterprise chat |
-| **Fallback** if registration is blocked: `adk web` + in-app Assistant; say so in the submission |
-
-### P10 — Integration and rehearsal (~2 h)
-
-| Task |
-|---|
-| `deploy/e2e.sh` on cloud: upload fixtures → process → compare with `expected.json` → approve one → agent tool shows the due |
-| Mobile release: web export hosted; Android build → APK + Appetize link |
-| Demo reset script; rehearse the 5-minute flow 3 times; bug fixes only |
-
-**Exit gate:** e2e passes 3 runs in a row.
-
-### P11 — Submission (~2.5 h)
-
-| Task |
-|---|
-| Demo video (3–5 min), labelled as a recording of a real run, including the **Gemini Enterprise agent** answering in Bengali and Hindi |
-| README "For judges": web URL, demo login, mobile web URL, Appetize link, APK, video |
-| Architecture slide: prototype (Cloud Run + Terraform) vs production design (GKE, Pub/Sub, Cloud SQL) |
-| Measured accuracy from `docs/accuracy.md` only |
-
-### Stage 2 timeline (IST, 5 Dec)
-
-| Time | Work |
-|---|---|
-| 07:30–09:00 | P7 |
-| 09:00–11:00 | P8 ∥ P9 |
-| 11:00–13:00 | P10 |
-| 13:00–15:30 | P11 |
-| 15:30–21:00 | Buffer (cloud delays, registration approval) |
-
-If credentials arrive later than 08:00, the buffer absorbs it. **Cut order if late:** Appetize/APK → mobile web build → P6 polish → agent eval breadth. **Never cut:** P2, P3, P7, Gemini Enterprise registration (or its documented fallback), the video.
+**Hand-off.** `p8-dev.md` (append) with platforms verified and how.
 
 ---
 
-## 6. What I need from you
+### P9 — Terraform: Identity Platform, agent account, no default login
 
-| # | Action | When |
-|---|---|---|
-| 1 | Approve this plan | Now |
-| 2 | Review + merge each phase branch | During Stage 1 |
-| 3 | Record 3 short Hindi/Bengali conversations (one with an unclear amount) | Before P8 |
-| 4 | GCP project ID, `gcloud` login, Gemini Enterprise admin access | Start of P7 |
-| 5 | Android emulator with host microphone input | P4 exit / P10 |
+**Lane D · Depends on:** nothing (offline `make -C deploy check`) · **Blocks:** P10a, P10b · **Time box:** 60 min · **Branch:** `p9-infra-identity`
+
+**Goal.** Terraform configures Identity Platform with Google sign-in, passes the agent account to
+the API, removes every default login, and lets the agent deploy wait for a real shop id.
+
+**You need to know.**
+- Read `deploy/terraform/README.md`. Layout: `bootstrap/` (APIs, state bucket),
+  `envs/demo/` (wiring, `variables.tf`, `terraform.tfvars.example`), `modules/` (iam, storage,
+  secrets, cloud_run, agent_engine, gemini_enterprise, artifact_registry), `deploy/Makefile`
+  (`cloud-up` = bootstrap → infra → images → deploy → smoke), `deploy/smoke.sh`,
+  `deploy/cloudbuild.yaml`.
+- Service accounts today (least privilege): `galla-api` (aiplatform.user; object user on the data
+  bucket; accessor on `jwt-secret`), `galla-web` (none), `galla-agent` (aiplatform.user; accessor
+  on `agent-password`), `galla-build` (log writer; source bucket viewer; repo writer). Tests in
+  `modules/*/tests/` forbid broad roles.
+- Checks: `make -C deploy check` (fmt, validate, `terraform test` with mocked provider, tflint,
+  shellcheck).
+
+**Do.**
+1. `bootstrap`: enable `identitytoolkit.googleapis.com` and `apikeys.googleapis.com`.
+2. New module `modules/identity_platform`: `google_identity_platform_config` (authorized
+   domains: `localhost`, the `galla-web` host, `<project>.firebaseapp.com`);
+   `google_identity_platform_default_supported_idp_config` `google.com` (client id variable,
+   client secret sensitive variable `google_oauth_client_secret`); a browser API key
+   (`google_apikeys_key`) restricted to `identitytoolkit.googleapis.com` and the web host
+   referrers. Outputs: `api_key`, `auth_domain`.
+3. `galla-api` env: `IDENTITY_PROJECT_ID`, `AGENT_EMAIL`, `AGENT_SHOP_ID`; secret env
+   `AGENT_PASSWORD` from `agent-password` → grant `galla-api` accessor on that secret only.
+4. `agent_email`: no default; example `agent@galla.app`. `shop_id`: default empty; when empty,
+   Agent Engine and Gemini Enterprise registration are **skipped** (count 0) and the API runs
+   without an agent account. Password validation: ≥ 20 chars.
+5. `cloudbuild.yaml` + `Makefile`: pass `_FIREBASE_API_KEY`, `_FIREBASE_AUTH_DOMAIN` to the web
+   image build (and mobile web if built there).
+6. `smoke.sh`: no default email; with agent login + shop → existing read checks; always check
+   `signInWithGoogle(idToken:"bad")` → `UNAUTHENTICATED`, `login` with the old demo login →
+   `UNAUTHENTICATED`, and an agent token calling `triggerProcessing` → `FORBIDDEN`.
+7. Remove `owner@mondal.store` from `terraform.tfvars.example`, README and module tests (tests
+   use a neutral fixture such as `agent@example.test`).
+8. Set in `terraform.tfvars.example` comments: GE app `build-with-gemini_1796533046641`, location
+   `global`.
+
+**Do not.** Grant any project-wide role beyond today's; write secrets to tfvars or state outputs
+other than the (public) API key; touch `backend/`, `frontend/`, `mobile/`.
+
+**Tests (`terraform test`, mocked).** Identity config + Google IdP created with given client id;
+API key restricted to identitytoolkit; no agent engine/registration when `shop_id` empty; api
+gets `AGENT_PASSWORD` from the secret and `galla-api` is accessor on it only; `agent_email` has no
+default; password < 20 rejected; no `owner@mondal.store` anywhere (grep test); IAM tests still
+forbid broad roles.
+
+**Done when.** `make -C deploy check` green; `bash -n` + shellcheck on changed scripts.
+
+**Hand-off.** `p9-dev.md` with new variables and the exact `make` commands for P10.
 
 ---
 
-## 7. Risks and controls
+### P10 — Provision and deploy
+
+**Lane A (after P6) · Depends on:** P9 (P10a), P6 + P7 (+ P8 web) merged (P10b) · **Blocks:** P11, P12, P13 · **Time box:** P10a 20 min, P10b 30 min
+
+**Goal.** Everything except the agent runs on Cloud Run in `build-with-gemini-516904` with live
+Gemini and Google sign-in.
+
+**You need to know.** `deploy/Makefile` targets (`bootstrap`, `infra`, `images`, `deploy`,
+`smoke`, `cloud-up`); `gcloud` path `~/google-cloud-sdk/bin/gcloud`; secrets come from the
+Keychain (§5); every apply waits for the user's approval (U6). `terraform.tfvars` (git-ignored)
+values: `project_id = "build-with-gemini-516904"`, `region = "asia-south1"`,
+`gemini_enterprise_app_id = "build-with-gemini_1796533046641"`,
+`gemini_enterprise_location = "global"`, `agent_email = "agent@galla.app"`, `shop_id = ""`,
+Google OAuth web client id from U4.
+
+**Do.**
+- **P10a (now, parallel with P6–P8):** `make -C deploy bootstrap infra PROJECT=…` → APIs,
+  state bucket, service accounts, repository, buckets, secrets, Identity Platform.
+- **P10b:** `make -C deploy images deploy smoke PROJECT=…` with the merged commit.
+- Record first-apply problems and fixes (API propagation, IAM delays, Agent Engine service agent
+  permissions) in `p10-dev.md`.
+
+**Do not.** Use `AUTO_APPROVE`; reuse any local password; change source except agreed fixes.
+
+**Done when.** `smoke.sh` passes on Cloud Run; `/healthz` → `mock:false, gemini:"google"`; the
+user signs up with Google on the cloud dashboard (U7) and sees an empty shop; data survives a new
+revision.
+
+**Hand-off.** URLs of `galla-api` and `galla-web`, image tag, the user's shop id.
+
+---
+
+### P11 — Live Gemini validation
+
+**Lane A · Depends on:** P10b · **Time box:** 45 min (parallel with P12)
+
+**Goal.** Measured evidence that live Gemini transcribes and extracts our recordings.
+
+**You need to know.** Real clips: `audio-sample/*.mp3` (4 clips, Hindi and Bengali, §1.3-7) and
+the user's expected records in `audio-sample/expected.md`. Golden fixtures:
+`backend/internal/fixtures/data/` (`expected.json` per case). Live tests:
+`go test -tags=live ./...` (needs ADC and `GOOGLE_CLOUD_PROJECT`). Upload contract: §3.1, codec
+`audio/mpeg`, `checksum` = lowercase hex SHA-256 of the file, `chunkSeq` unique per device and
+day. Models/location are Terraform variables (`gemini_location`, `gemini_audio_model`,
+`gemini_text_model`).
+
+**Do.** Confirm Gemini 3.5 Flash / Flash-Lite in `asia-south1` (else switch variables and
+re-apply, and say so); run the live tests on the golden fixtures; upload each `audio-sample/`
+clip to the deployed API as the demo shop (one chunk per clip, `startedAt` in order), run
+`triggerProcessing`, and compare the transcript and records with `audio-sample/expected.md`; tune
+prompts only if a case fails; write measured results to `docs/accuracy.md` (per clip: expected
+vs got, native-script excerpt, pass/fail). A small script `scripts/upload-samples.sh` (API URL,
+token from env) may be added for this and reused in P13.
+
+**Done when.** ≥ 3 of the 4 `audio-sample/` clips pass by the pass rule in the locked
+`audio-sample/expected.md` (accepted amounts include "unclear" where speech is ambiguous or
+spoken as number words). Report extra demand/feedback entries as observations, not failures.
+**Hand-off:** `docs/accuracy.md`.
+
+---
+
+### P12 — Agent in Gemini Enterprise
+
+**Lane B · Depends on:** P10b and the user's shop id (U7) · **Time box:** 45 min
+
+**Goal.** The Galla agent answers in Gemini Enterprise for the demo shop, read-only.
+
+**You need to know.** Agent code `agent/galla_agent/` (config from `GALLA_API_URL`,
+`GALLA_API_EMAIL`, `GALLA_API_PASSWORD`, `GALLA_SHOP_ID`); eval set
+`agent/eval/galla.evalset.json` (8 questions); deploy scripts `agent/deploy/`; Terraform modules
+`agent_engine` and `gemini_enterprise` deploy and register it when `shop_id` is set.
+
+**Do.** Set `shop_id` to the user's shop id in `terraform.tfvars`; `make -C deploy deploy` (API
+picks up `AGENT_SHOP_ID`, Agent Engine deploys, registration runs); `adk eval` against Agent
+Engine (target ≥ 7/8); ask in Gemini Enterprise in Hindi, Bengali, English "Who owes me money?"
+after approving one khata. **Fallback** if registration is blocked: `adk web` against the cloud
+API, stated in the submission.
+
+**Done when.** A grounded answer in Gemini Enterprise; the agent token cannot mutate (smoke).
+**Hand-off:** eval score, screenshots, any region exception (Agent Engine region, GE `global`).
+
+---
+
+### P13 — End-to-end and rehearsal
+
+**Lane A · Depends on:** P11, P12 · **Time box:** 30 min
+
+**Do.** On the cloud: Google sign-up of a second test account (gets its own empty shop, cannot
+see the demo shop) → demo shop: upload an `audio-sample/` clip (or record live) from mobile web and Android (if P8 native
+done, else dashboard device simulator) → process → approve → agent shows the due. Demo reset
+procedure written in `docs/demo-runbook.md`. Rehearse the 5-minute flow twice; bug fixes only.
+
+**Done when.** The flow passes twice in a row.
+
+---
+
+### P14 — Submission
+
+**Lane A · Depends on:** P13 · **Time box:** 30 min
+
+**Do.** Demo video (3–5 min, labelled as a recording of a real run: Google sign-up, recording,
+approval, Gemini Enterprise answer in Bengali and Hindi). README "For judges": dashboard URL,
+"sign in with any Google account (test users listed in the consent screen)", mobile web URL,
+video link. Architecture slide: prototype (Cloud Run + Identity Platform + Agent Engine +
+Terraform) vs production design (architecture.md). Accuracy only from `docs/accuracy.md`.
+
+**Honest status lines:** live Gemini, no sample data; every credit waits for approval; owners
+sign up with Google; native app sign-in status as verified in P8; all infrastructure by
+Terraform; iOS recording status as verified.
+
+---
+
+## 7. Backlog (after the deadline, in order)
+
+1. Native Google sign-in on Android/iOS if cut; iOS recording E2E; P4 §10 screenshot sets.
+2. Dashboard: `mock`/`fake` banner, "Report delayed — retry" message; mobile BUG-B5-5.
+2a. Backend: accept Hindi/Bengali number words ("सौ", "তিনশো") in the amount evidence check
+    (`AmountInText`), so amounts spoken as words are not shown as "amount unclear"
+    (`audio-sample/hindi-sample-01.mp3`).
+3. Narrow `roles/aiplatform.user` to a custom role with `aiplatform.endpoints.predict` for
+   `galla-api` and `galla-agent` (after the first green smoke).
+4. Agent per owner: map the Gemini Enterprise user to their shop instead of one `AGENT_SHOP_ID`.
+5. Staff invites and roles; phone OTP for owners without a Google account.
+6. D-44 (audio left after `deleteSession`), D-46 (clock), D-47 (lock on panic).
+7. Cloud SQL instead of the JSON store; then GKE + Pub/Sub per architecture.md.
+8. Dedicated deployer service account (impersonation) instead of the user's own credentials.
+9. Gateway decision (appendix A) when the first outside API consumer appears.
+
+## 8. Risks and controls
 
 | Risk | Control |
 |---|---|
-| Real Gemini behaves differently from the fake | Fake responses copied from the documented response format; P8 live tests early in Stage 2; prompts are config |
-| Terraform provider lacks Agent Engine / Gemini Enterprise resources | `terraform_data` + `local-exec` wrapper with the same inputs (P5) |
-| Gemini 3.5 not enabled in `asia-south1` | Model and location are Terraform variables; switch and re-apply; state it honestly |
-| Agent Engine not in `asia-south1` | Agent region is a separate variable; data stays in Mumbai; state it |
-| Gemini Enterprise registration needs admin approval / time | Starts in P7 apply; 5.5 h buffer; documented fallback |
-| Credentials arrive late | Stage 2 fits in ~8 h; buffer covers ~5 h of delay |
-| Cloud Run restart loses data | Cloud Storage volume; `max-instances=1` |
-| Live demo fails | Video of a real run (ADR-036: labelled, never fake output) |
+| First apply on a fresh project fails (API propagation, IAM delay, Agent Engine service agent) | P10a starts early; steps are idempotent; re-run |
+| Gemini 3.5 not in `asia-south1` / Agent Engine region | Variables; switch, re-apply, state it |
+| OAuth consent screen in Testing mode | Only listed test users can sign in; list judges' or demo accounts |
+| Native Google sign-in setup (SHA-1, URL scheme) eats time | Native is first in the cut order; mobile web + dashboard cover the demo |
+| Removing the default account breaks tests and scripts | P6/P9 re-point fixtures to test-only helpers; grep gates in P6 and P9 |
+| Agent needs a shop that exists only after sign-up | `shop_id` empty skips the agent; P12 sets it after U7 |
+| Public `registerShop` abused | Needs a verified Google token; one shop per uid; max 1 API instance |
+| Live demo fails | Labelled video of a real run (ADR-036) |
+| A real clip is misheard | `docs/accuracy.md` reports it as measured; the demo uses a clip that passed |
 
-## 8. Honest status lines for the submission
+---
 
-- "Transcription and extraction are live Gemini calls. No sample data is shown."
-- "Every credit record waits for the owner's approval."
-- "All infrastructure is created by Terraform. The prototype runs as one service on Cloud Run; the production design (GKE, Pub/Sub, Cloud SQL) is in architecture.md."
-- Accuracy: only numbers measured on our own recordings.
+## Appendix A — Apigee X decision (6 Dec 2026)
+
+**Not now.** Apigee X would add one managed front door (API keys and quotas per consumer, edge
+JWT checks, analytics, versioning, GraphQL schema validation, monetization). Galla has three
+first-party clients, one backend and one GraphQL route; auth and shop isolation must stay in the
+backend anyway. Costs of adding it now:
+- **Latency:** client → external load balancer → Apigee runtime → Cloud Run; expect roughly
+  10–50 ms more per call (estimate; measure before relying on it).
+- **Uploads:** Apigee buffers bodies with a 10 MB limit unless streaming is enabled; our chunk
+  limit is also 10 MB.
+- **Setup:** organization, instance, VPC peering, load balancer, certificate: well over an hour.
+- **Cost:** evaluation org free for 60 days; pay-as-you-go has fixed monthly environment charges
+  plus per-call charges. Check current pricing and limits before deciding.
+
+Revisit when partners consume the API, many ESP32 devices need per-device keys and quotas, or the
+backend splits into several services. Cheaper steps first: Cloud Armor on a load balancer, per-user
+rate limits in the backend.

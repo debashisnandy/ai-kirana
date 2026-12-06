@@ -1,0 +1,40 @@
+{
+  "auth": false,
+  "consumers": [
+    "dashboard",
+    "mobile"
+  ],
+  "description": "Register a new shop for a Google user who got NEEDS_REGISTRATION: creates the shop, its owner and the device \"Counter\", and returns a session. Calling it again for the same Google account returns the same shop (never a second one).",
+  "kind": "graphql",
+  "name": "15-register-shop",
+  "readOnly": false,
+  "request": {
+    "query": "mutation RegisterShop($idToken: String!, $input: RegisterShopInput!) { registerShop(idToken: $idToken, input: $input) { token expiresAt shop { id name ownerName preferredLanguage timezone } } }",
+    "variables": {
+      "idToken": "{{newUserIdToken}}",
+      "input": {
+        "ownerName": "Asha Das",
+        "preferredLanguage": "bn-IN",
+        "shopName": "Das Store",
+        "timezone": "Asia/Kolkata"
+      }
+    }
+  },
+  "response": {
+    "data": {
+      "registerShop": {
+        "expiresAt": "2026-12-13T11:40:27+05:30",
+        "shop": {
+          "createdAt": "2026-12-06T11:40:27+05:30",
+          "devices": [],
+          "id": "shop-84ca420b4596",
+          "name": "Das Store",
+          "ownerName": "Asha Das",
+          "preferredLanguage": "bn-IN",
+          "timezone": "Asia/Kolkata"
+        },
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLWFlNjM1OTg0MzQzYSIsImVtYWlsIjoibmV3Lm93bmVyQGV4YW1wbGUudGVzdCIsInNob3BJZCI6InNob3AtODRjYTQyMGI0NTk2Iiwicm9sZSI6Ik9XTkVSIiwiZXhwIjoxNzk3MTQyMjI3fQ.B_nhtee3U7T0AGY9c_H9po6D-OpnY7l7Sd4ozxvDs1E"
+      }
+    }
+  }
+}

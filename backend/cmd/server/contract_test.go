@@ -44,7 +44,7 @@ func newFakeBackedApp(t *testing.T) (*App, *httptest.Server, *fakegemini.Server)
 	t.Cleanup(fgs.Close)
 	gc := gemini.New(config.Gemini{Project: "local", Location: "asia-south1", Endpoint: fgs.URL,
 		AudioModel: config.DefaultAudioModel, TextModel: config.DefaultTextModel, StaticToken: "test-token"})
-	app := &App{S: store.New(), STT: stt.New(gc), LLM: llm.New(gc), DataDir: t.TempDir(), GeminiBackend: "fake"}
+	app := &App{S: store.New(), STT: stt.New(gc), LLM: llm.New(gc), DataDir: t.TempDir(), GeminiBackend: "fake", Identity: testVerifier()}
 	SeedDemo(app.S, &store.Shop{ID: "shop-1", Name: "Mondal Store", OwnerName: "Mondal", PreferredLanguage: "bn-IN", Timezone: "Asia/Kolkata", CreatedAt: time.Now()})
 	api := httptest.NewServer(app.Routes())
 	t.Cleanup(api.Close)
@@ -135,13 +135,38 @@ func dig(v any, path ...string) any {
 	return v
 }
 
+// ownerSignInExample is run first by the runners: it yields the owner session {{token}} that
+// the shop calls (03 onwards) use. Owners have no password since v3, so 02-login (the agent's
+// service login) cannot provide it.
+const ownerSignInExample = "14-sign-in-with-google"
+
+// prepareContractRun returns the runner-provided placeholder values: Google ID tokens minted
+// for the seeded owner and for a new person, and the owner session from the sign-in example.
+func prepareContractRun(t *testing.T, base string, examples []contract.Example) map[string]string {
+	t.Helper()
+	vals := map[string]string{
+		"ownerIdToken":   testSigner.IDToken(testOwnerUID, testOwnerEmail, "Mondal"),
+		"newUserIdToken": testSigner.IDToken("google-uid-new-owner", "new.owner@example.test", "Asha Das"),
+	}
+	for _, ex := range examples {
+		if ex.Name == ownerSignInExample {
+			got := call(t, base, ex, vals)
+			vals["token"], _ = dig(got, "data", "signInWithGoogle", "auth", "token").(string)
+		}
+	}
+	if vals["token"] == "" {
+		t.Fatal("owner sign-in example gave no session token")
+	}
+	return vals
+}
+
 func TestContract_ExamplesMatchServer_EndToEndWithFakeGemini(t *testing.T) {
 	_, api, fg := newFakeBackedApp(t)
 	examples, err := contract.All()
 	if err != nil {
 		t.Fatal(err)
 	}
-	vals := map[string]string{}
+	vals := prepareContractRun(t, api.URL, examples)
 	for _, ex := range examples {
 		got := call(t, api.URL, ex, vals)
 
@@ -153,7 +178,19 @@ func TestContract_ExamplesMatchServer_EndToEndWithFakeGemini(t *testing.T) {
 				t.Fatalf("healthz must report mock=false, gemini=fake: %v", got)
 			}
 		case "02-login":
-			vals["token"], _ = dig(got, "data", "login", "token").(string)
+			// The agent's service login: a session for the seeded shop, with the read-only role.
+			if dig(got, "data", "login", "shop", "id") != "shop-1" || dig(got, "data", "login", "token") == "" {
+				t.Fatalf("agent login: %v", got)
+			}
+		case "14-sign-in-with-google":
+			if dig(got, "data", "signInWithGoogle", "status") != "SIGNED_IN" || dig(got, "data", "signInWithGoogle", "auth", "shop", "id") != "shop-1" {
+				t.Fatalf("owner sign-in: %v", got)
+			}
+		case "15-register-shop":
+			id, _ := dig(got, "data", "registerShop", "shop", "id").(string)
+			if !strings.HasPrefix(id, "shop-") || id == "shop-1" || dig(got, "data", "registerShop", "shop", "name") != "Das Store" {
+				t.Fatalf("registerShop must create a new shop: %v", got)
+			}
 		case "04-trigger-processing":
 			if s := dig(got, "data", "triggerProcessing", "state"); s != "DONE" {
 				t.Fatalf("processing state = %v", s)

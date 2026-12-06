@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -46,6 +47,28 @@ type Gemini struct {
 // providers (offline tests only, ADR-036).
 func (g Gemini) Enabled() bool { return g.Project != "" || g.APIKey != "" }
 
+// Identity configures Google sign-in through Identity Platform (execution-plan v3 §3.7).
+type Identity struct {
+	// ProjectID is the project whose ID tokens are accepted (IDENTITY_PROJECT_ID, default
+	// GOOGLE_CLOUD_PROJECT). Empty: Google sign-in is off and its mutations answer UNAVAILABLE.
+	ProjectID string
+	// EmulatorHost (IDENTITY_EMULATOR_HOST, host:port) accepts the Firebase Auth emulator's
+	// unsigned tokens. Local stack only: refused on Cloud Run.
+	EmulatorHost string
+}
+
+// Agent is the Gemini Enterprise agent's service account (read-only, one shop). It is the only
+// account with a password; there is no default account (execution-plan v3 §3.2).
+type Agent struct {
+	Email, Password, ShopID string
+}
+
+// Enabled reports whether the agent account is configured (all three values set).
+func (a Agent) Enabled() bool { return a.Email != "" && a.Password != "" && a.ShopID != "" }
+
+// MinAgentPasswordLen is the shortest accepted agent password.
+const MinAgentPasswordLen = 20
+
 // Config is the full backend configuration.
 type Config struct {
 	Port    string
@@ -55,6 +78,10 @@ type Config struct {
 	JWTSecret string
 	DevSecret bool
 	Gemini    Gemini
+	Identity  Identity
+	Agent     Agent
+	// OnCloudRun is true when K_SERVICE is set (Cloud Run sets it on every revision).
+	OnCloudRun bool
 }
 
 // Lookup returns the value of an environment variable ("" when unset). os.Getenv fits.
@@ -84,6 +111,16 @@ func Load(lookup Lookup) (Config, error) {
 			APIKey:      get("GEMINI_API_KEY", ""),
 			StaticToken: get("GEMINI_STATIC_TOKEN", ""),
 		},
+		Agent: Agent{
+			Email:    get("AGENT_EMAIL", ""),
+			Password: get("AGENT_PASSWORD", ""),
+			ShopID:   get("AGENT_SHOP_ID", ""),
+		},
+		OnCloudRun: get("K_SERVICE", "") != "",
+	}
+	c.Identity = Identity{
+		ProjectID:    get("IDENTITY_PROJECT_ID", c.Gemini.Project),
+		EmulatorHost: get("IDENTITY_EMULATOR_HOST", ""),
 	}
 	if c.JWTSecret == "" {
 		c.JWTSecret = devJWTSecret
@@ -113,6 +150,12 @@ var (
 	locationRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 	// modelRe: model ids such as gemini-3.5-flash-lite or gemini-2.0-flash-001.
 	modelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+	// emailRe: one @, no spaces (enough to catch a swapped variable; the login checks the rest).
+	emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
+	// shopIDRe: same rule as the agent's config and Terraform's shop_id.
+	shopIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	// hostPortRe: identity-emulator:9099, localhost:9099.
+	hostPortRe = regexp.MustCompile(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
 )
 
 // validate collects every problem so the operator can fix them in one pass.
@@ -161,7 +204,52 @@ func (c Config) validate() error {
 	if !c.Gemini.Enabled() && (c.Gemini.Endpoint != "" || c.Gemini.StaticToken != "") {
 		errs = append(errs, errors.New("GEMINI_ENDPOINT/GEMINI_STATIC_TOKEN set but neither GOOGLE_CLOUD_PROJECT nor GEMINI_API_KEY is set"))
 	}
+	errs = append(errs, c.validateAccounts()...)
 	return errors.Join(errs...)
+}
+
+// validateAccounts checks the agent account and Google sign-in settings. Values are never
+// echoed: the password is a secret and the others may be pasted by mistake.
+func (c Config) validateAccounts() []error {
+	var errs []error
+	a := c.Agent
+	if a.Email != "" || a.Password != "" || a.ShopID != "" {
+		var missing []string
+		for k, v := range map[string]string{"AGENT_EMAIL": a.Email, "AGENT_PASSWORD": a.Password, "AGENT_SHOP_ID": a.ShopID} {
+			if v == "" {
+				missing = append(missing, k)
+			}
+		}
+		if len(missing) > 0 {
+			sort.Strings(missing)
+			errs = append(errs, fmt.Errorf("agent account: set all of AGENT_EMAIL, AGENT_PASSWORD, AGENT_SHOP_ID or none (missing %s)", strings.Join(missing, ", ")))
+		}
+		if a.Email != "" && !emailRe.MatchString(a.Email) {
+			errs = append(errs, errors.New("AGENT_EMAIL: not an email address"))
+		}
+		if a.Password != "" && len(a.Password) < MinAgentPasswordLen {
+			errs = append(errs, fmt.Errorf("AGENT_PASSWORD: at least %d characters", MinAgentPasswordLen))
+		}
+		if a.ShopID != "" && !shopIDRe.MatchString(a.ShopID) {
+			errs = append(errs, errors.New("AGENT_SHOP_ID: letters, digits, '-' or '_' (1-64)"))
+		}
+	}
+	if p := c.Identity.ProjectID; p != "" && !projectRe.MatchString(p) {
+		errs = append(errs, errors.New("IDENTITY_PROJECT_ID: not a project id (lower-case letters, digits, hyphens)"))
+	}
+	if h := c.Identity.EmulatorHost; h != "" {
+		if !hostPortRe.MatchString(h) {
+			errs = append(errs, errors.New("IDENTITY_EMULATOR_HOST: must be host:port"))
+		}
+		if c.Identity.ProjectID == "" {
+			errs = append(errs, errors.New("IDENTITY_EMULATOR_HOST needs IDENTITY_PROJECT_ID (the emulator's project)"))
+		}
+		// Unsigned emulator tokens on a public service would let anyone sign in as anyone.
+		if c.OnCloudRun {
+			errs = append(errs, errors.New("IDENTITY_EMULATOR_HOST must not be set on Cloud Run (K_SERVICE is set)"))
+		}
+	}
+	return errs
 }
 
 func isPort(p string) bool {

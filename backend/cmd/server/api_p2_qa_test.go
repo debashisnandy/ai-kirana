@@ -257,12 +257,10 @@ func TestQA_P2_CT_N04_TwoAppsOneProcess(t *testing.T) {
 	for i := range runs {
 		_, api, _ := newFakeBackedApp(t)
 		runs[i] = map[string]any{}
-		vals := map[string]string{}
+		vals := prepareContractRun(t, api.URL, examples) // owner session via Google sign-in (v3)
 		for _, ex := range examples {
 			got := call(t, api.URL, ex, vals)
 			switch ex.Name {
-			case "02-login":
-				vals["token"], _ = dig(got, "data", "login", "token").(string)
 			case "05-needs-review":
 				if l, _ := dig(got, "data", "needsReview").([]any); len(l) > 0 {
 					vals["pendingKhataId"], _ = dig(l[0], "id").(string)
