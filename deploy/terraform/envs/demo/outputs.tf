@@ -9,8 +9,8 @@ output "web_url" {
 }
 
 output "agent_engine" {
-  description = "Agent Engine resource name of the Galla Assistant; null before the first image deploy."
-  value       = local.deploy ? module.agent_engine[0].name : null
+  description = "Agent Engine resource name of the Galla Assistant; null before the first image deploy or while shop_id is empty."
+  value       = local.deploy_agent ? module.agent_engine[0].name : null
 }
 
 output "repository_url" {
@@ -35,7 +35,7 @@ output "data_bucket" {
 
 output "gemini_enterprise_registered" {
   description = "True when the agent registration in Gemini Enterprise ran (app id set)."
-  value       = local.deploy ? module.gemini_enterprise[0].registered : false
+  value       = local.deploy_agent ? module.gemini_enterprise[0].registered : false
 }
 
 output "api_urls" {
@@ -49,11 +49,26 @@ output "build_source_bucket" {
 }
 
 output "agent_email" {
-  description = "Login of the agent (and of the cloud smoke test)."
-  value       = var.agent_email
+  description = "Login of the agent (and of the cloud smoke test); empty while shop_id is empty (no agent account)."
+  value       = local.agent ? var.agent_email : ""
 }
 
 output "shop_id" {
-  description = "Shop the agent answers for (and that the cloud smoke test reads)."
+  description = "Shop the agent answers for (and that the cloud smoke test reads); empty: no agent yet."
   value       = var.shop_id
+}
+
+output "firebase_api_key" {
+  description = "Public browser key of the sign-in SDK (web build VITE_FIREBASE_API_KEY)."
+  value       = module.identity_platform.api_key
+}
+
+output "firebase_auth_domain" {
+  description = "Auth domain of the sign-in SDK (web build VITE_FIREBASE_AUTH_DOMAIN)."
+  value       = module.identity_platform.auth_domain
+}
+
+output "google_sign_in_enabled" {
+  description = "True when the Google provider has its OAuth client (google_oauth_client_id)."
+  value       = module.identity_platform.google_sign_in_enabled
 }

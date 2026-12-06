@@ -14,6 +14,8 @@ mock_provider "google" {
 variables {
   project_id     = "galla-demo-123"
   agent_password = "QA-P5-Needle-pw-7f3a9c"
+  agent_email    = "agent@example.test"
+  shop_id        = "shop-test-1"
 }
 
 # P5-ENV-D01: without image_tag only base infra; build SA output is the build account id
@@ -248,12 +250,27 @@ run "env_n04_4" {
   }
   expect_failures = [var.agent_password]
 }
-# P5-ENV-N04: 8 characters accepted
-run "env_n04_ok_8" {
+# v3 P9: the backend needs at least 20 characters, so 8 (accepted in P5) is now refused and
+# 20 is the shortest password accepted.
+run "env_n04_8_refused" {
   command = plan
   variables {
     agent_password = "pass1234"
   }
+  expect_failures = [var.agent_password]
+}
+run "env_n04_ok_20" {
+  command = plan
+  variables {
+    agent_password = "pass1234pass1234pass"
+  }
+}
+run "env_n04_19_refused" {
+  command = plan
+  variables {
+    agent_password = "pass1234pass1234pas"
+  }
+  expect_failures = [var.agent_password]
 }
 # P5-ENV-N06: bad agent email: ""
 run "env_n06_1" {
@@ -303,13 +320,17 @@ run "env_n06_6" {
   }
   expect_failures = [var.agent_email]
 }
-# P5-ENV-N07: bad shop id: ""
+# v3 P9: an empty shop id is valid now (no agent yet); it skips the agent instead of failing.
 run "env_n07_1" {
   command = plan
   variables {
-    shop_id = ""
+    image_tag = "3f2c1ab"
+    shop_id   = ""
   }
-  expect_failures = [var.shop_id]
+  assert {
+    condition     = length(module.agent_engine) == 0 && length(module.gemini_enterprise) == 0
+    error_message = "an empty shop id deploys no agent and no registration"
+  }
 }
 # P5-ENV-N07: bad shop id: "../shop"
 run "env_n07_2" {

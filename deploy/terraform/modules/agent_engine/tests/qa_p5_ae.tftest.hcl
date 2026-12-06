@@ -10,7 +10,7 @@ variables {
   archive_path          = ".build/test-agent-source.tar.gz"
   service_account_email = "galla-agent@galla-demo-123.iam.gserviceaccount.com"
   password_secret_id    = "galla-agent-password"
-  env                   = { GALLA_API_URL = "https://galla-api-123456789.asia-south1.run.app", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1", GALLA_AGENT_MODEL = "gemini-3.5-flash" }
+  env                   = { GALLA_API_URL = "https://galla-api-123456789.asia-south1.run.app", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1", GALLA_AGENT_MODEL = "gemini-3.5-flash" }
 }
 
 # P5-AE-D02: framework, python, entrypoint, SA, instances, env, secret env
@@ -53,7 +53,7 @@ run "ae_d03_second" {
 run "ae_n05_1" {
   command = plan
   variables {
-    env = { GALLA_API_URL = "http://h", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1" }
+    env = { GALLA_API_URL = "http://h", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1" }
   }
   expect_failures = [var.env]
 }
@@ -61,7 +61,7 @@ run "ae_n05_1" {
 run "ae_n05_2" {
   command = plan
   variables {
-    env = { GALLA_API_URL = "https://h/graphql", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1" }
+    env = { GALLA_API_URL = "https://h/graphql", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1" }
   }
   expect_failures = [var.env]
 }
@@ -69,7 +69,7 @@ run "ae_n05_2" {
 run "ae_n05_3" {
   command = plan
   variables {
-    env = { GALLA_API_URL = "https://h/", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1" }
+    env = { GALLA_API_URL = "https://h/", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1" }
   }
   expect_failures = [var.env]
 }
@@ -77,7 +77,7 @@ run "ae_n05_3" {
 run "ae_n05_4" {
   command = plan
   variables {
-    env = { GALLA_API_URL = "https://h?a", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1" }
+    env = { GALLA_API_URL = "https://h?a", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1" }
   }
   expect_failures = [var.env]
 }
@@ -85,7 +85,7 @@ run "ae_n05_4" {
 run "ae_n05_5" {
   command = plan
   variables {
-    env = { GALLA_API_URL = "https://u:p@h", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1" }
+    env = { GALLA_API_URL = "https://u:p@h", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1" }
   }
   expect_failures = [var.env]
 }
@@ -93,7 +93,7 @@ run "ae_n05_5" {
 run "ae_n05_6" {
   command = plan
   variables {
-    env = { GALLA_API_URL = "HTTPS://h", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1" }
+    env = { GALLA_API_URL = "HTTPS://h", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1" }
   }
   expect_failures = [var.env]
 }
@@ -101,7 +101,7 @@ run "ae_n05_6" {
 run "ae_n05_7" {
   command = plan
   variables {
-    env = { GALLA_API_URL = "", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1" }
+    env = { GALLA_API_URL = "", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1" }
   }
   expect_failures = [var.env]
 }
@@ -125,7 +125,7 @@ run "ae_n07_2" {
 run "ae_n07_3" {
   command = plan
   variables {
-    env = { GALLA_API_URL = "https://galla-api-123456789.asia-south1.run.app", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1", GALLA_API_PASSWORD = "x" }
+    env = { GALLA_API_URL = "https://galla-api-123456789.asia-south1.run.app", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1", GALLA_API_PASSWORD = "x" }
   }
   expect_failures = [var.env]
 }

@@ -1,6 +1,7 @@
 # Copy to terraform.tfvars (git-ignored). Every variable of envs/demo is listed here.
 # project_id, region and image_tag are normally passed by `make cloud-up`.
-# agent_password is a secret: export TF_VAR_agent_password=... instead of writing it here.
+# Secrets are never written here: export TF_VAR_agent_password=... and
+# TF_VAR_google_oauth_client_secret=... (from the Keychain, execution-plan §5).
 
 project_id = "galla-demo-123"   # Google Cloud project id
 region     = "asia-south1"      # Cloud Run, bucket, images, secrets (ADR-002: Mumbai)
@@ -17,10 +18,13 @@ gemini_text_model  = "gemini-3.5-flash"      # extraction (ADR-003)
 
 agent_engine_region = ""                   # empty = region; confirm Agent Engine availability in P9
 agent_model         = "gemini-3.5-flash"   # Galla Assistant model
-agent_email         = "owner@mondal.store" # agent's login to the API (demo seed)
-# agent_password    = (secret)             # export TF_VAR_agent_password=...
-shop_id             = "shop-1"             # shop the agent answers for
+agent_email         = "agent@galla.app"    # the agent's read-only service account (no default account)
+# agent_password    = (secret)             # export TF_VAR_agent_password=... (at least 20 characters)
+shop_id             = ""                   # owner's shop id from Settings after Google sign-up; empty = no agent yet
 
-gemini_enterprise_app_id   = ""        # app id from the Gemini Enterprise console; empty = no registration
-gemini_enterprise_location = "global"  # global, us or eu
+google_oauth_client_id = "" # OAuth web client id (execution-plan §5 U4); empty = no Google provider yet
+# google_oauth_client_secret = (secret)     # export TF_VAR_google_oauth_client_secret=...
+
+gemini_enterprise_app_id   = ""        # app id from the Gemini Enterprise console, e.g. "build-with-gemini_1796533046641"; empty = no registration
+gemini_enterprise_location = "global"  # global, us or eu (the demo app is global)
 python                     = "python3" # python with httpx, for the registration step

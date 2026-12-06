@@ -5,7 +5,8 @@
 #
 # Steps of cloud-up (each is also its own target):
 #   1 bootstrap  APIs + Terraform state bucket (local state, once per project)
-#   2 infra      service accounts, image repository, build source bucket, data bucket, secrets
+#   2 infra      service accounts, image repository, build source bucket, data bucket, secrets,
+#                Identity Platform (Google sign-in; OAuth client from TF_VAR_google_oauth_client_secret)
 #   3 images     Cloud Build: tests -> galla-api, galla-web tagged with the commit
 #   4 deploy     Cloud Run services, Agent Engine, Gemini Enterprise registration
 #   5 smoke      deploy/smoke.sh against the deployed URLs, with the agent's login
@@ -114,7 +115,7 @@ P_DEPLOY_TAG   = $(call req,DEPLOY_TAG,an image tag that was built (make images 
 
 APPROVE      = $(if $(call truthy,AUTO_APPROVE),-auto-approve,)
 TF_VARS      = -var project_id=$(P_PROJECT) -var region=$(P_REGION)
-BASE_TARGETS := -target=module.iam -target=module.artifact_registry -target=module.storage -target=module.secrets
+BASE_TARGETS := -target=module.iam -target=module.artifact_registry -target=module.storage -target=module.secrets -target=module.identity_platform
 
 .PHONY: help check cloud-up bootstrap infra images deploy smoke cloud-down venv .demo-init \
         guard-project guard-vars guard-tag guard-deploy-tag guard-password guard-clean guard-tools
@@ -154,10 +155,12 @@ images: guard-project guard-vars guard-tag guard-clean guard-tools .demo-init
 	sa="$$(terraform -chdir=$(DEMO) output -raw build_service_account)"; \
 	repo="$$(terraform -chdir=$(DEMO) output -raw repository_id)"; \
 	src="$$(terraform -chdir=$(DEMO) output -raw build_source_bucket)"; \
+	fb_key="$$(terraform -chdir=$(DEMO) output -raw firebase_api_key)"; \
+	fb_domain="$$(terraform -chdir=$(DEMO) output -raw firebase_auth_domain)"; \
 	set -x; \
 	gcloud builds submit $(P_ROOT) --project=$(P_PROJECT) --region=$(P_REGION) \
 	  --config=$(CURDIR)/cloudbuild.yaml --service-account="$$sa" --gcs-source-staging-dir="gs://$$src/source" \
-	  --substitutions=_REGION=$(P_REGION),_REPO=$$repo,_TAG=$(P_TAG),_API_URL=https://galla-api-$$number.$(P_REGION).run.app
+	  --substitutions=_REGION=$(P_REGION),_REPO=$$repo,_TAG=$(P_TAG),_API_URL=https://galla-api-$$number.$(P_REGION).run.app,_FIREBASE_API_KEY=$$fb_key,_FIREBASE_AUTH_DOMAIN=$$fb_domain
 	@echo "$(P_TAG)" >$(LAST_TAG_FILE)
 
 deploy: guard-project guard-vars guard-password guard-deploy-tag guard-tools .demo-init venv

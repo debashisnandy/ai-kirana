@@ -14,6 +14,8 @@ mock_provider "google" {
 variables {
   project_id     = "galla-demo-123"
   agent_password = "QA-P5-Needle-pw-7f3a9c"
+  agent_email    = "agent@example.test"
+  shop_id        = "shop-test-1"
 }
 
 # P5-ENV-N09 [D-97]: text model must pass the backend modelRe: "a#b"

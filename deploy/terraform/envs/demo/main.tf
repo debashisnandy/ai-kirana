@@ -5,8 +5,19 @@
 #   step 4  -var image_tag=<commit>                               (services, agent, registration)
 # Without image_tag no service is planned, so a plain plan/apply never deploys a missing image.
 
+data "google_project" "this" {
+  project_id = var.project_id
+}
+
 locals {
-  deploy       = var.image_tag != ""
+  deploy = var.image_tag != ""
+  # The agent account and the agent itself exist only once a real shop id is known (P12): an
+  # empty shop_id runs the API without an agent account and skips Agent Engine and registration.
+  agent        = var.shop_id != ""
+  deploy_agent = local.deploy && local.agent
+  # Cloud Run URLs are deterministic (https://SERVICE-PROJECTNUMBER.REGION.run.app), so the web
+  # host is known before galla-web exists (same rule as make images).
+  web_host     = "galla-web-${data.google_project.this.number}.${var.region}.run.app"
   agent_dir    = abspath("${path.module}/../../../../agent")
   data_bucket  = var.data_bucket_name != "" ? var.data_bucket_name : "${var.project_id}-galla-data"
   agent_region = var.agent_engine_region != "" ? var.agent_engine_region : var.region
@@ -47,12 +58,35 @@ module "storage" {
 
 # JWT secret (generated) and agent password (TF_VAR_agent_password).
 module "secrets" {
-  source                   = "../../modules/secrets"
-  project_id               = var.project_id
-  region                   = var.region
-  agent_password           = var.agent_password
-  jwt_accessors            = { api = module.iam.emails["api"] }
-  agent_password_accessors = { agent = module.iam.emails["agent"] }
+  source         = "../../modules/secrets"
+  project_id     = var.project_id
+  region         = var.region
+  agent_password = var.agent_password
+  jwt_accessors  = { api = module.iam.emails["api"] }
+  # galla-api reads the agent password only when the agent account is on (AGENT_PASSWORD).
+  agent_password_accessors = merge(
+    { agent = module.iam.emails["agent"] },
+    local.agent ? { api = module.iam.emails["api"] } : {},
+  )
+}
+
+# Identity Platform: owners sign in with Google (v3 §3.5). Part of the base infra (step 2): the web
+# image needs its API key at build time.
+module "identity_platform" {
+  source     = "../../modules/identity_platform"
+  project_id = var.project_id
+  authorized_domains = [
+    "localhost",
+    local.web_host,
+    "${var.project_id}.firebaseapp.com",
+  ]
+  allowed_referrers = [
+    "https://${local.web_host}/*",
+    "https://${var.project_id}.firebaseapp.com/*",
+    "http://localhost/*",
+  ]
+  google_oauth_client_id     = var.google_oauth_client_id
+  google_oauth_client_secret = var.google_oauth_client_secret
 }
 
 # galla-api: Go backend calling Gemini in asia-south1 (ADR-002). One instance: file store.
@@ -72,16 +106,22 @@ module "api" {
 
   # Real Gemini through the service account (metadata server). GEMINI_ENDPOINT and
   # GEMINI_STATIC_TOKEN are for the local fake only and are never set here.
-  env = {
-    DATA_DIR             = "data"
-    GOOGLE_CLOUD_PROJECT = var.project_id
-    GEMINI_LOCATION      = var.gemini_location
-    GEMINI_AUDIO_MODEL   = var.gemini_audio_model
-    GEMINI_TEXT_MODEL    = var.gemini_text_model
-  }
-  secret_env = {
-    JWT_SECRET = { secret = module.secrets.jwt_secret_id }
-  }
+  # The backend wants AGENT_EMAIL, AGENT_PASSWORD and AGENT_SHOP_ID all three or none.
+  env = merge(
+    {
+      DATA_DIR             = "data"
+      GOOGLE_CLOUD_PROJECT = var.project_id
+      GEMINI_LOCATION      = var.gemini_location
+      GEMINI_AUDIO_MODEL   = var.gemini_audio_model
+      GEMINI_TEXT_MODEL    = var.gemini_text_model
+      IDENTITY_PROJECT_ID  = var.project_id
+    },
+    local.agent ? { AGENT_EMAIL = var.agent_email, AGENT_SHOP_ID = var.shop_id } : {},
+  )
+  secret_env = merge(
+    { JWT_SECRET = { secret = module.secrets.jwt_secret_id } },
+    local.agent ? { AGENT_PASSWORD = { secret = module.secrets.agent_password_secret_id } } : {},
+  )
 
   # The secret version and its accessor binding must exist before the first revision starts.
   depends_on = [module.secrets]
@@ -103,12 +143,13 @@ module "web" {
   labels                = local.labels
 }
 
-# Galla Assistant on Agent Engine, reading the API above (P3, ADR-026).
+# Galla Assistant on Agent Engine, reading the API above (P3, ADR-026). Skipped while shop_id is
+# empty (no shop to answer for yet).
 # No depends_on here: it would defer the source archive to apply time (QA D-99). The secret
 # version (which waits for its access binding) orders the engine after the password instead.
 module "agent_engine" {
   source = "../../modules/agent_engine"
-  count  = local.deploy ? 1 : 0
+  count  = local.deploy_agent ? 1 : 0
 
   project_id              = var.project_id
   region                  = local.agent_region
@@ -125,10 +166,11 @@ module "agent_engine" {
   }
 }
 
-# Registration in the Gemini Enterprise app (skipped while gemini_enterprise_app_id is empty).
+# Registration in the Gemini Enterprise app (skipped while gemini_enterprise_app_id or shop_id is
+# empty).
 module "gemini_enterprise" {
   source = "../../modules/gemini_enterprise"
-  count  = local.deploy ? 1 : 0
+  count  = local.deploy_agent ? 1 : 0
 
   project_id       = var.project_id
   location         = var.gemini_enterprise_location

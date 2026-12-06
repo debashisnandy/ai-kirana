@@ -18,3 +18,8 @@ output "agent_password_version" {
   value       = google_secret_manager_secret_version.agent_password.version
   depends_on  = [google_secret_manager_secret_iam_member.agent_password]
 }
+
+output "agent_password_readers" {
+  description = "Keys of the identities that may read the agent password, e.g. [\"agent\", \"api\"]."
+  value       = toset(keys(var.agent_password_accessors))
+}

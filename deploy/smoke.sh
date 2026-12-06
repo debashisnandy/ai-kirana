@@ -2,19 +2,21 @@
 # Post-deploy smoke test (make cloud-up step 5; also runs against the local compose stack).
 #
 #   API_URL=https://galla-api-...run.app WEB_URL=https://galla-web-...run.app \
-#   SMOKE_EMAIL=owner@mondal.store SMOKE_PASSWORD=... deploy/smoke.sh
+#   SMOKE_EMAIL=agent@galla.app SMOKE_SHOP=shop-... SMOKE_PASSWORD=... deploy/smoke.sh
 #
-# Local stack:
+# Local stack (agent account from backend/.env; there is no default account since v3):
 #   API_URL=http://localhost:8080 WEB_URL=http://localhost:5173 EXPECT_GEMINI=fake \
-#   SMOKE_EMAIL=owner@mondal.store SMOKE_PASSWORD=demo1234 deploy/smoke.sh
+#   SMOKE_EMAIL=... SMOKE_SHOP=... SMOKE_PASSWORD=... deploy/smoke.sh
 #
 # Checks (read-only: no upload, no approval, nothing written to the shop data):
 #   1. API /healthz answers ok, with the expected Gemini mode (google in the cloud, ADR-036:
 #      never the offline mock).
 #   2. Web /healthz and / answer (skipped when WEB_URL is empty).
-#   3. GraphQL without a token is refused (UNAUTHENTICATED).
-#   4. Login works and the shop's dues can be read; another shop is FORBIDDEN.
-#      (Skipped with a notice when SMOKE_PASSWORD is empty.)
+#   3. GraphQL without a token is refused (UNAUTHENTICATED); a bad Google ID token is refused;
+#      the pre-v3 published demo login is refused (no default account).
+#   4. The agent's login works, its shop's dues can be read, another shop is FORBIDDEN and a
+#      mutation (triggerProcessing) is FORBIDDEN (read-only account). Skipped with a notice
+#      when SMOKE_EMAIL, SMOKE_SHOP or SMOKE_PASSWORD is empty (no agent account yet).
 #
 # Exit 0 when every check passed, 1 when any failed, 2 on bad usage. The password and the
 # token are never printed.
@@ -24,9 +26,9 @@ set -uo pipefail
 API_URL="${API_URL:-}"
 WEB_URL="${WEB_URL:-}"
 EXPECT_GEMINI="${EXPECT_GEMINI:-google}"
-SMOKE_EMAIL="${SMOKE_EMAIL:-owner@mondal.store}"
+SMOKE_EMAIL="${SMOKE_EMAIL:-}"
 SMOKE_PASSWORD="${SMOKE_PASSWORD:-}"
-SMOKE_SHOP="${SMOKE_SHOP:-shop-1}"
+SMOKE_SHOP="${SMOKE_SHOP:-}"
 TIMEOUT="${SMOKE_TIMEOUT:-15}"
 
 usage() { echo "smoke: $*" >&2; exit 2; }
@@ -41,7 +43,7 @@ url_ok() {
 url_ok "$API_URL" || usage "API_URL must be http(s)://host[:port]"
 [[ -z "$WEB_URL" ]] || url_ok "$WEB_URL" || usage "WEB_URL must be http(s)://host[:port]"
 [[ "$EXPECT_GEMINI" =~ ^(google|fake|any)$ ]] || usage "EXPECT_GEMINI must be google, fake or any"
-[[ "$SMOKE_SHOP" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || usage "SMOKE_SHOP must be a shop id"
+[[ -z "$SMOKE_SHOP" || "$SMOKE_SHOP" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || usage "SMOKE_SHOP must be a shop id (or empty)"
 [[ "$TIMEOUT" =~ ^[0-9]{1,3}$ && "$TIMEOUT" -ge 1 ]] || usage "SMOKE_TIMEOUT must be whole seconds (1-999)"
 command -v curl >/dev/null || usage "curl is required"
 command -v python3 >/dev/null || usage "python3 is required"
@@ -132,7 +134,7 @@ fi
 
 # --- 3. Auth is enforced ---
 # shellcheck disable=SC2016  # $shopId is a GraphQL variable, not a shell one
-printf '{"query":"query Dues($shopId: ID!) { customerDues(shopId: $shopId) { totalDue } }","variables":{"shopId":"%s"}}' "$SMOKE_SHOP" >"$TMP/dues.json"
+printf '{"query":"query Dues($shopId: ID!) { customerDues(shopId: $shopId) { totalDue } }","variables":{"shopId":"%s"}}' "${SMOKE_SHOP:-smoke-shop}" >"$TMP/dues.json"
 code="$(gql "$TMP/dues.json")"
 if [[ "$(err_code)" == UNAUTHENTICATED ]]; then
   pass "graphql without a token is refused"
@@ -140,9 +142,30 @@ else
   fail "graphql without a token was not refused (HTTP $code)"
 fi
 
+# A Google ID token that is not one is refused (the owner sign-in path, v3 §3.3).
+# shellcheck disable=SC2016  # $idToken is a GraphQL variable
+printf '{"query":"mutation S($idToken: String!) { signInWithGoogle(idToken: $idToken) { status } }","variables":{"idToken":"bad"}}' >"$TMP/google.json"
+code="$(gql "$TMP/google.json")"
+if [[ "$(err_code)" == UNAUTHENTICATED ]]; then
+  pass "signInWithGoogle with a bad ID token is refused"
+else
+  fail "signInWithGoogle with a bad ID token was not refused (HTTP $code, '$(err_code)')"
+fi
+
+# The pre-v3 demo login was published, so it must never work again (no default account).
+# shellcheck disable=SC2016  # GraphQL variables
+printf '{"query":"mutation L($email: String!, $password: String!) { login(email: $email, password: $password) { token } }","variables":{"email":"%s","password":"%s"}}' \
+  "owner@mondal.store" "demo1234" >"$TMP/old.json" # legacy-login-check
+code="$(gql "$TMP/old.json")"
+if [[ "$(err_code)" == UNAUTHENTICATED && -z "$(json 'b["data"]["login"]["token"]')" ]]; then
+  pass "the old demo login is refused"
+else
+  fail "the old demo login was not refused (HTTP $code, '$(err_code)')"
+fi
+
 # --- 4. Login and read ---
-if [[ -z "$SMOKE_PASSWORD" ]]; then
-  skip "login and read (SMOKE_PASSWORD not set)"
+if [[ -z "$SMOKE_PASSWORD" || -z "$SMOKE_EMAIL" || -z "$SMOKE_SHOP" ]]; then
+  skip "agent login and read (SMOKE_EMAIL, SMOKE_SHOP or SMOKE_PASSWORD not set: no agent account yet)"
 else
   SMOKE_EMAIL="$SMOKE_EMAIL" SMOKE_PASSWORD="$SMOKE_PASSWORD" python3 - "$TMP/login.json" <<'PY'
 import json, os, sys
@@ -169,6 +192,16 @@ PY
       pass "another shop is FORBIDDEN"
     else
       fail "another shop was not refused (got '$(err_code)')"
+    fi
+    # The agent account is read-only: a mutation is refused before it runs (an old date, so
+    # even a wrong answer would not touch today's data).
+    # shellcheck disable=SC2016  # GraphQL variables
+    printf '{"query":"mutation T($shopId: ID!, $date: Date!) { triggerProcessing(shopId: $shopId, date: $date) { state } }","variables":{"shopId":"%s","date":"2000-01-01"}}' "$SMOKE_SHOP" >"$TMP/mutation.json"
+    gql "$TMP/mutation.json" "$token" >/dev/null
+    if [[ "$(err_code)" == FORBIDDEN ]]; then
+      pass "the agent account cannot mutate (FORBIDDEN)"
+    else
+      fail "a mutation by the agent account was not refused (got '$(err_code)')"
     fi
   fi
   rm -f "$TMP/headers"
