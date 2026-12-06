@@ -117,3 +117,40 @@ func TestLoadService_LocalStackMayUseEmulatorsAndPasswords(t *testing.T) {
 		t.Fatalf("%+v %v", tc.Decisions, err)
 	}
 }
+
+func TestLoadService_AndGatewayAuth_RefusesEmulatorOnGKE(t *testing.T) {
+	// Even in GALLA_ENV=local, KUBERNETES_SERVICE_HOST refuses IDENTITY_EMULATOR_HOST.
+	m := map[string]string{
+		"GALLA_ENV":               "local",
+		"PUBSUB_PROJECT":          "demo",
+		"DATA_BUCKET":             "b",
+		"DB_NAME":                 "galla",
+		"DB_IAM_USER":             "galla_gw",
+		"KUBERNETES_SERVICE_HOST": "10.0.0.1",
+		"IDENTITY_EMULATOR_HOST":  "identity-emulator:9099",
+		"IDENTITY_PROJECT_ID":     "demo",
+	}
+	if _, err := loadSvc(APIGateway, m); err == nil || !strings.Contains(err.Error(), "IDENTITY_EMULATOR_HOST") {
+		t.Fatalf("expected IDENTITY_EMULATOR_HOST refusal on GKE, got %v", err)
+	}
+
+	// Prod refuses emulator AND weak JWT secret.
+	pm := prodEnv(APIGateway)
+	pm["IDENTITY_EMULATOR_HOST"] = "localhost:9099"
+	if _, err := loadSvc(APIGateway, pm); err == nil || !strings.Contains(err.Error(), "IDENTITY_EMULATOR_HOST") {
+		t.Fatalf("expected prod IDENTITY_EMULATOR_HOST refusal, got %v", err)
+	}
+	delete(pm, "IDENTITY_EMULATOR_HOST")
+	sc, err := loadSvc(APIGateway, pm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadGatewayAuth(sc, func(k string) string { return pm[k] }); err == nil || !strings.Contains(err.Error(), "JWT_SECRET") {
+		t.Fatalf("expected weak JWT_SECRET refusal in prod, got %v", err)
+	}
+	pm["JWT_SECRET"] = "0123456789abcdef0123456789abcdef"
+	ga, err := LoadGatewayAuth(sc, func(k string) string { return pm[k] })
+	if err != nil || ga.DevSecret || ga.RecordServiceURL != "http://record-service:8080" || ga.AnalysisServiceURL != "http://analysis-service:8080" {
+		t.Fatalf("unexpected GatewayAuth: %+v err=%v", ga, err)
+	}
+}
