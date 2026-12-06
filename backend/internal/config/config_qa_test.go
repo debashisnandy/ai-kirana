@@ -21,8 +21,10 @@ func TestQA_Config_ReadsOnlyLookupAndKnownKeys(t *testing.T) {
 	if c.Port != DefaultPort || c.Gemini.Enabled() {
 		t.Fatalf("process env leaked into Load: %+v", c)
 	}
-	want := []string{"DATA_DIR", "GEMINI_API_KEY", "GEMINI_AUDIO_MODEL", "GEMINI_ENDPOINT", "GEMINI_LOCATION",
-		"GEMINI_STATIC_TOKEN", "GEMINI_TEXT_MODEL", "GOOGLE_CLOUD_PROJECT", "JWT_SECRET", "PORT"}
+	// v3 P6 adds the agent account, Google sign-in and K_SERVICE (execution-plan v3 §3.7).
+	want := []string{"AGENT_EMAIL", "AGENT_PASSWORD", "AGENT_SHOP_ID", "DATA_DIR", "GEMINI_API_KEY",
+		"GEMINI_AUDIO_MODEL", "GEMINI_ENDPOINT", "GEMINI_LOCATION", "GEMINI_STATIC_TOKEN", "GEMINI_TEXT_MODEL",
+		"GOOGLE_CLOUD_PROJECT", "IDENTITY_EMULATOR_HOST", "IDENTITY_PROJECT_ID", "JWT_SECRET", "K_SERVICE", "PORT"}
 	var got []string
 	for k := range seen {
 		got = append(got, k)

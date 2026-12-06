@@ -19,12 +19,17 @@ func TestQA_P2_CT_D01_Placeholders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	producedBy := map[string]string{"token": "02-login", "pendingKhataId": "05-needs-review", "feedbackId": "11-feedback-board", "checksum": "03-upload-chunk"}
+	// v3 P6: owners have no password, so the owner session {{token}} comes from the Google
+	// sign-in example, which the runners execute first (cmd/server prepareContractRun). The ID
+	// tokens are minted by the runner ("runner": no example produces them).
+	producedBy := map[string]string{"token": "14-sign-in-with-google", "pendingKhataId": "05-needs-review", "feedbackId": "11-feedback-board", "checksum": "03-upload-chunk",
+		"ownerIdToken": "runner", "newUserIdToken": "runner"}
 	re := regexp.MustCompile(`\{\{([A-Za-z]+)\}\}`)
-	pos := map[string]int{}
+	pos := map[string]int{"runner": -2}
 	for i, ex := range all {
 		pos[ex.Name] = i
 	}
+	pos["14-sign-in-with-google"] = -1 // run before every other example
 	for i, ex := range all {
 		b, _ := json.Marshal(ex.Request)
 		for _, m := range re.FindAllStringSubmatch(string(b), -1) {

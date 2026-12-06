@@ -1,6 +1,7 @@
 """P3 QA — integration (IT) against the local compose stack (backend + fake-gemini). Skipped unless
-GALLA_IT_URL is set (qa/p3/harness_test.sh, group G3). Setup calls (upload, trigger, confirm, dismiss,
-health) use a separate plain httpx client logged in as the owner, never the agent's client. Every write
+the integration environment is set (tests/it_env.py; qa/p3/harness_test.sh, group G3). Setup calls
+(upload, trigger, confirm, dismiss, health) use a separate plain httpx client signed in as the owner
+through the local Google emulator, never the agent's client; the agent uses its own read-only account. Every write
 uses dates picked per run, so repeated runs on a kept volume do not mix."""
 
 from __future__ import annotations
@@ -17,11 +18,10 @@ import pytest
 from galla_agent import tools as T
 from galla_agent.client import GallaAPIError, GraphQLClient
 from galla_agent.config import Config
+from tests.it_env import AGENT_EMAIL, AGENT_PASSWORD, MISSING, SHOP, SKIP_REASON, URL, owner_token
 from tests.qa_p3_support import record
 
-URL = os.environ.get("GALLA_IT_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="GALLA_IT_URL not set (needs the compose stack)")
-PW = "demo1234"
+pytestmark = pytest.mark.skipif(bool(MISSING), reason=SKIP_REASON)
 WRONG_PW = "Wrong-Pw-QA-P3-7f3a"
 RUN = random.Random(os.urandom(8)).randrange(1, 30_000)
 DAY0 = date(2001, 1, 1) + timedelta(days=RUN)
@@ -29,20 +29,15 @@ D_RAMESH, D_SURESH, D_TRIGGER = (str(DAY0 + timedelta(days=i)) for i in range(3)
 
 
 def cfg(**kw):
-    base = {"api_url": URL or "", "email": "owner@mondal.store", "password": PW, "shop_id": "shop-1"}
+    base = {"api_url": URL, "email": AGENT_EMAIL, "password": AGENT_PASSWORD, "shop_id": SHOP}
     base.update(kw)
     return Config(**base)
 
 
 class Setup:
     def __init__(self):
-        self.h = httpx.Client(base_url=URL or "", timeout=60)
-        tok = self.gql(
-            "mutation Login($email: String!, $password: String!) { login(email: $email, password: $password) { token } }",
-            {"email": "owner@mondal.store", "password": PW},
-            auth=False,
-        )["login"]["token"]
-        self.h.headers["Authorization"] = f"Bearer {tok}"
+        self.h = httpx.Client(base_url=URL, timeout=60)
+        self.h.headers["Authorization"] = f"Bearer {owner_token()}"
 
     def gql(self, q, v=None, auth=True):
         r = self.h.post("/graphql", json={"query": q, "variables": v or {}})
@@ -60,14 +55,14 @@ class Setup:
             "deviceId": device,
             "durationSec": "30",
             "sampleRate": "16000",
-            "shopId": "shop-1",
+            "shopId": SHOP,
             "startedAt": f"{day}T10:00:00+05:30",
         }
         r = self.h.post("/api/upload/chunk", data=form, files={"file": ("c.webm", data, "audio/webm")})
         assert r.status_code in (200, 201), r.text
         job = self.gql(
             "mutation Trigger($shopId: ID!, $date: Date!) { triggerProcessing(shopId: $shopId, date: $date) { id state } }",
-            {"shopId": "shop-1", "date": day},
+            {"shopId": SHOP, "date": day},
         )["triggerProcessing"]
         assert job["state"] == "DONE", job
 
@@ -102,7 +97,7 @@ class Counting(httpx.BaseTransport):
         return self.inner.handle_request(request)
 
 
-def agent_tools(shop="shop-1", **kw):
+def agent_tools(shop=SHOP, **kw):
     c = GraphQLClient(cfg(**kw))
     return {f.__name__: f for f in T.make_tools(c, shop)}, c
 
@@ -160,7 +155,7 @@ def test_qa_p3_it_d02_default_date_is_backend_today():
     tools, _ = agent_tools()
     s = Setup()
     for _ in range(2):
-        backend = s.gql('query { dashboard(shopId: "shop-1") { date } }')["dashboard"]["date"]
+        backend = s.gql(f'query {{ dashboard(shopId: "{SHOP}") {{ date }} }}')["dashboard"]["date"]
         mine = tools["get_dashboard"]()["data"]["date"]
         if mine == backend:
             break
@@ -171,7 +166,7 @@ def test_qa_p3_it_d03_one_login_for_many_calls():
     """P3-IT-D03: ten tool calls, one login."""
     tr = Counting()
     c = GraphQLClient(cfg(), transport=tr)
-    tools = T.make_tools(c, "shop-1")
+    tools = T.make_tools(c, SHOP)
     outs = [f()["status"] for f in tools * 2]
     assert set(outs) <= {"ok", "no_data"} and tr.logins == 1 and tr.queries == 10
 
@@ -181,10 +176,10 @@ def test_qa_p3_it_n01_write_via_query_keyword_never_reaches_backend():
     tools, c = agent_tools()
     outcome = None
     try:
-        outcome = c.query(f'{{ triggerProcessing(shopId: "shop-1", date: "{D_TRIGGER}") {{ state }} }}')
+        outcome = c.query(f'{{ triggerProcessing(shopId: "{SHOP}", date: "{D_TRIGGER}") {{ state }} }}')
     except GallaAPIError as e:
         outcome = e.code
-    status = Setup().gql(f'query {{ processingStatus(shopId: "shop-1", date: "{D_TRIGGER}") {{ state }} }}')["processingStatus"]
+    status = Setup().gql(f'query {{ processingStatus(shopId: "{SHOP}", date: "{D_TRIGGER}") {{ state }} }}')["processingStatus"]
     record("query() outcome / processingStatus after the attempt", (outcome, status))
     assert outcome == "READ_ONLY", f"the write was sent; backend answered {outcome}"
     assert status is None, f"the backend created a job: {status}"
@@ -193,14 +188,14 @@ def test_qa_p3_it_n01_write_via_query_keyword_never_reaches_backend():
 def test_qa_p3_it_n02_forged_token_relogin_once():
     """P3-IT-N02: a refused token gives one re-login and the call succeeds (2 logins, 2 queries)."""
     tr = Counting(forge_first=True)
-    out = T.make_tools(GraphQLClient(cfg(), transport=tr), "shop-1")[0]()
+    out = T.make_tools(GraphQLClient(cfg(), transport=tr), SHOP)[0]()
     assert out["status"] in ("ok", "no_data") and (tr.logins, tr.queries) == (2, 2)
 
 
 def test_qa_p3_it_n03_wrong_password():
     """P3-IT-N03 [D-68]: wrong password → UNAUTHENTICATED, no data, no password, one login request."""
     tr = Counting()
-    out = T.make_tools(GraphQLClient(cfg(password=WRONG_PW), transport=tr), "shop-1")[0]()
+    out = T.make_tools(GraphQLClient(cfg(password=WRONG_PW), transport=tr), SHOP)[0]()
     assert out["status"] == "error" and out["error"]["code"] == "UNAUTHENTICATED" and out["data"] is None
     assert WRONG_PW not in json.dumps(out)
     assert tr.logins == 1, f"login requests: {tr.logins}"
@@ -208,7 +203,7 @@ def test_qa_p3_it_n03_wrong_password():
 
 def test_qa_p3_it_n04_other_shop_forbidden():
     """P3-IT-N04: tools bound to another shop all get FORBIDDEN (rule 8)."""
-    tools, _ = agent_tools(shop="shop-2")
+    tools, _ = agent_tools(shop="shop-not-mine")
     for name, f in tools.items():
         out = f()
         assert out["status"] == "error" and out["error"]["code"] == "FORBIDDEN", (name, out)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -23,6 +24,7 @@ import (
 	"voice-book-keeper/backend/internal/auth"
 	"voice-book-keeper/backend/internal/config"
 	"voice-book-keeper/backend/internal/gemini"
+	"voice-book-keeper/backend/internal/identity"
 	"voice-book-keeper/backend/internal/llm"
 	"voice-book-keeper/backend/internal/store"
 	"voice-book-keeper/backend/internal/stt"
@@ -83,6 +85,9 @@ type App struct {
 	// never mistaken for a live one (ADR-036).
 	GeminiBackend string
 	DataDir       string
+	// Identity verifies Google sign-in tokens (execution-plan v3 §3.3). Nil: Google sign-in is
+	// off and signInWithGoogle/registerShop answer UNAVAILABLE.
+	Identity *identity.Verifier
 	// procMu serialises Process runs (QA D-2): two "Process now" taps, or the nightly run plus a
 	// tap, must not interleave. Model calls happen outside S.Mu, so the API stays responsive.
 	procMu sync.Mutex
@@ -370,6 +375,11 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 		jw(w, 401, map[string]any{"error": map[string]any{"code": "UNAUTHENTICATED", "message": "login required"}})
 		return
 	}
+	// The agent account is read-only (ADR-021, D-108b): it never stores audio.
+	if claims.EffectiveRole() != auth.RoleOwner {
+		jw(w, 403, map[string]any{"error": map[string]any{"code": "FORBIDDEN", "message": "read-only account"}})
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 11<<20)
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		jw(w, 400, map[string]any{"error": map[string]any{"code": "BAD_REQUEST", "message": err.Error()}})
@@ -493,7 +503,7 @@ type gqlReq struct {
 
 // --- GraphQL argument binding (P0-1): bind by declared argument name, not variable name ---
 
-var rootFields = []string{"triggerProcessing", "markKhataPaid", "confirmExtraction", "dismissExtraction", "updateKhataEntry", "setDemandStatus", "registerDevice", "createUploadSession", "sendChatMessage", "updateShopSettings", "deleteSession", "processingStatus", "improvementScore", "customerDues", "demandBoard", "feedbackBoard", "khataLedger", "needsReview", "chatHistory", "transcripts", "dashboard", "sessions", "session", "devices", "chunks", "reports", "report", "shop", "login", "me"}
+var rootFields = []string{"triggerProcessing", "markKhataPaid", "confirmExtraction", "dismissExtraction", "updateKhataEntry", "setDemandStatus", "registerDevice", "createUploadSession", "sendChatMessage", "updateShopSettings", "deleteSession", "processingStatus", "improvementScore", "customerDues", "demandBoard", "feedbackBoard", "khataLedger", "needsReview", "chatHistory", "transcripts", "dashboard", "sessions", "session", "devices", "chunks", "reports", "report", "shop", "login", "me", "signInWithGoogle", "registerShop"}
 
 // cleanQuery strips #-comments and string literals so dispatch cannot be fooled by them (P2-2).
 func cleanQuery(q string) string {
@@ -739,10 +749,19 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 	}
 	field := RootField(q)
 	args := ParseArgs(q, field, v)
-	isLogin := field == "login"
+	isLogin := publicFields[field] // login, signInWithGoogle, registerShop need no session
 	claims := a.auth(r)
 	if !isLogin && claims == nil {
 		gqlErr(w, "unauthenticated", "UNAUTHENTICATED")
+		return
+	}
+	// The agent account reads one shop and never mutates (ADR-021, D-108b).
+	if !isLogin && claims.EffectiveRole() != auth.RoleOwner && mutationFields[field] {
+		gqlErr(w, "read-only account", "FORBIDDEN")
+		return
+	}
+	if field == "signInWithGoogle" || field == "registerShop" {
+		a.googleOp(w, r, field, args, v)
 		return
 	}
 	data := map[string]any{}
@@ -782,18 +801,23 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 	defer a.persist()
 	switch field {
 	case "login":
+		// Only accounts with a password (the agent service account) can log in here; owners
+		// have none and sign in with Google. Every failure gives the same message.
 		u := a.S.UserByEmail(argStr(args, v, "email"))
-		if u == nil || !auth.CheckPassword(argStr(args, v, "password"), u.PassHash) {
+		pw := argStr(args, v, "password")
+		if u == nil || u.PassHash == "" || !auth.CheckPassword(pw, u.PassHash) {
 			gqlErr(w, "invalid credentials", "UNAUTHENTICATED")
 			return
 		}
-		tok, exp := auth.Sign(auth.Claims{Sub: u.ID, Email: u.Email, ShopID: u.ShopID})
-		shop := a.S.Shops[u.ShopID]
-		if shop == nil {
-			gqlErr(w, "shop not found", "NOT_FOUND")
+		if auth.NeedsRehash(u.PassHash) {
+			u.PassHash = auth.HashPassword(pw)
+		}
+		p := a.authPayload(u)
+		if p == nil {
+			gqlErr(w, "invalid credentials", "UNAUTHENTICATED")
 			return
 		}
-		data["login"] = map[string]any{"token": tok, "expiresAt": exp.Format(time.RFC3339), "shop": shopJSON(shop)}
+		data["login"] = p
 	case "dashboard":
 		dem := []any{}
 		fb := []any{}
@@ -1159,7 +1183,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		}
 		data["shop"] = shopJSON(sh)
 	case "me":
-		data["me"] = map[string]any{"id": claims.Sub, "email": claims.Email, "shopId": claims.ShopID}
+		data["me"] = map[string]any{"id": claims.Sub, "email": claims.Email, "shopId": claims.ShopID, "role": claims.EffectiveRole()}
 	default:
 		gqlErr(w, "unknown operation", "BAD_USER_INPUT")
 		return
@@ -1190,14 +1214,6 @@ func geminiBackend(g config.Gemini) string {
 	default:
 		return "google"
 	}
-}
-
-// SeedDemo writes the demo shop, owner login (owner@mondal.store / demo1234) and one device into
-// an empty store. Tests use it to get the same starting state as the local stack.
-func SeedDemo(s *store.MemStore, shop *store.Shop) {
-	s.Shops[shop.ID] = shop
-	s.Users["u1"] = &store.User{ID: "user-1", Email: "owner@mondal.store", ShopID: shop.ID, PassHash: auth.HashPassword("demo1234")}
-	s.Devices["device-1"] = &store.Device{ID: "device-1", ShopID: shop.ID, Label: "Counter"}
 }
 
 // Routes returns the HTTP handler of the API (contract: docs/api-contract.md "Prototype v1").
@@ -1244,26 +1260,51 @@ func main() {
 		log.Print("gemini: not configured; running labelled Mock providers (offline tests only)")
 	}
 	app := &App{S: store.New(), STT: stt.New(gc), LLM: llm.New(gc), DataDir: dataDir, GeminiBackend: geminiBackend(cfg.Gemini)}
-	shop := &store.Shop{ID: "shop-1", Name: "Mondal Store", OwnerName: "Mondal", PreferredLanguage: "bn-IN", Timezone: "Asia/Kolkata", CreatedAt: time.Now()}
-	if loaded, err := store.Load(filepath.Join(dataDir, "store.json")); err == nil && loaded.Shops[shop.ID] != nil {
+	app.Identity = newVerifier(cfg.Identity)
+	// No default account (execution-plan v3 §3.2): an empty store starts with no shops and no
+	// users. Owners register with Google; the agent account comes from configuration.
+	if loaded, err := store.Load(filepath.Join(dataDir, "store.json")); err == nil {
 		app.S = loaded
-		log.Print("loaded persisted store from data volume")
-	} else {
-		SeedDemo(app.S, shop)
+		log.Printf("loaded persisted store: %d shops", len(loaded.Shops))
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Fatalf("store: %v (refusing to start with an empty store over unreadable data)", err)
 	}
-	// Nightly run at 00:05 shop-local for the day that ended (QA decision 5).
-	go func() {
-		for {
-			app.S.Mu.Lock()
-			loc := ShopLocation(app.S.Shops[shop.ID])
-			app.S.Mu.Unlock()
-			at, date := NightlyRun(time.Now(), loc)
-			time.Sleep(time.Until(at))
-			app.Process(context.Background(), shop.ID, date)
-		}
-	}()
+	if n := RemoveLegacyDefaultAccounts(app.S); n > 0 {
+		log.Printf("removed %d pre-v3 default account(s)", n)
+	}
+	log.Printf("agent account: %s", EnsureAgent(app.S, cfg.Agent))
+	app.persist()
+	go app.nightly()
 	mux := app.Routes()
 	port := cfg.Port
-	log.Printf("listening :%s mock=%v seed owner@mondal.store/demo1234 shop=shop-1", port, app.STT.IsMock())
+	log.Printf("listening :%s mock=%v google-sign-in=%v emulator=%v", port, app.STT.IsMock(), app.Identity != nil, cfg.Identity.EmulatorHost != "")
 	log.Fatal(http.ListenAndServe(":"+port, mux))
+}
+
+// newVerifier builds the Google sign-in verifier, or nil when no project is configured.
+func newVerifier(c config.Identity) *identity.Verifier {
+	if c.ProjectID == "" {
+		return nil
+	}
+	return &identity.Verifier{ProjectID: c.ProjectID, Emulator: c.EmulatorHost != "",
+		Keys: &identity.HTTPKeySource{HTTP: &http.Client{Timeout: 10 * time.Second}}}
+}
+
+// nightly runs each shop's processing at 00:05 shop-local for the day that ended (QA decision
+// 5), for every shop, including shops registered while the service runs.
+func (a *App) nightly() {
+	done := map[string]string{}
+	for {
+		a.S.Mu.Lock()
+		shops := make([]*store.Shop, 0, len(a.S.Shops))
+		for _, sh := range a.S.Shops {
+			cp := *sh
+			shops = append(shops, &cp)
+		}
+		a.S.Mu.Unlock()
+		for _, j := range NightlyDue(time.Now(), shops, done) {
+			a.Process(context.Background(), j.ShopID, j.Date)
+		}
+		time.Sleep(time.Minute)
+	}
 }

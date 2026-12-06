@@ -1,6 +1,13 @@
 # Voice Book Keeper — Backend (Go + GraphQL)
 
-Seed: `owner@mondal.store` / `demo1234`, shop `shop-1`, device `device-1`.
+Accounts (execution-plan v3 §3.2): **no default or seeded account.** Shop owners sign in with
+Google (`signInWithGoogle`) and create their shop with `registerShop` (Identity Platform ID
+tokens, verified in `internal/identity`). The only password account is the agent's read-only
+service account, created at start-up from `AGENT_EMAIL`, `AGENT_PASSWORD` (≥ 20 characters) and
+`AGENT_SHOP_ID`; it may read that shop and never mutate. Locally, Google sign-in goes through the
+Firebase Auth emulator (`IDENTITY_EMULATOR_HOST`, refused on Cloud Run); sign up an owner with
+`scripts/dev-signup.sh <email> "<shop name>"`. A store persisted before v3 loses the old default
+login at start-up. Passwords are PBKDF2-HMAC-SHA256 (600,000 iterations; stdlib only).
 
 Run: `cd backend && go run ./cmd/server` → `:8080` (`PORT`, `JWT_SECRET`, `DATA_DIR`, `SARVAM_API_KEY` env). No external DB needed for MVP.
 

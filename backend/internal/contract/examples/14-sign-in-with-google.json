@@ -1,0 +1,39 @@
+{
+  "auth": false,
+  "consumers": [
+    "dashboard",
+    "mobile"
+  ],
+  "description": "Google sign-in (execution-plan v3 §3.3). idToken is the Identity Platform ID token from \"Continue with Google\". A known owner gets SIGNED_IN and a session in auth; a new person gets NEEDS_REGISTRATION (auth null) and nothing is created.",
+  "kind": "graphql",
+  "name": "14-sign-in-with-google",
+  "readOnly": false,
+  "request": {
+    "query": "mutation SignInWithGoogle($idToken: String!) { signInWithGoogle(idToken: $idToken) { status email displayName auth { token expiresAt shop { id name ownerName preferredLanguage timezone } } } }",
+    "variables": {
+      "idToken": "{{ownerIdToken}}"
+    }
+  },
+  "response": {
+    "data": {
+      "signInWithGoogle": {
+        "auth": {
+          "expiresAt": "2026-12-13T11:40:27+05:30",
+          "shop": {
+            "createdAt": "2026-12-06T11:40:27+05:30",
+            "devices": [],
+            "id": "shop-1",
+            "name": "Mondal Store",
+            "ownerName": "Mondal",
+            "preferredLanguage": "bn-IN",
+            "timezone": "Asia/Kolkata"
+          },
+          "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEiLCJlbWFpbCI6Im93bmVyQG1vbmRhbC5zdG9yZSIsInNob3BJZCI6InNob3AtMSIsInJvbGUiOiJPV05FUiIsImV4cCI6MTc5NzE0MjIyN30.uUCvHuQXIY3R8e7TuWmqOsVhS3DTwvb1PE62pry_nKs"
+        },
+        "displayName": "Mondal",
+        "email": "owner@mondal.store",
+        "status": "SIGNED_IN"
+      }
+    }
+  }
+}

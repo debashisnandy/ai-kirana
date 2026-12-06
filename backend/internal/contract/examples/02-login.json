@@ -5,23 +5,23 @@
     "mobile",
     "agent"
   ],
-  "description": "Email/password login. Returns a bearer token for every other call.",
+  "description": "Service-account login (email + password). Since v3 only the agent's read-only service account has a password; shop owners sign in with Google (14, 15). Returns a bearer token for the read calls.",
   "kind": "graphql",
   "name": "02-login",
   "readOnly": false,
   "request": {
     "query": "mutation Login($email: String!, $password: String!) { login(email: $email, password: $password) { token expiresAt shop { id name preferredLanguage } } }",
     "variables": {
-      "email": "owner@mondal.store",
-      "password": "demo1234"
+      "email": "agent@example.test",
+      "password": "test-agent-password-0001"
     }
   },
   "response": {
     "data": {
       "login": {
-        "expiresAt": "2026-12-11T16:18:23Z",
+        "expiresAt": "2026-12-13T11:40:27+05:30",
         "shop": {
-          "createdAt": "2026-12-04T16:18:23Z",
+          "createdAt": "2026-12-06T11:40:27+05:30",
           "devices": [],
           "id": "shop-1",
           "name": "Mondal Store",
@@ -29,7 +29,7 @@
           "preferredLanguage": "bn-IN",
           "timezone": "Asia/Kolkata"
         },
-        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEiLCJlbWFpbCI6Im93bmVyQG1vbmRhbC5zdG9yZSIsInNob3BJZCI6InNob3AtMSIsImV4cCI6MTc5NzAwNTkwM30.AlkQdjrBSHHnWZawR4epX4QYNDgRgTN9qVyesdQ5NkU"
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLWFnZW50IiwiZW1haWwiOiJhZ2VudEBleGFtcGxlLnRlc3QiLCJzaG9wSWQiOiJzaG9wLTEiLCJyb2xlIjoiQUdFTlQiLCJleHAiOjE3OTcxNDIyMjd9.UZlEUVkPpnuYw_Wp0YQzp-zyKc6QAbBRmsAIvvTC0yA"
       }
     }
   }

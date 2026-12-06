@@ -636,7 +636,7 @@ The machine-readable contract is [`backend/internal/contract/examples/`](../back
 | # | Call | Kind | Auth | Read-only | Consumers |
 |---|---|---|---|---|---|
 | 01 | `GET /healthz` → `{status, mock, gemini}` | REST | no | yes | dashboard, mobile, agent |
-| 02 | `login(email, password)` → `{token, expiresAt, shop}` | GraphQL mutation | no | — | dashboard, mobile, agent |
+| 02 | `login(email, password)` → `{token, expiresAt, shop}` (service account; owners have no password since v3) | GraphQL mutation | no | — | dashboard, mobile, agent |
 | 03 | `POST /api/upload/chunk` (multipart) | REST | yes | no | dashboard, mobile |
 | 04 | `triggerProcessing(shopId, date)` → `JobStatus` | GraphQL mutation | yes | no | dashboard, mobile |
 | 05 | `needsReview(shopId)` → `[KhataEntry]` | GraphQL query | yes | yes | dashboard, mobile, agent |
@@ -648,6 +648,8 @@ The machine-readable contract is [`backend/internal/contract/examples/`](../back
 | 11 | `feedbackBoard(shopId, period, date)` → `[FeedbackEntry]` | GraphQL query | yes | yes | dashboard, agent |
 | 12 | `dashboard(shopId, date)` → `Dashboard` | GraphQL query | yes | yes | dashboard, mobile, agent |
 | 13 | `dismissExtraction(id, kind)` → `Boolean` | GraphQL mutation | yes | no | dashboard, mobile |
+| 14 | `signInWithGoogle(idToken)` → `{status, auth, email, displayName}` | GraphQL mutation | no | — | dashboard, mobile |
+| 15 | `registerShop(idToken, input)` → `AuthPayload` | GraphQL mutation | no | — | dashboard, mobile |
 
 ### 11.2 Behaviour rules (all lanes)
 
@@ -660,6 +662,7 @@ The machine-readable contract is [`backend/internal/contract/examples/`](../back
 7. **Agent (Lane C) uses only `readOnly` calls** plus `login`. It never calls a mutation (ADR-021, ADR-026).
 8. **Shop isolation.** A token may only address its own shop: another `shopId` returns `FORBIDDEN`; a record id that belongs to another shop returns `NOT_FOUND` (its existence is not revealed).
 9. **Errors.** GraphQL errors return `{"errors":[{"message", "extensions":{"code"}}]}` with codes `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `BAD_USER_INPUT`, `UNAVAILABLE` (assistant/model temporarily down).
+10. **Accounts (v3, 6 Dec 2026).** There is no default or seeded account. Shop owners sign in with Google (14): a known owner gets `SIGNED_IN` and a session; a new person gets `NEEDS_REGISTRATION` and nothing is created until `registerShop` (15), which creates one shop per Google account. `login` (02) works only for accounts with a password: the agent's service account, configured by `AGENT_EMAIL`/`AGENT_PASSWORD`/`AGENT_SHOP_ID`. Its token has the role `AGENT`: read-only queries for its shop; every mutation and upload → `FORBIDDEN`. Details: execution-plan v3 §3.
 
 ### 11.3 Local test backend
 

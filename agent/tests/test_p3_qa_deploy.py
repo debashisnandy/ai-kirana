@@ -23,6 +23,10 @@ DEPLOY = [
     "gs://galla-staging",
     "--api-url",
     "https://api.run.app",
+    "--email",
+    "agent@example.test",
+    "--shop-id",
+    "shop-test",
     "--dry-run",
 ]
 ENGINE = "projects/galla-demo-123/locations/asia-south1/reasoningEngines/42"

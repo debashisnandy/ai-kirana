@@ -81,7 +81,17 @@ type Chat struct {
 	Cited                     []string
 	CreatedAt                 time.Time
 }
-type User struct{ ID, Email, ShopID, PassHash string }
+
+// User is a person or service that can sign in.
+//
+// Owners sign in with Google: GoogleUID is their Identity Platform uid and PassHash is empty.
+// The agent service account has a PassHash and no GoogleUID. Role is "OWNER" or "AGENT";
+// empty means owner (stores written before v3).
+type User struct {
+	ID, Email, ShopID, PassHash string
+	GoogleUID                   string `json:",omitempty"`
+	Role                        string `json:",omitempty"`
+}
 
 // Store is the persistence interface; MemStore is MVP impl, PostgresStore would implement it against Postgres (tables shops/devices/audio_chunks/sessions/customers/khata_entries/demand_signals/feedback_entries/reports/chat_messages).
 type Store interface {
@@ -110,6 +120,8 @@ func New() *MemStore {
 	return &MemStore{Shops: map[string]*Shop{}, Devices: map[string]*Device{}, Chunks: map[string]*Chunk{}, Sessions: map[string]*Session{}, Customers: map[string]*Customer{}, Khata: map[string]*Khata{}, Demand: map[string]*Demand{}, Feedback: map[string]*Feedback{}, Jobs: map[string]*Job{}, Users: map[string]*User{}}
 }
 func (m *MemStore) ShopByID(id string) *Shop { return m.Shops[id] }
+
+// UserByEmail returns the user with email e (exact match), or nil. Caller holds Mu.
 func (m *MemStore) UserByEmail(e string) *User {
 	for _, u := range m.Users {
 		if u.Email == e {
@@ -118,6 +130,21 @@ func (m *MemStore) UserByEmail(e string) *User {
 	}
 	return nil
 }
+
+// UserByGoogleUID returns the owner with Identity Platform uid, or nil. Accounts are found by
+// uid, never by email alone (an email can move between Google accounts). Caller holds Mu.
+func (m *MemStore) UserByGoogleUID(uid string) *User {
+	if uid == "" {
+		return nil
+	}
+	for _, u := range m.Users {
+		if u.GoogleUID == uid {
+			return u
+		}
+	}
+	return nil
+}
+
 // Save persists the whole store as JSON (P1-4: survive container recreate via data volume).
 // Caller must hold Mu (or guarantee no concurrent access); Save itself does not lock.
 func (m *MemStore) Save(path string) error {

@@ -2,7 +2,9 @@
 
 Digital voice khata assistant for local shops — Device Simulator, chunk upload, transcript, khata/demand/feedback, reports + Improvement Score, AI chat, settings. Full MVP per [plan.md](plan.md) and [docs/api-contract.md](docs/api-contract.md). Mock Sarvam by default; real Sarvam only when `SARVAM_API_KEY` is set.
 
-Seed login: `owner@mondal.store` / `demo1234` (shop `shop-1`).
+Sign-in: **Continue with Google** (Identity Platform; locally the Firebase Auth emulator). There is
+no default account: sign up a local owner with `scripts/dev-signup.sh <email> "<shop name>"`
+(see [execution-plan.md](execution-plan.md) §3).
 
 ## Docker-only run (required)
 

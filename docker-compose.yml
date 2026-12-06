@@ -6,6 +6,11 @@
 #   docker compose --profile test run --rm agent-test
 #   docker compose --profile test run --rm tf-check
 #
+# There is no default account (execution-plan v3 §3.2). Sign up a local owner through the
+# Firebase Auth emulator with `scripts/dev-signup.sh <email> "<shop name>"`. The agent's
+# service account comes from backend/.env (AGENT_EMAIL, AGENT_PASSWORD, AGENT_SHOP_ID; copy
+# backend/.env.example, never commit .env).
+#
 # The backend runs the REAL Gemini code path against fake-gemini (canned fixture output), so
 # /healthz reports mock=false. To call real Gemini instead, export GOOGLE_CLOUD_PROJECT and set
 # GEMINI_ENDPOINT= and GEMINI_STATIC_TOKEN= to empty values before `up`.
@@ -21,11 +26,23 @@ services:
       FAKE_GEMINI_REQUIRE_TOKEN: local-fake-token
     restart: unless-stopped
 
+  # Firebase Auth emulator: stands in for Identity Platform (Google sign-in) locally.
+  identity-emulator:
+    build:
+      context: ./dev/identity-emulator
+    ports:
+      - "9099:9099"
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
     ports:
       - "8080:8080"
+    # Agent service account (optional): AGENT_EMAIL, AGENT_PASSWORD, AGENT_SHOP_ID.
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment:
       PORT: "8080"
       DATA_DIR: data
@@ -36,10 +53,15 @@ services:
       GEMINI_STATIC_TOKEN: ${GEMINI_STATIC_TOKEN-local-fake-token}
       GEMINI_AUDIO_MODEL: ${GEMINI_AUDIO_MODEL:-gemini-3.5-flash-lite}
       GEMINI_TEXT_MODEL: ${GEMINI_TEXT_MODEL:-gemini-3.5-flash}
+      # Google sign-in through the local emulator (unsigned tokens; refused on Cloud Run).
+      IDENTITY_PROJECT_ID: ${IDENTITY_PROJECT_ID:-demo-galla}
+      IDENTITY_EMULATOR_HOST: ${IDENTITY_EMULATOR_HOST-identity-emulator:9099}
     volumes:
       - backend-data:/app/data
     depends_on:
       fake-gemini:
+        condition: service_healthy
+      identity-emulator:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
