@@ -51,7 +51,11 @@ Enterprise "Who owes me money?" in Hindi/Bengali and gets a grounded answer.
 | P3 Gemini Enterprise agent (ADK) | ✅ Done — QA passed | [qa/p3/report.md](qa/p3/report.md) |
 | P4 Mobile app | ✅ Done — runs on web and Android end to end; iOS builds, recording not driven | [p4-mobile-dev.md](p4-mobile-dev.md) |
 | P5 Infrastructure as code | ✅ Done — QA passed (cloud-only cases open) | [qa/p5/report.md](qa/p5/report.md) |
-| P6–P14 | ⏳ This plan (§6) | — |
+| P6 Backend accounts (Google sign-in, shop registration, read-only agent) | ✅ Done — merged to main (`a2ad3df`, PR #7) | [p6-dev.md](p6-dev.md) |
+| P7 Dashboard: Continue with Google + Set up your shop | ✅ Done — branch `p7-dashboard-google`, all frontend tests pass; signs out on a refused session; Google popup not driven by automation | [p7-dev.md](p7-dev.md) (on that branch) |
+| P8 Mobile: Continue with Google (web, Android, iOS) + start-up splash | ✅ Done — branch `p8-mobile-google`, all mobile tests pass; no default shop; native sign-in not yet run on a device (needs U4/U5 + P10b) | [p8-dev.md](p8-dev.md) (on that branch) |
+| P6 follow-up: sessions end with the account | ✅ Done — branch `p6-session-check`: a token works only while its user, shop and role are live; all backend tests pass | [p6-dev.md](p6-dev.md) "Follow-up" (on that branch) |
+| P9–P14 | ⏳ This plan (§6) | — |
 
 ### 1.3 Facts every phase must know (found 6 Dec)
 
