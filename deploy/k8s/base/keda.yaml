@@ -1,0 +1,164 @@
+# KEDA reads the subscription backlog as galla-keda (GCP pod identity of the operator).
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: gcp-pod-identity
+spec:
+  podIdentity:
+    provider: gcp
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: voice-service
+spec:
+  scaleTargetRef:
+    name: voice-service
+  minReplicaCount: 0
+  maxReplicaCount: 5
+  pollingInterval: 15
+  cooldownPeriod: 300
+  triggers:
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: VOICE_SUBSCRIPTION
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: transcript-service
+spec:
+  scaleTargetRef:
+    name: transcript-service
+  minReplicaCount: 0
+  maxReplicaCount: 5
+  pollingInterval: 15
+  cooldownPeriod: 300
+  triggers:
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: TRANSCRIPT_SUBSCRIPTION
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: record-service
+spec:
+  scaleTargetRef:
+    name: record-service
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  pollingInterval: 15
+  cooldownPeriod: 300
+  triggers:
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: RECORD_STATUS_SUBSCRIPTION
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: RECORD_STATUS_CLEANED_SUBSCRIPTION
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: RECORD_DAY_SUBSCRIPTION
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: RECORD_SUBSCRIPTION
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: dlq-handler
+spec:
+  scaleTargetRef:
+    name: dlq-handler
+  minReplicaCount: 0
+  maxReplicaCount: 1
+  pollingInterval: 15
+  cooldownPeriod: 300
+  triggers:
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: DLQ_VOICE_SUBSCRIPTION
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: DLQ_TRANSCRIPT_SUBSCRIPTION
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: DLQ_RECORD_STATUS_SUBSCRIPTION
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: DLQ_RECORD_STATUS_CLEANED_SUBSCRIPTION
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: DLQ_RECORD_DAY_SUBSCRIPTION
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: DLQ_ANALYSIS_SUBSCRIPTION
+    - type: gcp-pubsub
+      authenticationRef:
+        name: gcp-pod-identity
+      metadata:
+        mode: SubscriptionSize
+        value: "5"
+        activationValue: "0"
+        subscriptionNameFromEnv: DLQ_RECORD_SUBSCRIPTION

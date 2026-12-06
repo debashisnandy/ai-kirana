@@ -31,3 +31,7 @@ judge_identity_email = "" # email for that UID; leave both empty to disable judg
 gemini_enterprise_app_id   = ""        # app id from the Gemini Enterprise console, e.g. "build-with-gemini_1796533046641"; empty = no registration
 gemini_enterprise_location = "global"  # global, us or eu (the demo app is global)
 python                     = "python3" # python with httpx, for the registration step
+
+# GKE track (execution-plan v4, P16). Keep it here, not on the command line: once applied, every
+# later apply (make deploy, cloud-down) must still see true, or Terraform plans to remove the track.
+gke_enabled = false # true: cluster, Cloud SQL, Pub/Sub, Cloud Deploy (make gke-plan, then gke-infra)

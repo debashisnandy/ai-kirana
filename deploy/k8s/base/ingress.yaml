@@ -1,0 +1,70 @@
+# One HTTPS load balancer per environment on its static IP (modules/ingress_ip). Hosts and the IP
+# name come from galla-settings (API_HOST, APP_HOST, INGRESS_IP_NAME) through kustomize replacements.
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: galla-cert
+spec:
+  domains:
+    - API_HOST
+    - APP_HOST
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: galla-frontend
+spec:
+  redirectToHttps:
+    enabled: true
+    responseCodeName: MOVED_PERMANENTLY_DEFAULT
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: gateway-health
+spec:
+  healthCheck:
+    type: HTTP
+    requestPath: /health
+    port: 8080
+  timeoutSec: 120
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: web-health
+spec:
+  healthCheck:
+    type: HTTP
+    requestPath: /healthz
+    port: 5173
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: galla
+  annotations:
+    kubernetes.io/ingress.class: gce
+    kubernetes.io/ingress.global-static-ip-name: INGRESS_IP_NAME
+    networking.gke.io/managed-certificates: galla-cert
+    networking.gke.io/v1beta1.FrontendConfig: galla-frontend
+spec:
+  rules:
+    - host: API_HOST
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port: {name: http}
+    - host: APP_HOST
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port: {name: http}

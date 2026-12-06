@@ -77,3 +77,50 @@ output "google_sign_in_enabled" {
   description = "True when the Google provider has its OAuth client (google_oauth_client_id)."
   value       = module.identity_platform.google_sign_in_enabled
 }
+
+# ---- GKE track (P16) ----
+
+output "gke_cluster" {
+  description = "GKE cluster name; null without gke_enabled."
+  value       = local.gke ? module.gke[0].name : null
+}
+
+output "gke_dns_endpoint" {
+  description = "DNS-based control plane endpoint (gcloud container clusters get-credentials --dns-endpoint); null without gke_enabled."
+  value       = local.gke ? module.gke[0].dns_endpoint : null
+}
+
+output "gke_hosts" {
+  description = "sslip.io hostnames (api, app, api_staging, app_staging); null without gke_enabled."
+  value       = local.gke ? module.ingress_ip[0].hosts : null
+}
+
+output "gke_ingress_address_names" {
+  description = "Static address names for the Ingress annotation, by environment; null without gke_enabled."
+  value       = local.gke ? module.ingress_ip[0].address_names : null
+}
+
+output "gke_service_accounts" {
+  description = "Google service account email per GKE workload; null without gke_enabled."
+  value       = local.gke ? module.gke_iam[0].emails : null
+}
+
+output "cloudsql_connection_name" {
+  description = "Cloud SQL instance connection name for the Auth Proxy; null without gke_enabled."
+  value       = local.gke ? module.cloudsql[0].connection_name : null
+}
+
+output "cloudsql_iam_users" {
+  description = "DB_IAM_USER per workload; null without gke_enabled."
+  value       = local.gke ? module.cloudsql[0].iam_user_names : null
+}
+
+output "clouddeploy_pipeline" {
+  description = "Cloud Deploy delivery pipeline name; null without gke_enabled."
+  value       = local.gke ? module.clouddeploy[0].pipeline : null
+}
+
+output "pubsub_topics" {
+  description = "Topic names by environment and event; null without gke_enabled."
+  value       = local.gke ? { for k, m in module.pubsub : k => m.topics } : null
+}

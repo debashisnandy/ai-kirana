@@ -1,0 +1,25 @@
+# Staging: namespace galla-staging, database galla_staging, stg- topics. Smaller floor than prod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: galla-staging
+resources:
+  - namespace.yaml
+  - ../../base
+components:
+  - ../../components/settings
+configMapGenerator:
+  - name: galla-settings
+    envs: [settings.env, hosts.env]
+patches:
+  - target: {kind: HorizontalPodAutoscaler, name: api-gateway|web}
+    patch: |
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+  - target: {kind: PodDisruptionBudget}
+    patch: |
+      $patch: delete
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata:
+        name: any

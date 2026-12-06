@@ -17,3 +17,8 @@ output "google_sign_in_enabled" {
   description = "True when the Google provider is configured (google_oauth_client_id set)."
   value       = length(google_identity_platform_default_supported_idp_config.google) == 1
 }
+
+output "authorized_domains" {
+  description = "Hosts allowed to sign in (Cloud Run dashboard, GKE dashboards, localhost)."
+  value       = var.authorized_domains
+}

@@ -158,3 +158,43 @@
   - The Cloud Run API image and the `fake-gemini` image still build.
   - Building a GKE service target fails with a clear message until that service's `cmd/` exists.
 - **P15 is marked done** in the plan, with one open item: the user's review of the v4 contract, which freezes it. Hand-off: [p15-dev.md](p15-dev.md). Nothing is committed or pushed. The test containers were stopped.
+
+## 6 Dec 2026 — P16 started: GKE infrastructure as code
+
+- Pushed P15 as `0ad2e19` on `p15-contract-v4`. Started P16 on branch `p16-gke-infra`, from P15.
+- Design choice: the GKE resources go into the existing `envs/demo` root behind a `gke_enabled` switch, as new modules. The Cloud Run modules are not touched, so the first GKE plan should only add resources. KEDA needs Kubernetes access, which exists only after the cluster does, so it gets its own small root, `envs/demo-k8s`.
+- New modules so far, each validated and covered by offline tests with the Google provider mocked:
+  - `network`: VPC, subnet with pod and service ranges, Private Google Access, Cloud NAT for outbound traffic only, and Private Service Access for Cloud SQL.
+  - `gke`: regional Autopilot with private nodes. The IP endpoints are closed; the control plane is reached only through the IAM-checked DNS endpoint. Nodes run as a dedicated account, deletion protection is on, and the release channel is REGULAR.
+  - `cloudsql`: PostgreSQL 16 with a private IP only and IAM database authentication. It has backups with point-in-time recovery, deletion protection in both Terraform and the API, the databases `galla` and `galla_staging`, and IAM users. One built-in `galla_migrator` user has a generated password in Secret Manager, readable only by the migrate account.
+  - `pubsub`: 6 topics and 7 consumer subscriptions. Each subscription dead-letters to `dlq.<subscription>` after 5 attempts, with a retry backoff of 10–600 s. Messages are stored only in Mumbai, and publish and subscribe rights are granted per topic and per subscription. The Pub/Sub service agent can move messages to the DLQ. Staging uses the `stg-` prefix.
+  - `scheduler`: 00:05 Asia/Kolkata, publishing a scheduled `day.close` for every shop. The body is fixed, so P17's record-service must key a scheduled close by the Pub/Sub publish time, not by `message_id`.
+  - `ingress_ip`: two global static IPs and the four sslip.io hostnames.
+- More modules:
+  - `gke_iam`: 10 service accounts with Workload Identity bindings per namespace (`galla`, `galla-staging`). Only the model callers get Vertex AI, and only the 5 database users get Cloud SQL. The gateway signs URLs as itself, and no broad role is granted anywhere.
+  - `gke_secrets`: the Decisions API key gets a secret version only when the non-secret flag `gemini_decisions_api_key_set` is true, so a plan works before U9. A generated internal token is added too.
+  - `clouddeploy`: staging, then production with approval. Production rolls out as a canary on `api-gateway` at 25 %, then 50 %, then 100 %, with a verify step after each phase.
+- Wired into `envs/demo/gke.tf` behind `gke_enabled` (default false). The GKE APIs are enabled there too, rather than in bootstrap, so nothing outside the switch changes. The two sslip.io dashboard hosts are added to the sign-in authorized domains only when the switch is on.
+- Test detour 1: `terraform test` in envs/demo picked up my local `terraform.tfvars`, which sets an OAuth client ID with no secret, so every run failed on a precondition. A clean checkout has no tfvars, so I now test from a repo-shaped copy (`deploy/terraform` plus `agent/`) without tfvars.
+- Test detour 2: the mocked VPC ID was random text, which Cloud SQL's `private_network` regex refuses. I added a mock VPC ID to the test.
+- Result: **envs/demo 79/79 tests pass**, the 75 existing ones plus 4 new ones. Off by default, nothing new is planned.
+- `envs/demo-k8s`: a new root that installs KEDA through Helm, with the chart pinned to 2.21.1 (looked up on 6 Dec). The operator runs as `galla-keda` through Workload Identity and reaches the cluster through the DNS endpoint with a Google token. Its lock file covers linux_amd64, darwin_arm64 and darwin_amd64, avoiding the checksum problem envs/demo has. Validate and tests pass (2/2).
+- Kubernetes manifests (`deploy/k8s`):
+  - The base holds 7 Deployments, with the Cloud SQL Auth Proxy 2.28.2 as a native sidecar on the 4 database users. It also has network policies (default deny), PDBs, HPAs, KEDA ScaledObjects, the Ingress with a managed certificate, FrontendConfig and BackendConfigs, and a migrate Job.
+  - A `settings` component fills the per-environment values into the places a pod cannot read at runtime: project, Ingress hosts and IP name. The overlays are `prod` and `staging`.
+- Secrets reach pods as files through GKE's Secret Manager add-on (now on in the `gke` module). No Kubernetes Secret ever holds a value. The new `config.WithSecretFiles` reads `INTERNAL_TOKEN_FILE`, `DECISIONS_API_KEY_FILE`, `JWT_SECRET_FILE` and `AGENT_PASSWORD_FILE`, with tests.
+- `k8s-check` so far: kubeconform 0.8.0 with CRD schemas, 98/98 valid. A conftest policy (`deploy/k8s/policy/galla.rego`) passes 19/19 and caught every fault I planted.
+- Detour: the policy first passed vacuously. `conftest --combine` gives one entry per YAML document, not a list, so the rules matched nothing. Only the default-deny rule failed, which gave it away. Fixed, and it now checks each rendered file on its own.
+- **Disk full.** Pulling the official Skaffold image (`gcr.io/k8s-skaffold/skaffold`, which bundles the gcloud SDK) filled the Mac's disk and stopped OrbStack; even Claude Code's own commands could not run. The user cleared React Native, build and Docker caches, which left 8.8 GB free. Lesson: check `skaffold.yaml` with the standalone Skaffold binary, not that image.
+- Skaffold checked with the standalone 2.25.0 binary (122 MB, in the scratchpad, instead of the image that filled the disk). `diagnose` and `render` pass for both profiles, and all 8 images are replaced.
+- Design change: the Decisions API key no longer passes through Terraform. Terraform creates the empty secret, and `make decisions-key` pipes the Keychain item straight into `gcloud secrets versions add`. So the key is never in state, and a later `make deploy` without the key cannot delete its version.
+- Added `deploy/cloudbuild-gke.yaml`, the release build. It runs unit, integration (P15 open item) and frontend tests, builds and pushes the 8 images, then creates the release. Pushes are explicit steps, because `images:` would push only after the release step. The release source is staged in the pipeline's own bucket, since the build account cannot create buckets.
+- Added `deploy/gke_plan_check.py`, which `make gke-plan` runs on the saved plan. It refuses any delete or replace, and any update outside Identity Platform. Tested on a good and a bad plan.
+- New Makefile targets: `gke-plan`, `gke-infra`, `decisions-key`, `gke-creds`, `k8s-check`, `k8s-hosts`, `release`, `promote`, `gke-smoke` and `cloudrun-retire`. All of them refuse `AUTO_APPROVE`; `gke-plan`, `gke-infra`, `release` and `cloudrun-retire` also require `gke_enabled = true` in `terraform.tfvars`, because passing it with `-var` would let a later apply plan to remove the track. Saved plans (`*.tfplan`) are now git-ignored, since they hold generated passwords.
+- Added `darwin_arm64` and `darwin_amd64` checksums to the `envs/demo` lock, with the same versions. A fresh copy now inits on this Mac with the lock kept, and 78/78 tests pass.
+- **Small test: `make -C deploy check` is green.**
+  - fmt; validate and tests for bootstrap (23), envs/demo (78), envs/demo-k8s (2) and every module, old and new;
+  - tflint and shellcheck;
+  - k8s-check: kubeconform 98/98, conftest 19/19, Skaffold diagnose for both profiles.
+  - Skipped: the old `cloudbuild.yaml` structure check (no PyYAML on the Mac).
+- **P16 marked 🟡 Built and checked, not applied.** Open: U9 and U10, then KEDA Ready, the SQL reach and the DLQ test. Hand-off: `p16-dev.md`.

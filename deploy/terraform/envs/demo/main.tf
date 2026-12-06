@@ -76,16 +76,16 @@ module "secrets" {
 module "identity_platform" {
   source     = "../../modules/identity_platform"
   project_id = var.project_id
-  authorized_domains = [
+  authorized_domains = concat([
     "localhost",
     local.web_host,
     "${var.project_id}.firebaseapp.com",
-  ]
-  allowed_referrers = [
+  ], local.gke_web_hosts) # GKE dashboards (P16): app and app-staging on sslip.io
+  allowed_referrers = concat([
     "https://${local.web_host}/*",
     "https://${var.project_id}.firebaseapp.com/*",
     "http://localhost/*",
-  ]
+  ], [for h in local.gke_web_hosts : "https://${h}/*"])
   google_oauth_client_id     = var.google_oauth_client_id
   google_oauth_client_secret = var.google_oauth_client_secret
   judge_password_enabled     = local.judge

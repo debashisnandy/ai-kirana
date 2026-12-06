@@ -1,0 +1,6 @@
+# envs/demo-k8s: KEDA on the GKE cluster (P16). Run after envs/demo with gke_enabled = true.
+project_id = "galla-demo-123"
+# region             = "asia-south1"
+# cluster_name       = "galla"
+# keda_account_id    = "galla-keda"
+# keda_chart_version = "2.21.1"
