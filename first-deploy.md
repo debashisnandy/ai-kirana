@@ -280,3 +280,72 @@
   - Live golden fixtures (`GOOGLE_CLOUD_PROJECT=build-with-gemini-516904 go test -tags=live -run Live -v -count=1 ./internal/llm/`, Vertex AI `gemini-3.5-flash` in `asia-south1`): **4/4 PASS** for v3 `Extract` and **4/4 PASS** for v4 `ExtractDay` (every record passed `evidence.CheckLines` with valid `line_ids` and exact shopkeeper `confirming_line_id`; `no-speech` made 0 calls). Detour: `gcloud` was at `/Users/debashis/google-cloud-sdk/bin`, which needed to be added to `PATH` for the live OAuth token helper.
   - `go vet ./...`, `go vet -tags=integration ./cmd/analysis-service/...`, `go vet -tags=live ./internal/llm/...`, and `gofmt` are clean.
 - **P19 marked ✅ Done** in [execution-plan.md](execution-plan.md) and [p19-dev.md](p19-dev.md).
+
+## 6 Dec 2026 — P20 started: api-gateway (GraphQL + REST on GKE)
+
+- Committed P19 locally on `p19-analysis-service` as `b54fde3` and created branch `p20-api-gateway` from it so all four v4 backend services (`voice`, `transcript`, `analysis`, `record`) are available on the branch for end-to-end testing.
+- Key design notes before writing code:
+  - `api-gateway` runs in the `service-static` distroless image (no shell, no `ffprobe` binary), so `POST /v1/uploads/{id}/complete` uses a pure-Go audio header validator covering all 7 accepted codecs (`audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/wav`, `audio/webm`, `audio/ogg`, `audio/flac`), plus optional `ffprobe` when present on PATH.
+  - `galla_gateway` has `SELECT, INSERT, UPDATE` (no `DELETE`) on `shops`, `users`, `shop_members`, `devices`, `upload_intents`, `chat_messages`, `INSERT` on `audio_chunks` & `processing_runs`, and `SELECT` on all business tables and `audit_log`. Revoking the agent account sets `pass_hash = NULL` so `accountLive` immediately invalidates existing agent tokens without needing `DELETE`. After `addCustomer` via `record-service`, the gateway reads `audit_log.record_id` for the returned `auditId` to fetch the exact new customer row cleanly.
+  - Unsigned emulator tokens (`IDENTITY_EMULATOR_HOST`) are refused whenever `GALLA_ENV` is `staging`/`prod` or `KUBERNETES_SERVICE_HOST` is set.
+- **Mid-way progress on P20:**
+  - Extended `internal/config/services.go` with `GatewayAuth` + `LoadGatewayAuth` and added the `KUBERNETES_SERVICE_HOST` / deployed-env refusal for `IDENTITY_EMULATOR_HOST` so unsigned emulator tokens can never be accepted on GKE.
+  - Implemented `backend/cmd/api-gateway` (`service.go`, `auth.go`, `uploads.go`, `graphql_parse.go`, `graphql.go`, `main.go`):
+    - Cloud SQL accounts (`EnsureJudge`, `EnsureAgent`, `signInWithGoogle`, `registerShop`, `signInWithPassword`, `login`) with per-request `accountLive` checks under `galla_gateway` RLS.
+    - Signed REST uploads (`POST /v1/uploads`, `POST /v1/uploads/{id}/complete` with SHA-256 verification, audio header probing, quarantine on 415 `BAD_AUDIO`, 409 `CHECKSUM_MISMATCH`, 410 `EXPIRED`, 413 `PAYLOAD_TOO_LARGE`, 415 `UNSUPPORTED_CODEC`, 200 duplicate) plus legacy `POST /api/upload/chunk`.
+    - Full v3 + v4 GraphQL dispatch: async `triggerProcessing` (`processing_runs` + `day.close`), `processingStatus` with `stageCounts`, `needsReview` / `khataLedger` with nullable `customer`, `candidates`, and 10-minute signed `evidence.audioUrl` (own shop + `BUSINESS`/`NOT_SURE` spans only), `transcripts` with per-line labels, `customers`, `heatmap`, `dailySummaries`, `approveAllClear`, `selectCustomer`, `addCustomer`, `addCustomerLabel`, `sendChatMessage` (via `analysis-service` + `chat_messages`), and strict `FORBIDDEN` on every mutation/upload for the read-only agent role.
+    - Public `/health` + `/healthz` reporting `{status, mock, gemini, decisions, db, pubsub}`. `go vet` and `gofmt` clean.
+  - Next: write config tests, offline unit tests, and full Postgres 16 + Pub/Sub + GCS integration tests (including ported auth/judge/agent/session/isolation tests, all v4 REST `r01`–`r09` & GraphQL `g01`–`g12` & v3 contract examples, RLS second-barrier test, and full local v4 pipeline test across `api-gateway` + `voice` + `transcript` + `analysis` + `record`), then deploy an independent test subagent before hand-off.
+- **Independent QA & Security Verification (separate subagent):**
+  - First pass built and ran all 5 real v4 binaries (`api-gateway`, `record-service`, `analysis-service`, `voice-service`, `transcript-service`) under non-superuser Postgres 16 roles (`galla_gateway`, `galla_record`, `galla_analysis`) with Pub/Sub emulator and `fake-gcs-server`. It confirmed auth/RLS/write-barriers/5-service interoperability and caught 2 Critical + 6 Major issues:
+    1. *(Critical)* `hydrateSession`/`querySessions` fell back to `raw_transcript_path` when `clean_transcript_path` was null — fixed to serve `clean_transcript_path` exclusively and never fabricate `"BUSINESS"`.
+    2. *(Critical)* Changing `AGENT_SHOP_ID` left old-shop agent JWTs live and logged new logins into the old shop — fixed in `accountLive` and `handleLogin` to bind `user-agent` strictly to `s.Agent.Enabled() && s.Agent.ShopID`.
+    3. *(Major)* `processingStatus.stageCounts` dropped `record-service` chunk-status keys (`RECEIVED`/`TRANSCRIBED`/`CLEANED`) — fixed to derive `stageCounts` from live `audio_chunks` mapped to `ProcessingStage` with fallback key mapping.
+    4. *(Major)* `createUploadSession(deviceId)` did not verify shop ownership / `ACTIVE` status — fixed to reject wrong-shop or revoked devices with `FORBIDDEN`.
+    5. *(Major)* `demandBoard`/`feedbackBoard` ignored `period`/`date` — fixed to filter by `periodWindow(period, date)` while `dashboard` keeps shop-wide top 5.
+    6. *(Major)* `signEvidenceAudio` allowed empty `Label` and raw-audio fallback on chunks with redacted lines — fixed to require strict `BUSINESS`/`NOT_SURE` and refuse `audio/raw/` fallback whenever any chunk line is redacted.
+    7. *(Major)* `handleCompleteUpload` buffered 50 MiB in RAM and set `completed_at` before Pub/Sub publish; legacy upload accepted `REVOKED` devices — fixed to stream SHA-256 + 64 KiB header, publish before marking `completed_at` (and re-publish `RECEIVED` legacy duplicates), and reject `REVOKED`/malformed devices.
+    8. *(Major)* Added explicit `WHERE shop_id = $...` to all SQL queries (first barrier before RLS second barrier) plus v3 contract operation parity tests and minor fixes (`chatHistory` latest-N ordering, `updateKhataEntry` clearing `dueHint`, `heatmap` `from > to` validation & ISO-week query, `PubSub == nil` guards).
+- **P20 final verification (all green):**
+  - `docker compose --profile test run --rm --build backend-test` (Go 1.22, `-race`, `-cover`): **30/30 packages pass**.
+  - `docker compose --profile test run --rm --build backend-integration`: **all integration suites pass** (including all P20 regression tests and v3 parity checks).
+  - Independent verifier re-verified all fixes in code and live against compiled binaries: **Verdict: PASS (10/10 adversarial scenarios passed, 0 Critical/Major remaining)**.
+  - `docker build --target service-static --build-arg SERVICE=api-gateway backend`: distroless non-root image builds cleanly; test containers stopped.
+- **P20 marked ✅ Done** in [execution-plan.md](execution-plan.md) and [p20-dev.md](p20-dev.md).
+
+## 6 Dec 2026 — Custom domain `galla-ai.in` for the judges (on `p20-api-gateway`, not applied)
+
+- **Goal:** judges get real URLs instead of `*.sslip.io`. The dashboard is on `https://galla-ai.in` and `https://www.galla-ai.in`, mobile web is on `https://m.galla-ai.in`, and the API is on `https://api.galla-ai.in`. Everything is served by the existing GKE prod Ingress. The sslip.io hosts stay as the fallback.
+- **DNS (operator, Hostinger hPanel):** nameservers stay at Hostinger (`*.dns-parking.com`). Before the change, `@` pointed at the Hostinger parking IP `2.57.91.91`, `www` was a CNAME to `@`, there was no AAAA or CAA record, and mail was off (null MX, `v=spf1 -all`), so repointing `@` was safe. The operator changed `@` to `136.81.130.241` (the prod static IP `galla-ingress-prod`) and added A records `m` and `api` with the same IP. Checked with `dig` locally and against `8.8.8.8`: all four names return `136.81.130.241`. No CAA record means Google may issue the managed certificate.
+- **Terraform** (`gke_enabled` track only; no Cloud Run change):
+  - `modules/ingress_ip` gets optional `domain` (validated host name), mobile sslip hosts `m.<prod ip>` and `m-staging.<staging ip>`, and output `domain_hosts` (`api`, `web` apex, `www`, `mobile`).
+  - `envs/demo` gets `custom_domain` (set to `galla-ai.in` in the git-ignored `terraform.tfvars`, with an example line in `terraform.tfvars.example`) and output `gke_domain_hosts`. `local.gke_web_hosts` now holds the app and mobile sslip hosts for both environments, plus `galla-ai.in`, `www.galla-ai.in` and `m.galla-ai.in`. They feed the Identity Platform authorized domains and the browser key's `https://<host>/*` referrers. The API host runs no sign-in, so it isn't listed.
+  - Expected plan: in-place Identity Platform config and browser-key updates, 0 to add, 0 to destroy (the static IPs don't change). Awaiting U10 approval. `terraform` is not on this machine's `PATH`, so the plan has not been run.
+- **Kubernetes:**
+  - New `mobile-web` Deployment (Expo web export behind nginx, port 5173, non-root UID 101, read-only root), Service (NEG, shares the `web-health` BackendConfig), ServiceAccount (no Workload Identity), HPA 2–4, PDB, and load-balancer NetworkPolicy access.
+  - The base Ingress and `galla-cert` get `MOBILE_HOST`.
+  - The prod-only `components/custom-domain` patches the Ingress with 4 rules (apex and www → `web`, `m` → `mobile-web`, `api` → `api-gateway`) and adds a separate `galla-cert-domain` ManagedCertificate (`networking.gke.io/managed-certificates: galla-cert,galla-cert-domain`). A domain whose DNS is wrong can then only hold back its own certificate.
+  - `hosts.env` gets `MOBILE_HOST` (both environments) and `DOMAIN_{WEB,WWW,MOBILE,API}_HOST` (prod). `k8s/check.sh` also fails on any of these placeholders left in the render.
+- **Build and release:**
+  - `mobile/Dockerfile` gets a `serve` target: `EXPO_PUBLIC_GALLA_API_URL` and the Firebase public settings are baked at export, then served by nginx with `mobile/nginx.conf` (SPA fallback, and a 404 for a missing `_expo/` bundle).
+  - `mobile/.dockerignore` now drops `.env*` so a local emulator URL can never reach an image.
+  - `cloudbuild-gke.yaml` builds, pushes and releases `mobile-web`, and its substitution check accepts `https://api.<domain>` as well as `https://api.<ip>.sslip.io`.
+  - `skaffold.yaml` adds the `mobile-web` artifact and the `m.` sslip host to verify. The domain is left to `gke-smoke`, because its certificate can take 15–60 min on the first rollout.
+  - The new `deploy/k8s_hosts.py` (reads `gke_hosts` and `gke_domain_hosts`) replaces the inline Python of `make k8s-hosts`. `make release` uses it to bake `https://api.galla-ai.in`, and `make gke-smoke GKE_ENV=prod` uses it to check the sslip and domain hosts.
+- **Verification (offline):**
+  - Terraform 1.14 in Docker, on a scratch copy so the real `.terraform` stays untouched: `fmt -check` clean, `envs/demo` `validate` ok, `tflint --recursive` clean, `modules/ingress_ip` tests **3/3**, `envs/demo/tests/gke.tftest.hcl` **3/3** (new: mobile host may sign in; `custom_domain` puts the apex, www and m in the authorized domains, but not api).
+  - The full `envs/demo` suite gives 14 passed and 2 failed. The same 2 (`full_deploy_without_app_id`, `env_d02_plan_unknowns`) fail on a `git archive HEAD` copy, because they need `agent/` outside the Terraform tree.
+  - `deploy/k8s/check.sh`: staging 52 and prod 56 objects, no placeholders, kubeconform **108/108**, conftest **19/19**. The rendered prod Ingress has 7 rules, and `galla-cert-domain` lists `galla-ai.in`, `www.galla-ai.in`, `m.galla-ai.in` and `api.galla-ai.in`.
+  - `docker build --target serve mobile` succeeded. The container was run as UID 101 with a read-only root and writable `emptyDir`-like mounts: `/healthz`, `/` and `/today` return 200 `text/html`, a missing `_expo` bundle returns 404, and `https://api.galla-ai.in` is in the entry bundle. In plain Docker, the default `--tmpfs` mode refused nginx's cache directory; Kubernetes `emptyDir` is world-writable, so this does not apply on GKE.
+  - `k8s_hosts.py` with a stubbed `terraform`: `write` reproduces the committed `hosts.env` and `skaffold.yaml` (also from `203.0.113.x` placeholders). `api-url` gives `https://api.galla-ai.in`, or the sslip host without a domain. `smoke prod` lists 7 URLs. It refuses a missing or malformed `gke_domain_hosts`.
+- **Found (not changed, P16 bug):** `CLOUDSQL_CONNECTION_NAME` in both `overlays/{prod,staging}/settings.env` is `/Users/debashis/myfolder/test_repos/voice-book-keeper/deploy/k8s/build-with-gemini-516904sia-south1:galla-pg`, a mangled substitution. It must be `build-with-gemini-516904:asia-south1:galla-pg` before the first GKE release, or the Cloud SQL Auth Proxy sidecars cannot connect.
+- **Next, in order:**
+  1. `make -C deploy gke-plan` → U10 → apply (Identity Platform domains and referrers).
+  2. Fix `CLOUDSQL_CONNECTION_NAME`.
+  3. P21 clients and the P22 release.
+  4. Wait for `kubectl -n galla describe managedcertificate galla-cert-domain` to show `Active`.
+  5. `make -C deploy gke-smoke GKE_ENV=prod`.
+  6. Judge email/password sign-in on `galla-ai.in` and `m.galla-ai.in`, and the Google popup on `galla-ai.in`.
+  7. Release APK at `m.galla-ai.in`.
+  8. README "For judges".
+  - The OAuth web client needs no change: the Firebase popup uses the `build-with-gemini-516904.firebaseapp.com/__/auth/handler` redirect that is already registered.

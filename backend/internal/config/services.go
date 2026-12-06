@@ -76,6 +76,19 @@ type Signing struct {
 	UploadURLTTL, AudioURLTTL time.Duration
 }
 
+// GatewayAuth configures authentication, identity verification, and internal service URLs for
+// api-gateway (execution-plan P20).
+type GatewayAuth struct {
+	JWTSecret          string
+	DevSecret          bool
+	Identity           Identity
+	Judge              Judge
+	Agent              Agent
+	RecordServiceURL   string
+	AnalysisServiceURL string
+	OnKubernetes       bool
+}
+
 // ServiceConfig is one service's full configuration.
 type ServiceConfig struct {
 	Service       Service
@@ -198,6 +211,9 @@ func LoadService(s Service, lookup Lookup) (ServiceConfig, error) {
 		if deployed && !strings.HasSuffix(sg.ServiceAccount, ".iam.gserviceaccount.com") {
 			return c, fmt.Errorf("config: SIGNER_SERVICE_ACCOUNT must be a service account email in %s", c.Env)
 		}
+		if (deployed || get("KUBERNETES_SERVICE_HOST", "") != "") && get("IDENTITY_EMULATOR_HOST", "") != "" {
+			return c, fmt.Errorf("config: IDENTITY_EMULATOR_HOST is refused on GKE / %s", c.Env)
+		}
 		c.Signing = sg
 	}
 
@@ -222,4 +238,50 @@ func LoadService(s Service, lookup Lookup) (ServiceConfig, error) {
 		}
 	}
 	return c, nil
+}
+
+// LoadGatewayAuth reads api-gateway's auth, Identity Platform, judge, agent, and downstream
+// internal service URLs once from lookup. Refuses unsigned emulator tokens on GKE or in prod/staging.
+func LoadGatewayAuth(sc ServiceConfig, lookup Lookup) (GatewayAuth, error) {
+	get := func(k, def string) string {
+		if v := strings.TrimSpace(lookup(k)); v != "" {
+			return v
+		}
+		return def
+	}
+	ga := GatewayAuth{
+		JWTSecret: get("JWT_SECRET", ""),
+		Identity: Identity{
+			ProjectID:    get("IDENTITY_PROJECT_ID", sc.Project),
+			EmulatorHost: get("IDENTITY_EMULATOR_HOST", ""),
+		},
+		Judge: Judge{
+			UID:   get("JUDGE_IDENTITY_UID", ""),
+			Email: strings.ToLower(get("JUDGE_IDENTITY_EMAIL", "")),
+		},
+		Agent: Agent{
+			Email:    get("AGENT_EMAIL", ""),
+			Password: get("AGENT_PASSWORD", ""),
+			ShopID:   get("AGENT_SHOP_ID", ""),
+		},
+		RecordServiceURL:   strings.TrimRight(get("RECORD_SERVICE_URL", "http://record-service:8080"), "/"),
+		AnalysisServiceURL: strings.TrimRight(get("ANALYSIS_SERVICE_URL", "http://analysis-service:8080"), "/"),
+		OnKubernetes:       get("KUBERNETES_SERVICE_HOST", "") != "",
+	}
+	if ga.JWTSecret == "" {
+		ga.JWTSecret = devJWTSecret
+	}
+	ga.DevSecret = WeakSecret(ga.JWTSecret)
+	deployed := sc.Env == EnvStaging || sc.Env == EnvProd
+	if deployed && ga.DevSecret {
+		return ga, fmt.Errorf("config: JWT_SECRET must be a strong secret (>= %d chars) in %s", MinSecretLen, sc.Env)
+	}
+	if (deployed || ga.OnKubernetes) && ga.Identity.EmulatorHost != "" {
+		return ga, fmt.Errorf("config: IDENTITY_EMULATOR_HOST is refused on GKE / %s", sc.Env)
+	}
+	tmp := Config{Identity: ga.Identity, Judge: ga.Judge, Agent: ga.Agent, OnCloudRun: ga.OnKubernetes || deployed}
+	if errs := tmp.validateAccounts(); len(errs) > 0 {
+		return ga, fmt.Errorf("config: %v", errs[0])
+	}
+	return ga, nil
 }
