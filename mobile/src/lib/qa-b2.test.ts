@@ -197,7 +197,9 @@ describe("QA B2 i18n parity", () => {
     const en = Object.keys(DICTS["en-IN"] ?? {}).sort();
     expect(Object.keys(DICTS["bn-IN"] ?? {}).sort()).toEqual(en);
     expect(Object.keys(DICTS["hi-IN"] ?? {}).sort()).toEqual(en);
-    expect(en).toHaveLength(248);
+    // v3 P8: -7 password-form keys, +16 Google sign-in / set-up keys.
+    // v3 P8 splash: +1 (splash.checking, mobile only).
+    expect(en).toHaveLength(258);
   });
 
   it("unknown key/lang falls back without throwing", () => {

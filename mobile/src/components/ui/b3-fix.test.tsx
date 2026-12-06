@@ -17,6 +17,7 @@ import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import Today from "../../../app/(shop)/index";
 import Login from "../../../app/login";
+import { IdentityProvider } from "../../features/auth/identity/IdentityProvider";
 import { SessionProvider } from "../../features/auth/session";
 import { api } from "../../lib/client";
 import { LanguageProvider, useLanguage } from "../../lib/i18n";
@@ -35,7 +36,8 @@ jest.mock("../../lib/client", () => ({
       mock: false,
       gemini: "live",
     })),
-    login: jest.fn(),
+    signInWithGoogle: jest.fn(),
+    registerShop: jest.fn(),
     gql: jest.fn(),
     uploadChunk: jest.fn(async () => ({
       ok: true,
@@ -51,7 +53,12 @@ jest.mock("../../lib/client", () => ({
 }));
 
 const gqlMock = api.gql as jest.Mock;
-const loginMock = api.login as jest.Mock;
+const loginMock = api.signInWithGoogle as jest.Mock;
+/** Google sign-in that succeeds at once (no popup, no SDK). */
+const fakeGoogle = {
+  signIn: async () => ({ idToken: "google-id-token" }),
+  signOut: async () => undefined,
+};
 
 const dashData = {
   dashboard: {
@@ -86,9 +93,18 @@ function ShopDefaultProbe(): React.JSX.Element {
   );
 }
 
+/** The signed-in shop the Today tests show (v3: there is no default shop). */
+const SIGNED_IN_SHOP = {
+  id: "shop-1",
+  name: "Mondal Store",
+  preferredLanguage: "bn-IN",
+  timezone: "Asia/Kolkata",
+};
+
 function wrap(
   node: React.ReactNode,
   storage: MemoryStorage,
+  shop: typeof SIGNED_IN_SHOP | null = null,
 ): React.JSX.Element {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, networkMode: "always" } },
@@ -102,9 +118,11 @@ function wrap(
     >
       <QueryClientProvider client={qc}>
         <LanguageProvider storage={storage}>
-          <SessionProvider>
-            <ToastProvider>{node}</ToastProvider>
-          </SessionProvider>
+          <IdentityProvider identity={fakeGoogle}>
+            <SessionProvider initialShop={shop}>
+              <ToastProvider>{node}</ToastProvider>
+            </SessionProvider>
+          </IdentityProvider>
         </LanguageProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
@@ -126,7 +144,7 @@ describe("BUG-B3-1 Today FAILED retry", () => {
   });
 
   it("Retry sends triggerProcessing(shopId, shop-local date)", async () => {
-    await render(wrap(<Today />, new MemoryStorage()));
+    await render(wrap(<Today />, new MemoryStorage(), SIGNED_IN_SHOP));
     await fireEvent.press(await screen.findByTestId("failed-job-retry"));
     await waitFor(() =>
       expect(
@@ -148,7 +166,7 @@ describe("BUG-B3-1 Today FAILED retry", () => {
       if (query === OPS.dashboard) return dashData;
       throw new Error("server down");
     });
-    await render(wrap(<Today />, new MemoryStorage()));
+    await render(wrap(<Today />, new MemoryStorage(), SIGNED_IN_SHOP));
     await fireEvent.press(await screen.findByTestId("failed-job-retry"));
     await waitFor(() =>
       expect(screen.getByText(/Process Now failed: server down/)).toBeTruthy(),
@@ -161,9 +179,18 @@ describe("BUG-B3-2 login language default", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     loginMock.mockResolvedValue({
-      token: "tok-1",
-      expiresAt: "2026-12-11T16:18:23Z",
-      shop: { id: "shop-1", name: "Mondal Store", preferredLanguage: "bn-IN" },
+      status: "SIGNED_IN",
+      email: "owner@example.test",
+      displayName: null,
+      auth: {
+        token: "tok-1",
+        expiresAt: "2026-12-11T16:18:23Z",
+        shop: {
+          id: "shop-1",
+          name: "Mondal Store",
+          preferredLanguage: "bn-IN",
+        },
+      },
     });
   });
 
@@ -178,9 +205,7 @@ describe("BUG-B3-2 login language default", () => {
         storage,
       ),
     );
-    await fireEvent.changeText(screen.getByTestId("login-email"), "a@b.c");
-    await fireEvent.changeText(screen.getByTestId("login-password"), "pw");
-    await fireEvent.press(screen.getByTestId("login-submit"));
+    await fireEvent.press(screen.getByTestId("login-google"));
     await waitFor(() =>
       expect(screen.getByTestId("probe-lang").props.children).toBe("bn-IN"),
     );
@@ -202,9 +227,7 @@ describe("BUG-B3-2 login language default", () => {
     await waitFor(() =>
       expect(screen.getByTestId("probe-lang").props.children).toBe("hi-IN"),
     );
-    await fireEvent.changeText(screen.getByTestId("login-email"), "a@b.c");
-    await fireEvent.changeText(screen.getByTestId("login-password"), "pw");
-    await fireEvent.press(screen.getByTestId("login-submit"));
+    await fireEvent.press(screen.getByTestId("login-google"));
     await waitFor(() => expect(loginMock).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(screen.getByTestId("probe-lang").props.children).toBe("hi-IN"),

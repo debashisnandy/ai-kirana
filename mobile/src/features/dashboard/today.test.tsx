@@ -5,7 +5,7 @@
  * Must never: hit the network (the lib/client module is mocked).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import React from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import Today, { shouldShowNoKhataToday } from "../../../app/(shop)/index";
@@ -46,6 +46,14 @@ jest.mock("../../lib/client", () => ({
 
 const gqlMock = api.gql as jest.Mock;
 
+/** The signed-in shop these screens show (v3: there is no default shop). */
+const SIGNED_IN_SHOP = {
+  id: "shop-1",
+  name: "Mondal Store",
+  preferredLanguage: "bn-IN",
+  timezone: "Asia/Kolkata",
+};
+
 function dashData(totalKhataGivenToday: number, needsReviewCount: number) {
   return {
     dashboard: {
@@ -61,7 +69,10 @@ function dashData(totalKhataGivenToday: number, needsReviewCount: number) {
   };
 }
 
-function wrap(node: React.ReactNode): React.JSX.Element {
+function wrap(
+  node: React.ReactNode,
+  shop: typeof SIGNED_IN_SHOP | null = SIGNED_IN_SHOP,
+): React.JSX.Element {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, networkMode: "always" } },
   });
@@ -74,7 +85,7 @@ function wrap(node: React.ReactNode): React.JSX.Element {
     >
       <QueryClientProvider client={qc}>
         <LanguageProvider storage={new MemoryStorage()}>
-          <SessionProvider>
+          <SessionProvider initialShop={shop}>
             <ToastProvider>{node}</ToastProvider>
           </SessionProvider>
         </LanguageProvider>
@@ -135,5 +146,19 @@ describe("Today's khata empty rule (W6, R7)", () => {
     await render(wrap(<Today />));
     expect(await screen.findByTestId("today-khata-review-link")).toBeTruthy();
     expect(screen.queryByTestId("today-khata-empty")).toBeNull();
+  });
+});
+
+// Protects (v3): with no signed-in shop (signing out) Today asks the server for nothing; it
+// never falls back to a default shop such as "shop-1".
+describe("Today without a signed-in shop", () => {
+  it("sends no dashboard query", async () => {
+    mockDashboard(0, 0);
+    await render(wrap(<Today />, null));
+    // Let effects and any started query settle.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(gqlMock).not.toHaveBeenCalled();
   });
 });

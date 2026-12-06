@@ -82,7 +82,6 @@ function makeHarness(): Harness {
     recorder,
     platform: "web",
     deviceId: "mobile-1",
-    fallbackShopId: "shop-1",
     chunkSeconds: 30,
     getShop: () => SHOP,
     writeTempFile: async (bytes) => {

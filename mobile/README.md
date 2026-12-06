@@ -25,8 +25,8 @@ published latest version, selected version and compatibility exception.
 ## Running the app (Android, iOS, web)
 
 Start the local stack first: `docker compose up -d --build` (backend
-`:8080`, fake Gemini, web dashboard `:5173`). Seed login:
-`owner@mondal.store` / `demo1234`.
+`:8080`, fake Gemini, web dashboard `:5173`, Google sign-in emulator `:9099`). There is no
+default account: sign in with **Continue with Google** (see "Sign-in with Google" below).
 
 ```sh
 cd mobile
@@ -79,11 +79,38 @@ The recorder passes its options only to the `AudioRecorder` constructor.
 JS shim re-reads options given there from nested `android`/`ios` keys and
 would drop the container and encoder.
 
+## Sign-in with Google (all platforms)
+
+The login screen has one **Continue with Google** button; there is no password form and no
+default account (execution-plan v3 §3.5). A Google account without a shop gets **Set up your
+shop** (shop name, owner name, language, timezone) and lands in its new shop. Logout ends the
+Google/Firebase session too. Code: `src/features/auth/identity/` (platform choice is by
+`Platform.OS`), `app/login.tsx`, `src/features/auth/RegisterShopForm.tsx`.
+
+| Platform | How                                                                           | Settings (`.env`, then restart Metro; native needs a new dev build)                                                                                                                              |
+| -------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Web      | Firebase JS popup                                                             | `EXPO_PUBLIC_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`                                                                                                                                    |
+| Android  | `@react-native-google-signin/google-signin` → Firebase `signInWithCredential` | the Firebase values + `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (OAuth **Web** client, U4) and an **Android** OAuth client for package `store.galla.voicebookkeeper` with the debug keystore SHA-1 (U5) |
+| iOS      | same as Android                                                               | the Firebase values + `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` + `EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME` (reversed **iOS** client id, U5; adds the config plugin)                                          |
+
+**Local (no Google project):** `docker compose up -d identity-emulator backend fake-gemini` and
+`EXPO_PUBLIC_IDENTITY_EMULATOR_URL=http://localhost:9099` (Android emulator:
+`http://10.0.2.2:9099`). Web shows the emulator's fake account picker. Native skips Google and
+signs in as `EXPO_PUBLIC_DEV_GOOGLE_EMAIL` (default `dev-owner@example.test`) with the
+emulator's fake credential: the same account `scripts/dev-signup.sh` creates for that email.
+
+**Status (P8, 6 Dec 2026):** unit-tested on every platform path (fakes for Firebase and the
+native module). The web build exports and its login screen shows the Google button; the
+Google popup itself was not driven by automation (see `p8-dev.md`). Native Android/iOS Google
+sign-in is **not yet verified on a device**: it needs the OAuth clients (U4/U5), a new dev
+build, and the cloud API (P10b).
+
 ## Configuration and permissions
 
 `app.config.ts` reads `EXPO_PUBLIC_GALLA_API_URL`,
-`EXPO_PUBLIC_GALLA_SHOP_ID`, `EXPO_PUBLIC_GALLA_DEVICE_ID` and
+`EXPO_PUBLIC_GALLA_DEVICE_ID` and
 `EXPO_PUBLIC_CHUNK_SECONDS` (clamped to 30–60); see `.env.example`.
+There is no shop setting: the shop is always the signed-in one (v3).
 Native builds embed these values at build time, so rebuild after a
 change. Leave `EXPO_PUBLIC_GALLA_DEVICE_ID` unset: each install then
 stores its own id (`mobile-1-<platform>-<random>`), because every install

@@ -11,6 +11,7 @@ import React, { useEffect } from "react";
 import { AppState } from "react-native";
 import { FONT_MAP } from "../src/design/fonts-loader";
 import { AuthGate } from "../src/features/auth/AuthGate";
+import { IdentityProvider } from "../src/features/auth/identity/IdentityProvider";
 import { SessionProvider } from "../src/features/auth/session";
 import { RecorderSessionProvider } from "../src/features/recorder/useRecorderSession";
 import { LanguageProvider } from "../src/lib/i18n";
@@ -50,14 +51,17 @@ export default function RootLayout(): React.JSX.Element | null {
   return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
-        <SessionProvider>
-          <RecorderSessionProvider>
-            <ToastProvider>
-              <AuthGate />
-              <Stack screenOptions={{ headerShown: false }} />
-            </ToastProvider>
-          </RecorderSessionProvider>
-        </SessionProvider>
+        <IdentityProvider>
+          <SessionProvider>
+            <RecorderSessionProvider>
+              <ToastProvider>
+                <Stack screenOptions={{ headerShown: false }} />
+                {/* After the Stack: the start splash covers it while sign-in is checked. */}
+                <AuthGate />
+              </ToastProvider>
+            </RecorderSessionProvider>
+          </SessionProvider>
+        </IdentityProvider>
       </LanguageProvider>
     </QueryClientProvider>
   );

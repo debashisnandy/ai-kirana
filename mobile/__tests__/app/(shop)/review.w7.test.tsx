@@ -44,6 +44,14 @@ jest.mock("../../../src/lib/client", () => ({
 
 const gqlMock = api.gql as jest.Mock;
 
+/** The signed-in shop these screens show (v3: there is no default shop). */
+const SIGNED_IN_SHOP = {
+  id: "shop-1",
+  name: "Mondal Store",
+  preferredLanguage: "bn-IN",
+  timezone: "Asia/Kolkata",
+};
+
 function wrap(node: React.ReactNode): React.JSX.Element {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, networkMode: "always" } },
@@ -57,7 +65,7 @@ function wrap(node: React.ReactNode): React.JSX.Element {
     >
       <QueryClientProvider client={qc}>
         <LanguageProvider storage={new MemoryStorage()}>
-          <SessionProvider>
+          <SessionProvider initialShop={SIGNED_IN_SHOP}>
             <ToastProvider>{node}</ToastProvider>
           </SessionProvider>
         </LanguageProvider>

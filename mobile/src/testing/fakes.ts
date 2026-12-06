@@ -9,6 +9,7 @@ import type {
   ApiClient,
   ChunkFile,
   ChunkMeta,
+  GoogleSignInResult,
   HealthzResult,
   LoginResult,
   UploadResult,
@@ -45,8 +46,18 @@ export class FakeApiClient implements ApiClient {
     return this.health;
   }
 
-  /** Login stub returning loginResult. Side effects: none. */
-  async login(): Promise<LoginResult> {
+  /** Google sign-in stub: SIGNED_IN with loginResult. Side effects: none. */
+  async signInWithGoogle(): Promise<GoogleSignInResult> {
+    return {
+      status: "SIGNED_IN",
+      email: "owner@example.test",
+      displayName: null,
+      auth: this.loginResult,
+    };
+  }
+
+  /** registerShop stub returning loginResult. Side effects: none. */
+  async registerShop(): Promise<LoginResult> {
     return this.loginResult;
   }
 

@@ -18,7 +18,7 @@ export interface HealthzResult {
   gemini: string;
 }
 
-/** Login payload (contract example 02; query selects these fields). */
+/** Session payload (contract AuthPayload, examples 14 and 15). */
 export interface LoginResult {
   token: string;
   expiresAt: string;
@@ -27,7 +27,24 @@ export interface LoginResult {
     name: string;
     preferredLanguage: string;
     timezone?: string;
+    ownerName?: string;
   };
+}
+
+/** signInWithGoogle reply (example 14): a session, or a request to register. */
+export interface GoogleSignInResult {
+  status: "SIGNED_IN" | "NEEDS_REGISTRATION";
+  email: string;
+  displayName: string | null;
+  auth: LoginResult | null;
+}
+
+/** "Set up your shop" values (contract RegisterShopInput). */
+export interface RegisterShopInput {
+  shopName: string;
+  ownerName: string;
+  preferredLanguage: string;
+  timezone: string;
 }
 
 /** A recorded chunk file ready for upload. Exactly one of uri/bytes. */
@@ -76,14 +93,17 @@ export interface UploadResult {
 
 /**
  * The data-layer transport (guide §7.1).
- * Contract: gql/login throw ApiError on failure; uploadChunk never
- * throws; healthz/login send no Authorization header; every other call
+ * Contract: gql/sign-in throw ApiError on failure; uploadChunk never
+ * throws; healthz and the two sign-in calls send no Authorization header; every other call
  * sends `Bearer <token>` when a token exists. UNAUTHENTICATED anywhere
  * clears the token, fires onUnauthenticated, and keeps the upload queue.
  */
 export interface ApiClient {
   healthz(): Promise<HealthzResult>;
-  login(email: string, password: string): Promise<LoginResult>;
+  /** Google ID token → session (stored) or NEEDS_REGISTRATION (nothing stored). */
+  signInWithGoogle(idToken: string): Promise<GoogleSignInResult>;
+  /** Creates the shop for a new Google account; stores and returns its session. */
+  registerShop(idToken: string, input: RegisterShopInput): Promise<LoginResult>;
   gql<T>(query: string, variables?: Record<string, unknown>): Promise<T>;
   uploadChunk(file: ChunkFile, meta: ChunkMeta): Promise<UploadResult>;
 }
@@ -149,8 +169,8 @@ export interface ApiClientDeps {
 
 /**
  * Build the fetch ApiClient.
- * Side effects: login stores the token; UNAUTHENTICATED clears it.
- * Errors: gql/login/healthz throw ApiError (NETWORK names the base URL);
+ * Side effects: a sign-in stores the token; UNAUTHENTICATED clears it.
+ * Errors: gql/sign-in/healthz throw ApiError (NETWORK names the base URL);
  * uploadChunk returns {ok:false} instead of throwing.
  */
 export function createApiClient(deps: ApiClientDeps): ApiClient {
@@ -220,17 +240,35 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       return j as HealthzResult;
     },
 
-    /** Login; no auth header. Stores the token on success. */
-    async login(email: string, password: string): Promise<LoginResult> {
-      const data = await gql<{ login: LoginResult }>(
-        OPS.login,
-        { email, password },
+    /** Google sign-in; no auth header. Stores the token when SIGNED_IN. */
+    async signInWithGoogle(idToken: string): Promise<GoogleSignInResult> {
+      const data = await gql<{ signInWithGoogle: GoogleSignInResult | null }>(
+        OPS.signInWithGoogle,
+        { idToken },
         false,
       );
-      if (!data?.login?.token)
-        throw new ApiError("Server returned no token", "INTERNAL");
-      await deps.tokenStore.setToken(data.login.token);
-      return data.login;
+      const r = data?.signInWithGoogle;
+      if (r?.status === "NEEDS_REGISTRATION") return { ...r, auth: null };
+      if (r?.status !== "SIGNED_IN" || !r.auth?.token)
+        throw new ApiError("Server returned no token", "UNAUTHENTICATED");
+      await deps.tokenStore.setToken(r.auth.token);
+      return r;
+    },
+
+    /** registerShop; no auth header. Stores the new shop's token. */
+    async registerShop(
+      idToken: string,
+      input: RegisterShopInput,
+    ): Promise<LoginResult> {
+      const data = await gql<{ registerShop: LoginResult | null }>(
+        OPS.registerShop,
+        { idToken, input },
+        false,
+      );
+      if (!data?.registerShop?.token)
+        throw new ApiError("Server returned no token", "UNAUTHENTICATED");
+      await deps.tokenStore.setToken(data.registerShop.token);
+      return data.registerShop;
     },
 
     gql,

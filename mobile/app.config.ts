@@ -10,18 +10,59 @@ import type { ExpoConfig } from "expo/config";
 export interface GallaExtra {
   /** Empty = pick the per-platform default in src/lib/config.ts. */
   apiUrl: string;
-  shopId: string;
   deviceId: string;
   chunkSeconds: number;
+  /** Google sign-in (execution-plan v3 §3.5); public values, never secrets. */
+  identity: IdentityExtra;
 }
+
+/** Identity Platform / Google Sign-In settings ("" = not set). */
+export interface IdentityExtra {
+  firebaseApiKey: string;
+  firebaseAuthDomain: string;
+  firebaseProjectId: string;
+  /** Local stack only: Firebase Auth emulator, e.g. http://localhost:9099. */
+  emulatorUrl: string;
+  /** Native: OAuth "Web" client id (Google returns an ID token for it). */
+  googleWebClientId: string;
+  /** iOS: reversed iOS client id, e.g. com.googleusercontent.apps.123-abc. */
+  googleIosUrlScheme: string;
+  /** Native + emulator: the fake Google account to sign in as. */
+  devGoogleEmail: string;
+}
+
+const env = (name: string): string => (process.env[name] ?? "").trim();
 
 const extra: GallaExtra = {
   apiUrl: process.env.EXPO_PUBLIC_GALLA_API_URL ?? "",
-  shopId: process.env.EXPO_PUBLIC_GALLA_SHOP_ID ?? "shop-1",
   // Empty = a per-install id derived from "mobile-1" (src/lib/deviceId.ts).
   deviceId: process.env.EXPO_PUBLIC_GALLA_DEVICE_ID ?? "",
   chunkSeconds: Number(process.env.EXPO_PUBLIC_CHUNK_SECONDS ?? 30),
+  identity: {
+    firebaseApiKey: env("EXPO_PUBLIC_FIREBASE_API_KEY"),
+    firebaseAuthDomain: env("EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN"),
+    firebaseProjectId: env("EXPO_PUBLIC_FIREBASE_PROJECT_ID"),
+    emulatorUrl: env("EXPO_PUBLIC_IDENTITY_EMULATOR_URL"),
+    googleWebClientId: env("EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"),
+    googleIosUrlScheme: env("EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME"),
+    devGoogleEmail: env("EXPO_PUBLIC_DEV_GOOGLE_EMAIL"),
+  },
 };
+
+/**
+ * Native Google Sign-In config plugin, without Firebase config files: it only adds the iOS URL
+ * scheme (the reversed iOS client id), so it is used only when that is set. Android needs no
+ * plugin (autolinking). Changing it needs a new dev build.
+ */
+const googleSignInPlugins: [string, { iosUrlScheme: string }][] = extra.identity
+  .googleIosUrlScheme
+  ? [
+      [
+        "@react-native-google-signin/google-signin",
+        { iosUrlScheme: extra.identity.googleIosUrlScheme },
+      ],
+    ]
+  : [];
 
 const config: ExpoConfig = {
   name: "Galla",
@@ -42,6 +83,11 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-font",
+    // Native start screen: the binding red of the in-app splash (src/features/auth/Splash.tsx),
+    // so the hand-over is seamless. A literal because Expo's config loader cannot import
+    // src/design/tokens.ts; Splash.test.tsx pins it to color.binding. No image: the in-app
+    // splash shows the logo.
+    ["expo-splash-screen", { backgroundColor: "#c8102e" }],
     [
       "expo-audio",
       {
@@ -54,6 +100,7 @@ const config: ExpoConfig = {
       },
     ],
     "expo-secure-store",
+    ...googleSignInPlugins,
   ],
   experiments: { typedRoutes: true },
   extra,

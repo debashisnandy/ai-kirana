@@ -12,7 +12,6 @@ import { useToast } from "../../src/components/ui/Toast";
 import { useSession } from "../../src/features/auth/session";
 import { runProcessNow } from "../../src/features/processing/processNow";
 import { api } from "../../src/lib/client";
-import { config } from "../../src/lib/config";
 import { shopDate } from "../../src/lib/dates";
 import { useLanguage } from "../../src/lib/i18n";
 
@@ -24,7 +23,9 @@ export default function ShopLayout(): React.JSX.Element {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const onProcessNow = useCallback(() => {
-    const shopId = shop?.id ?? config.shopId;
+    // Nothing to process without a signed-in shop (the gate is opening Login).
+    if (!shop) return;
+    const shopId = shop.id;
     const tz = shop?.timezone ?? "Asia/Kolkata";
     const date = shopDate(tz).iso;
     setBusy(true);
