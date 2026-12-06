@@ -1,0 +1,164 @@
+ Container voice-book-keeper-mobile-test-run-b80c3112ada7 Creating 
+ Container voice-book-keeper-mobile-test-run-b80c3112ada7 Created 
+FAIL ./guide-acceptance.audit.test.ts
+  ✕ W1 starts with the installed expo-audio AudioModule.AudioRecorder export (11 ms)
+  ✕ W2/R11 preserves yesterday's unacknowledged bytes when sequence restarts at zero (4 ms)
+  ✕ W3 sends browser chunk bytes to the multipart client, not an IndexedDB URI (2 ms)
+  ✕ W3 retains the acknowledged row so the Record screen can display Stored (3 ms)
+  ✕ W4 drain returns before retry backoff elapses (1 ms)
+  ✕ W4 schedules another attempt after backoff without requiring a new user action (2 ms)
+  ✕ R14 uploads oldest day first even when today's sequence is lower (1 ms)
+
+  ● W1 starts with the installed expo-audio AudioModule.AudioRecorder export
+
+    expect(received).resolves.toBeUndefined()
+
+    Received promise rejected instead of resolved
+    Rejected to value: [Error: ExpoAudioRecorder: expo-audio recorder constructor unavailable]
+
+      49 |     setTimeoutFn: () => 1, clearTimeoutFn: () => {},
+      50 |   });
+    > 51 |   await expect(rec.start()).resolves.toBeUndefined();
+         |         ^
+      52 |   await rec.stop();
+      53 | });
+      54 |
+
+      at expect (node_modules/expect/build/index.js:2116:15)
+      at Object.expect (guide-acceptance.audit.test.ts:51:9)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+      at node_modules/@babel/runtime/helpers/asyncToGenerator.js:22:7
+      at Object.<anonymous> (node_modules/@babel/runtime/helpers/asyncToGenerator.js:14:12)
+
+  ● W2/R11 preserves yesterday's unacknowledged bytes when sequence restarts at zero
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Uint8Array [
+    -   1,
+    +   2,
+      ]
+
+      57 |   const old = await queue.enqueue({ tempUri: "first", fileName: "chunk-0.webm", meta: meta(0, "2026-12-05") });
+      58 |   await queue.enqueue({ tempUri: "second", fileName: "chunk-0.webm", meta: meta(0, "2026-12-06", "second") });
+    > 59 |   expect(await files.readBytes(old.fileUri)).toEqual(new Uint8Array([1]));
+         |                                              ^
+      60 | });
+      61 |
+      62 | it("W3 sends browser chunk bytes to the multipart client, not an IndexedDB URI", async () => {
+
+      at Object.toEqual (guide-acceptance.audit.test.ts:59:46)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● W3 sends browser chunk bytes to the multipart client, not an IndexedDB URI
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: [1]
+    Received: undefined
+
+      64 |   await queue.enqueue({ tempUri: "first", fileName: "chunk-0.webm", meta: meta() });
+      65 |   await queue.drain();
+    > 66 |   expect(api.uploadCalls[0]?.file.bytes).toEqual(new Uint8Array([1]));
+         |                                          ^
+      67 | });
+      68 |
+      69 | it("W3 retains the acknowledged row so the Record screen can display Stored", async () => {
+
+      at Object.toEqual (guide-acceptance.audit.test.ts:66:42)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● W3 retains the acknowledged row so the Record screen can display Stored
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "uploaded"
+    Received: undefined
+
+      71 |   await queue.enqueue({ tempUri: "first", fileName: "chunk-0.webm", meta: meta() });
+      72 |   await queue.drain();
+    > 73 |   expect(queue.snapshot()[0]?.state).toBe("uploaded");
+         |                                      ^
+      74 | });
+      75 |
+      76 | it("W4 drain returns before retry backoff elapses", async () => {
+
+      at Object.toBe (guide-acceptance.audit.test.ts:73:38)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● W4 drain returns before retry backoff elapses
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      85 |   release();
+      86 |   await draining;
+    > 87 |   expect(returnedBeforeBackoff).toBe(true);
+         |                                 ^
+      88 | });
+      89 |
+      90 | it("W4 schedules another attempt after backoff without requiring a new user action", async () => {
+
+      at Object.toBe (guide-acceptance.audit.test.ts:87:33)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● W4 schedules another attempt after backoff without requiring a new user action
+
+    expect(received).toHaveLength(expected)
+
+    Expected length: 2
+    Received length: 1
+    Received array:  [{"file": {"name": "chunk-0.webm", "uri": "galla-chunk://chunk-0.webm"}, "meta": {"checksum": "checksum", "chunkSeq": 0, "clientChunkId": "first", "codec": "audio/webm", "deviceId": "mobile-1", "durationSec": 30, "sampleRate": 48000, "shopId": "shop-1", "startedAt": "2026-12-06T10:00:00+05:30"}}]
+
+      94 |   await queue.drain();
+      95 |   for (let n = 0; n < 30; n++) await Promise.resolve();
+    > 96 |   expect(api.uploadCalls).toHaveLength(2);
+         |                           ^
+      97 | });
+      98 |
+      99 | it("R14 uploads oldest day first even when today's sequence is lower", async () => {
+
+      at Object.toHaveLength (guide-acceptance.audit.test.ts:96:27)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● R14 uploads oldest day first even when today's sequence is lower
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Array [
+    -   "first",
+        "second",
+    +   "first",
+      ]
+
+      102 |   await queue.enqueue({ tempUri: "second", fileName: "chunk-0.webm", meta: meta(0, "2026-12-06", "second") });
+      103 |   await queue.drain();
+    > 104 |   expect(api.uploadCalls.map((call) => call.meta.clientChunkId)).toEqual(["first", "second"]);
+          |                                                                  ^
+      105 | });
+      106 |
+
+      at Object.toEqual (guide-acceptance.audit.test.ts:104:66)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+Test Suites: 1 failed, 1 total
+Tests:       7 failed, 7 total
+Snapshots:   0 total
+Time:        3.966 s
+Ran all test suites within paths "guide-acceptance.audit.test.ts".
+

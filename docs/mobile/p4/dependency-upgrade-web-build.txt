@@ -1,0 +1,127 @@
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 421B 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:24-alpine
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 79B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [build 1/5] FROM docker.io/library/node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+#5 resolve docker.io/library/node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 0.0s done
+#5 DONE 0.1s
+
+#4 [internal] load build context
+#4 transferring context: 6.13kB 0.0s done
+#4 DONE 0.0s
+
+#6 [build 2/5] WORKDIR /app
+#6 CACHED
+
+#7 [build 3/5] COPY package.json package-lock.json ./
+#7 CACHED
+
+#8 [build 4/5] RUN npm ci
+#8 CACHED
+
+#9 [build 5/5] COPY . .
+#9 CACHED
+
+#10 [web 1/1] RUN npx expo export -p web
+#10 1.809 Starting Metro Bundler
+#10 1.809 
+#10 26.13 Web Bundled 23790ms node_modules/expo-router/entry.js (1174 modules)
+#10 26.25 
+#10 26.25 › Assets (55):
+#10 26.34 node_modules/@expo-google-fonts/bricolage-grotesque/200ExtraLight/BricolageGrotesque_200ExtraLight.0e66297d36d7f24484f3ec8a2232d6fc.ttf (91KB)
+#10 26.34 node_modules/@expo-google-fonts/bricolage-grotesque/300Light/BricolageGrotesque_300Light.a1f1439e622b6998c9b639bbf0a23f01.ttf (91KB)
+#10 26.34 node_modules/@expo-google-fonts/bricolage-grotesque/400Regular/BricolageGrotesque_400Regular.6586800789b30b19bbaeb349ca5d240a.ttf (91KB)
+#10 26.34 node_modules/@expo-google-fonts/bricolage-grotesque/500Medium/BricolageGrotesque_500Medium.1363130c7bdf956d164cb7e605619849.ttf (91KB)
+#10 26.34 node_modules/@expo-google-fonts/bricolage-grotesque/600SemiBold/BricolageGrotesque_600SemiBold.e5b5fc505484ff3ca24da73cba67c660.ttf (91KB)
+#10 26.34 node_modules/@expo-google-fonts/bricolage-grotesque/700Bold/BricolageGrotesque_700Bold.2f7de7a336f650f9cee5ed919cc3b003.ttf (91KB)
+#10 26.34 node_modules/@expo-google-fonts/bricolage-grotesque/800ExtraBold/BricolageGrotesque_800ExtraBold.5bfb4fa1f8907c768231d97bc27e8df9.ttf (91KB)
+#10 26.34 node_modules/@expo-google-fonts/hind-siliguri/300Light/HindSiliguri_300Light.8265fea97f78727b251c512253942467.ttf (257KB)
+#10 26.34 node_modules/@expo-google-fonts/hind-siliguri/400Regular/HindSiliguri_400Regular.5858488e9870f755271e8a71754eda49.ttf (247KB)
+#10 26.34 node_modules/@expo-google-fonts/hind-siliguri/500Medium/HindSiliguri_500Medium.41fd138da9f718913aa98aae255b859b.ttf (264KB)
+#10 26.34 node_modules/@expo-google-fonts/hind-siliguri/600SemiBold/HindSiliguri_600SemiBold.c75e4224905a200c868801e66480b7d3.ttf (270KB)
+#10 26.34 node_modules/@expo-google-fonts/hind-siliguri/700Bold/HindSiliguri_700Bold.09e7451bd892e6af09275b701369b454.ttf (285KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/100Thin_Italic/IBMPlexMono_100Thin_Italic.2b52b626727b36827247aaca6f83249d.ttf (144KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/100Thin/IBMPlexMono_100Thin.554df2da4b264bad9f3bf8c4c26e62b0.ttf (136KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/200ExtraLight_Italic/IBMPlexMono_200ExtraLight_Italic.a348568f21d8d8e2b538def9bc7e9ce2.ttf (143KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/200ExtraLight/IBMPlexMono_200ExtraLight.bb91fc10ae297166648a32c81d592740.ttf (134KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/300Light_Italic/IBMPlexMono_300Light_Italic.5aa8506bb9b5885bfc27cebe19e47ba0.ttf (141KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/300Light/IBMPlexMono_300Light.5103a06c9fd8bcb59146ac463fdfdd1d.ttf (133KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/400Regular_Italic/IBMPlexMono_400Regular_Italic.98760f4fb9880643fc9d09c792a3014d.ttf (142KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/400Regular/IBMPlexMono_400Regular.613bbac5815d95fdf5ac1e68a0acb90b.ttf (134KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/500Medium_Italic/IBMPlexMono_500Medium_Italic.3fd0160fcbe266a1a724d95ac1357b94.ttf (142KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/500Medium/IBMPlexMono_500Medium.aa03169d2ac924360ba6d184e3fca3b3.ttf (135KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/600SemiBold_Italic/IBMPlexMono_600SemiBold_Italic.6a315509b221807149e2e2e0c76bde8f.ttf (145KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/600SemiBold/IBMPlexMono_600SemiBold.a2ff0732a69cf24f0e1878dacdae2016.ttf (138KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/700Bold_Italic/IBMPlexMono_700Bold_Italic.4d92ad316fe36f10a76fe53afc935d8a.ttf (142KB)
+#10 26.34 node_modules/@expo-google-fonts/ibm-plex-mono/700Bold/IBMPlexMono_700Bold.2dd1f4ddc6cd6f67260e47b5c816b713.ttf (136KB)
+#10 26.34 node_modules/@expo-google-fonts/noto-sans-devanagari/100Thin/NotoSansDevanagari_100Thin.5d1eaabeb6ea1ee21094b2c9ae76cb15.ttf (217KB)
+#10 26.34 node_modules/@expo-google-fonts/noto-sans-devanagari/200ExtraLight/NotoSansDevanagari_200ExtraLight.594a406058ab9d84bf60cac693d2e375.ttf (217KB)
+#10 26.34 node_modules/@expo-google-fonts/noto-sans-devanagari/300Light/NotoSansDevanagari_300Light.2fb2271606e021fe3d0d058a1e6eb528.ttf (217KB)
+#10 26.34 node_modules/@expo-google-fonts/noto-sans-devanagari/400Regular/NotoSansDevanagari_400Regular.c8be130b065cd36139aa442e6a2ebb56.ttf (217KB)
+#10 26.34 node_modules/@expo-google-fonts/noto-sans-devanagari/500Medium/NotoSansDevanagari_500Medium.aed9ae588bb2cb6081a201b82146a759.ttf (218KB)
+#10 26.34 node_modules/@expo-google-fonts/noto-sans-devanagari/600SemiBold/NotoSansDevanagari_600SemiBold.2ce79b35e07f7e45c0feab39e3e08a50.ttf (218KB)
+#10 26.34 node_modules/@expo-google-fonts/noto-sans-devanagari/700Bold/NotoSansDevanagari_700Bold.0798a9ddeac26f7b6dc904c7101cf6d0.ttf (218KB)
+#10 26.34 node_modules/@expo-google-fonts/noto-sans-devanagari/800ExtraBold/NotoSansDevanagari_800ExtraBold.fc3d143169bc02b3086e9f6ca6876bd1.ttf (218KB)
+#10 26.34 node_modules/@expo-google-fonts/noto-sans-devanagari/900Black/NotoSansDevanagari_900Black.6eeaf2005d7446153a2097bc6e5d94e7.ttf (217KB)
+#10 26.34 node_modules/@expo-google-fonts/tiro-bangla/400Regular_Italic/TiroBangla_400Regular_Italic.8ed866a3686eaf72d6624d5317c57134.ttf (328KB)
+#10 26.34 node_modules/@expo-google-fonts/tiro-bangla/400Regular/TiroBangla_400Regular.1481786f284552227dfa4f2401488d8d.ttf (322KB)
+#10 26.34 node_modules/expo-router/assets/arrow_down.017bc6ba3fc25503e5eb5e53826d48a8.png (9.5KB)
+#10 26.34 node_modules/expo-router/assets/error.d1ea1496f9057eb392d5bbf3732a61b7.png (469B)
+#10 26.34 node_modules/expo-router/assets/file.19eeb73b9593a38f8e9f418337fc7d10.png (138B)
+#10 26.34 node_modules/expo-router/assets/forward.d8b800c443b8972542883e0b9de2bdc6.png (188B)
+#10 26.34 node_modules/expo-router/assets/pkg.ab19f4cbc543357183a20571f68380a3.png (364B)
+#10 26.34 node_modules/expo-router/assets/react-navigation/elements/back-icon-mask.0a328cd9c1afd0afe8e3b1ec5165b1b4.png (653B)
+#10 26.34 node_modules/expo-router/assets/react-navigation/elements/back-icon.35ba0eaec5a4f5ed12ca16fabeae451d.png (207B)
+#10 26.34 node_modules/expo-router/assets/react-navigation/elements/clear-icon.c94f6478e7ae0cdd9f15de1fcb9e5e55.png (4 variations | 425B)
+#10 26.34 node_modules/expo-router/assets/react-navigation/elements/close-icon.808e1b1b9b53114ec2838071a7e6daa7.png (4 variations | 235B)
+#10 26.34 node_modules/expo-router/assets/react-navigation/elements/search-icon.286d67d3f74808a60a78d3ebf1a5fb57.png (928B)
+#10 26.34 node_modules/expo-router/assets/sitemap.412dd9275b6b48ad28f5e3d81bb1f626.png (465B)
+#10 26.34 node_modules/expo-router/assets/unmatched.20e71bdf79e3a97bf55fd9e164041578.png (4.8KB)
+#10 26.34 
+#10 26.34 › web bundles (14):
+#10 26.35 _expo/static/js/web/__common-8ef4bf5c4a9c415ec07978b347a24bcc.js (680KB)
+#10 26.35 _expo/static/js/web/__expo-metro-runtime-ac21ac4ed06c488933b7fd961cf7202e.js (3.6KB)
+#10 26.35 _expo/static/js/web/_layout-a015eb6c92ce6517dbc5733a56f3ea99.js (9.7KB)
+#10 26.35 _expo/static/js/web/_layout.w7-4d5baf0d5d260dc1cc04d8cee8facece.js (4.9KB)
+#10 26.35 _expo/static/js/web/dues-a531b5a9c8372e335d564ea118684411.js (2.4KB)
+#10 26.35 _expo/static/js/web/entry-f2330637b734b818c2bee479cbcfe426.js (1.1MB)
+#10 26.35 _expo/static/js/web/index-5f48906a53560173e6ea3a136f76af00.js (38KB)
+#10 26.35 _expo/static/js/web/index-8d9021899eb961c15106e0b24c5981f7.js (7.6KB)
+#10 26.35 _expo/static/js/web/index-ba6b3289da012d87f70b19e5f2b09bb2.js (2.5KB)
+#10 26.35 _expo/static/js/web/index-bafaee0f6be5f7336387e8675166d689.js (25KB)
+#10 26.35 _expo/static/js/web/login.w7-ca1efad657a5f906617f7d67939a0817.js (2.2KB)
+#10 26.35 _expo/static/js/web/record.w3-b309a337758814dacc8fb8b2a82fe06a.js (6.9KB)
+#10 26.35 _expo/static/js/web/review.w7-1366e74710338a0316c8809e1ee958af.js (2KB)
+#10 26.36 _expo/static/js/web/ui-gallery-ef25dd244531c93e82b678856609754a.js (2.8KB)
+#10 26.36 
+#10 26.36 › Files (2):
+#10 26.36 index.html (1.4KB)
+#10 26.36 metadata.json (49B)
+#10 26.49 
+#10 26.49 Exported: dist
+#10 DONE 27.2s
+
+#11 exporting to image
+#11 exporting layers
+#11 exporting layers 1.4s done
+#11 exporting manifest sha256:370109079b01f0dfa2ee1d52ac03598aa33aba8b928a065e6d09e6058d6d7c93 0.0s done
+#11 exporting config sha256:cb0e5803de536ed0494c11c89715f91403887e47d2dac9b4f33d3732ab2b2344 0.0s done
+#11 exporting attestation manifest sha256:747143fcdc320ce10b1fee2ab199f6add183b9aeaa507e9837a8b0b8b5e30475 0.0s done
+#11 exporting manifest list sha256:6824329227ee244d6b122aeed473f458355412d986c1f8fe26e1d340747dc3a1
+#11 exporting manifest list sha256:6824329227ee244d6b122aeed473f458355412d986c1f8fe26e1d340747dc3a1 0.0s done
+#11 naming to docker.io/library/galla-mobile-web:latest done
+#11 unpacking to docker.io/library/galla-mobile-web:latest
+#11 unpacking to docker.io/library/galla-mobile-web:latest 0.3s done
+#11 DONE 1.8s

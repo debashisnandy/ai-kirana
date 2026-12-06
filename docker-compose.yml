@@ -97,6 +97,20 @@ services:
       target: test
     profiles: ["test"]
 
+  # Lane D (P4 mobile): jest + lint + tsc in Docker; parity mounts are read-only (guide §9.1).
+  mobile-test:
+    build:
+      context: ./mobile
+      target: test
+    profiles: ["test"]
+    volumes:
+      - ./mobile:/app
+      - /app/node_modules
+      - ./frontend/src/design:/app/../frontend/src/design:ro
+      - ./frontend/src/lib/i18n.tsx:/app/../frontend/src/lib/i18n.tsx:ro
+      - ./backend/internal/contract/examples:/app/../backend/internal/contract/examples:ro
+    command: ["sh", "-c", "npm test -- --coverage && npm run lint && npm run typecheck"]
+
   # Lane B (Terraform): format and validate, no cloud credentials needed.
   tf-check:
     image: hashicorp/terraform:1.9

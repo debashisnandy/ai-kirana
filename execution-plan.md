@@ -247,7 +247,9 @@ deploy/
 
 ---
 
-### P4 — Mobile app (Lane D, ~4 h)
+### P4 — Mobile app (Lane D, ~4 h) — ✅ Done (QA pending)
+
+**Status:** implementation + Docker gate complete (263 tests, `src/lib` 90.63 %); QA pending on §10 Android screenshots/emulator E2E (no SDK on host — see `qa/p4/report.md` B4, `docs/mobile/p4/`).
 
 | Task | Notes |
 |---|---|
