@@ -4,16 +4,17 @@ package llm
 import (
 	"context"
 	"fmt"
-	"math"
 	"strings"
 	"unicode"
+
+	"voice-book-keeper/backend/internal/evidence"
 )
 
 // ConfidenceThreshold: extractions below this need owner review (plan §9).
-const ConfidenceThreshold = 0.60
+const ConfidenceThreshold = evidence.ConfidenceThreshold
 
 // NeedsReview reports whether an extraction confidence is below the gate.
-func NeedsReview(confidence float64) bool { return confidence < ConfidenceThreshold }
+func NeedsReview(confidence float64) bool { return evidence.NeedsReview(confidence) }
 
 type KhataItem struct {
 	Name      string   `json:"name"`
@@ -130,7 +131,7 @@ func (Mock) Extract(_ context.Context, t, lang string) (Extraction, error) {
 	return ex, nil
 }
 
-func validConfidence(c float64) bool { return !math.IsNaN(c) && !math.IsInf(c, 0) && c >= 0 && c <= 1 }
+func validConfidence(c float64) bool { return evidence.ValidConfidence(c) }
 
 // ValidateExtraction checks LLM output before it can reach the ledger:
 // confidence in [0,1] (NaN/Inf rejected), non-empty excerpt/customer/item, known enums.
