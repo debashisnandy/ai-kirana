@@ -197,7 +197,7 @@ describe("QA B2 i18n parity", () => {
     const en = Object.keys(DICTS["en-IN"] ?? {}).sort();
     expect(Object.keys(DICTS["bn-IN"] ?? {}).sort()).toEqual(en);
     expect(Object.keys(DICTS["hi-IN"] ?? {}).sort()).toEqual(en);
-    expect(en).toHaveLength(247);
+    expect(en).toHaveLength(248);
   });
 
   it("unknown key/lang falls back without throwing", () => {
@@ -251,7 +251,7 @@ describe("QA B2 recorder matrix", () => {
 
 // Protects: 429 retries with backoff; queue edge calls are safe (B2-N3/N9).
 describe("QA B2 upload queue edges", () => {
-  it("429 is retryable: backs off 1s then acks and deletes", async () => {
+  it("429 is retryable: backs off 1s, second drain acks and deletes", async () => {
     const s = queueSetup();
     s.api.scriptUploads(
       { ok: false, status: 429, code: "RATE_LIMITED", error: "slow down" },
@@ -260,6 +260,8 @@ describe("QA B2 upload queue edges", () => {
     const uri = await enqueueSeq(s, 0);
     await s.queue.drain();
     expect(s.clock.sleeps).toEqual([1000]);
+    expect(s.queue.snapshot()).toHaveLength(1);
+    await s.queue.drain();
     expect(s.queue.snapshot()).toHaveLength(0);
     expect(s.files.removed).toContain(uri);
   });
@@ -276,14 +278,17 @@ describe("QA B2 upload queue edges", () => {
     expect(s.queue.hasPending()).toBe(false);
   });
 
-  // Characterises discard(): it deletes without a server ack (BUG-B2-2).
-  it("discard removes entry and file without any upload call", async () => {
+  // Protects (BUG-B2-2 fixed): the queue exposes no discard that
+  // deletes without a server ack — an unacknowledged chunk survives.
+  it("queue has no discard: unacknowledged chunk entry and file survive", async () => {
     const s = queueSetup();
     const uri = await enqueueSeq(s, 0);
-    await s.queue.discard("c-0");
+    const asRecord = s.queue as unknown as Record<string, unknown>;
+    expect(asRecord["discard"]).toBeUndefined();
     expect(s.api.uploadCalls).toHaveLength(0);
-    expect(s.queue.snapshot()).toHaveLength(0);
-    expect(s.files.removed).toContain(uri);
+    expect(s.queue.snapshot()).toHaveLength(1);
+    expect(s.files.removed).not.toContain(uri);
+    expect(s.files.files.has(uri)).toBe(true);
   });
 });
 

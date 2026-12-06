@@ -123,3 +123,8 @@
 - Files: mobile/src/features/recorder/expoChunkFileStore.ts, webChunkFileStore.ts, chunkFileStore.test.ts
 - Docker command + result: targeted PASS 1 suite 17/17; full gate PASS 335/335
 - Commit hash: 2115b61
+
+## DONE W4 — Upload queue fixes (guide §4 W4, BUG-B2-1/B2-2/B2-3)
+- Files: mobile/src/lib/uploadQueue.ts, chunker.ts (+tests), mobile/src/lib/qa-b2.test.ts (QA stale update)
+- Docker command + result: targeted PASS 3 suites 69/69; full gate PASS 335/335
+- Commit hash: 6733da9
