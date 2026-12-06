@@ -68,7 +68,8 @@ spec:
       ports:
         - {protocol: TCP, port: 3307}
 ---
-# The load balancer (Google front ends and health checks) reaches gateway and web pods directly (NEG).
+# The load balancer (Google front ends and health checks) reaches gateway, web and mobile-web pods
+# directly (NEG).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -76,7 +77,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - {key: app.kubernetes.io/name, operator: In, values: [api-gateway, web]}
+      - {key: app.kubernetes.io/name, operator: In, values: [api-gateway, web, mobile-web]}
   policyTypes: [Ingress]
   ingress:
     - from:

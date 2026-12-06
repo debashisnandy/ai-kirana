@@ -9,6 +9,11 @@ output "addresses" {
 }
 
 output "hosts" {
-  description = "sslip.io hostnames: api, app, api_staging, app_staging."
+  description = "sslip.io hostnames: api, app, mobile (production); api_staging, app_staging, mobile_staging."
   value       = local.hosts
+}
+
+output "domain_hosts" {
+  description = "Production hosts on the custom domain: api, web (the apex), www, mobile; null without var.domain."
+  value       = local.domain_hosts
 }

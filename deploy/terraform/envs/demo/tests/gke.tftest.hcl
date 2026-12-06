@@ -91,11 +91,36 @@ run "gke_enabled_adds_the_track" {
     error_message = "sslip.io hosts exported"
   }
   assert {
+    condition     = contains(module.identity_platform.authorized_domains, "m.34.120.1.2.sslip.io") && output.gke_domain_hosts == null
+    error_message = "the mobile web host may sign in; no domain hosts without custom_domain"
+  }
+  assert {
     condition     = module.gke_secrets[0].decisions_api_key_secret_id == "galla-gemini-decisions-api-key"
     error_message = "Decisions key secret exists (its value is added by make decisions-key)"
   }
   assert {
     condition     = output.cloudsql_connection_name != null
     error_message = "Auth Proxy connection name exported"
+  }
+}
+
+run "custom_domain_may_sign_in" {
+  command = apply
+  variables {
+    gke_enabled   = true
+    custom_domain = "galla-ai.in"
+  }
+
+  assert {
+    condition     = alltrue([for h in ["galla-ai.in", "www.galla-ai.in", "m.galla-ai.in"] : contains(module.identity_platform.authorized_domains, h)])
+    error_message = "dashboard (apex, www) and mobile web on the domain may sign in"
+  }
+  assert {
+    condition     = !contains(module.identity_platform.authorized_domains, "api.galla-ai.in")
+    error_message = "the API host runs no sign-in"
+  }
+  assert {
+    condition     = output.gke_domain_hosts.api == "api.galla-ai.in" && contains(module.identity_platform.authorized_domains, "app.34.120.1.2.sslip.io")
+    error_message = "domain hosts exported; sslip.io hosts kept"
   }
 }

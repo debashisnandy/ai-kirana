@@ -1,0 +1,19 @@
+# Shares the web-health BackendConfig: same nginx port 5173 and /healthz.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mobile-web
+  labels:
+    app.kubernetes.io/name: mobile-web
+    app.kubernetes.io/part-of: galla
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"default": "web-health"}'
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mobile-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

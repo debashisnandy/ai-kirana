@@ -1,0 +1,13 @@
+# Google-managed certificate of the custom domain (hosts filled by kustomization.yaml).
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: galla-cert-domain
+  labels:
+    app.kubernetes.io/part-of: galla
+spec:
+  domains:
+    - DOMAIN_WEB_HOST
+    - DOMAIN_WWW_HOST
+    - DOMAIN_MOBILE_HOST
+    - DOMAIN_API_HOST

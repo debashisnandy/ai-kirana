@@ -230,3 +230,9 @@ variable "gke_enabled" {
   type        = bool
   default     = false
 }
+
+variable "custom_domain" {
+  description = "Optional custom domain of the GKE production Ingress, e.g. galla-ai.in. Its DNS (A records for @, m and api, and www) must point at the prod static IP. Empty = sslip.io hosts only."
+  type        = string
+  default     = ""
+}

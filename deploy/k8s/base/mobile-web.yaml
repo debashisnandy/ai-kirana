@@ -1,0 +1,55 @@
+# Mobile web (Expo web export served by nginx) at MOBILE_HOST: what judges open on a phone.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mobile-web
+  labels:
+    app.kubernetes.io/name: mobile-web
+    app.kubernetes.io/part-of: galla
+spec:
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mobile-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mobile-web
+        app.kubernetes.io/part-of: galla
+    spec:
+      serviceAccountName: mobile-web
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101   # nginx user of nginx:alpine (mobile/Dockerfile target serve)
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mobile-web
+          image: mobile-web
+          ports:
+            - name: http
+              containerPort: 5173
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:   # nginx writes its pid, cache and temp files here only
+            - {name: cache, mountPath: /var/cache/nginx}
+            - {name: run, mountPath: /run}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: cache, emptyDir: {sizeLimit: 64Mi}}
+        - {name: run, emptyDir: {sizeLimit: 1Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}

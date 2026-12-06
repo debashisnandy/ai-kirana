@@ -80,7 +80,7 @@ module "identity_platform" {
     "localhost",
     local.web_host,
     "${var.project_id}.firebaseapp.com",
-  ], local.gke_web_hosts) # GKE dashboards (P16): app and app-staging on sslip.io
+  ], local.gke_web_hosts) # GKE dashboard and mobile web hosts (gke.tf): sslip.io and custom_domain
   allowed_referrers = concat([
     "https://${local.web_host}/*",
     "https://${var.project_id}.firebaseapp.com/*",

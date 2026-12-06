@@ -91,8 +91,13 @@ output "gke_dns_endpoint" {
 }
 
 output "gke_hosts" {
-  description = "sslip.io hostnames (api, app, api_staging, app_staging); null without gke_enabled."
+  description = "sslip.io hostnames (api, app, mobile, api_staging, app_staging, mobile_staging); null without gke_enabled."
   value       = local.gke ? module.ingress_ip[0].hosts : null
+}
+
+output "gke_domain_hosts" {
+  description = "Production hosts on custom_domain (api, web, www, mobile); null without gke_enabled or custom_domain."
+  value       = local.gke ? module.ingress_ip[0].domain_hosts : null
 }
 
 output "gke_ingress_address_names" {

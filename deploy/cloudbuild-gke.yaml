@@ -10,9 +10,10 @@
 # only after the last step). Until P17-P19 add backend/cmd/<service>, the service builds fail with
 # "cmd/<service> does not exist yet", as intended.
 #
-# The dashboard bakes its API URL at build time (Vite), so one web image serves one API host
-# (_WEB_API_URL, the production api host). P21 moves it to runtime configuration so the same
-# image can be promoted from staging to production.
+# The dashboard (Vite) and the mobile web (Expo export) bake their API URL at build time, so one
+# image of each serves one API host (_WEB_API_URL: the production api host, https://api.<domain>
+# with terraform custom_domain, else https://api.<ip>.sslip.io). P21 moves it to runtime
+# configuration so the same image can be promoted from staging to production.
 
 substitutions:
   _REGION: asia-south1
@@ -50,7 +51,7 @@ steps:
         nl=$$'\n'
         # Release names allow lower-case letters, digits and '-': the tag must too.
         [[ "$$tag" != *"$$nl"* && "$$tag" =~ ^[a-z0-9][a-z0-9-]{0,49}$$ && "$$tag" != "latest" ]] || { echo "_TAG must be a commit tag (lower-case letters, digits, -; not latest)"; exit 1; }
-        [[ "$$api_url" != *"$$nl"* && "$$api_url" =~ ^https://api\.[0-9.]+\.sslip\.io$$ ]] || { echo "_WEB_API_URL must be https://api.<ip>.sslip.io (terraform output gke_hosts)"; exit 1; }
+        [[ "$$api_url" != *"$$nl"* && "$$api_url" =~ ^https://api\.([0-9.]+\.sslip\.io|([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})$$ ]] || { echo "_WEB_API_URL must be https://api.<domain> or https://api.<ip>.sslip.io (terraform outputs gke_domain_hosts, gke_hosts)"; exit 1; }
         [[ "$$region" != *"$$nl"* && "$$region" =~ ^[a-z]+-[a-z]+[0-9]+$$ ]] || { echo "_REGION must be a region id"; exit 1; }
         [[ "$$pipeline" != *"$$nl"* && "$$pipeline" =~ ^[a-z][a-z0-9-]{0,62}$$ ]] || { echo "_PIPELINE must be a pipeline name"; exit 1; }
         [[ "$$fb_key" != *"$$nl"* && "$$fb_key" =~ ^[A-Za-z0-9_-]{20,100}$$ ]] || { echo "_FIREBASE_API_KEY must be the sign-in browser key"; exit 1; }
@@ -131,6 +132,27 @@ steps:
       - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/web:${_TAG}"
       - frontend
 
+  # Mobile web: the Expo web export behind nginx (mobile/Dockerfile target serve), same public
+  # settings as the dashboard. Judges open it on a phone at m.<domain>.
+  - id: build-mobile-web
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-integration, test-frontend]
+    args:
+      - build
+      - --target
+      - serve
+      - --build-arg
+      - EXPO_PUBLIC_GALLA_API_URL=${_WEB_API_URL}
+      - --build-arg
+      - EXPO_PUBLIC_FIREBASE_API_KEY=${_FIREBASE_API_KEY}
+      - --build-arg
+      - EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=${_FIREBASE_AUTH_DOMAIN}
+      - --build-arg
+      - EXPO_PUBLIC_FIREBASE_PROJECT_ID=$PROJECT_ID
+      - -t
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/mobile-web:${_TAG}"
+      - mobile
+
   - id: push-api-gateway
     name: gcr.io/cloud-builders/docker
     waitFor: [build-api-gateway]
@@ -171,10 +193,15 @@ steps:
     waitFor: [build-web]
     args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/web:${_TAG}"]
 
+  - id: push-mobile-web
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-mobile-web]
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/mobile-web:${_TAG}"]
+
   # --- release: Cloud Deploy renders deploy/skaffold.yaml and rolls out to staging ---
   - id: release
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    waitFor: [push-api-gateway, push-voice-service, push-transcript-service, push-analysis-service, push-record-service, push-dlq-handler, push-migrate, push-web]
+    waitFor: [push-api-gateway, push-voice-service, push-transcript-service, push-analysis-service, push-record-service, push-dlq-handler, push-migrate, push-web, push-mobile-web]
     entrypoint: gcloud
     args:
       - deploy
@@ -187,4 +214,4 @@ steps:
       - --source=.
       - --gcs-source-staging-dir=gs://$PROJECT_ID-galla-deploy-artifacts/source
       - --skaffold-file=deploy/skaffold.yaml
-      - --images=api-gateway=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api-gateway:${_TAG},voice-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/voice-service:${_TAG},transcript-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/transcript-service:${_TAG},analysis-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/analysis-service:${_TAG},record-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/record-service:${_TAG},dlq-handler=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/dlq-handler:${_TAG},migrate=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/migrate:${_TAG},web=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/web:${_TAG}
+      - --images=api-gateway=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api-gateway:${_TAG},voice-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/voice-service:${_TAG},transcript-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/transcript-service:${_TAG},analysis-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/analysis-service:${_TAG},record-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/record-service:${_TAG},dlq-handler=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/dlq-handler:${_TAG},migrate=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/migrate:${_TAG},web=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/web:${_TAG},mobile-web=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/mobile-web:${_TAG}

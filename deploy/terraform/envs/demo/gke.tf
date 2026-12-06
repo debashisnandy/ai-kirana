@@ -25,8 +25,12 @@ locals {
     "monitoring.googleapis.com",         # KEDA reads the Pub/Sub backlog
   ])
 
-  # Web hosts of the GKE dashboards, added to the sign-in authorized domains.
-  gke_web_hosts = local.gke ? [module.ingress_ip[0].hosts.app, module.ingress_ip[0].hosts.app_staging] : []
+  # Web hosts of the GKE dashboards and mobile web, added to the sign-in authorized domains and
+  # the browser key's referrers: the sslip.io hosts and, with custom_domain, the apex, www and m.
+  gke_web_hosts = local.gke ? concat(
+    [for k in ["app", "app_staging", "mobile", "mobile_staging"] : module.ingress_ip[0].hosts[k]],
+    var.custom_domain == "" ? [] : [for k in ["web", "www", "mobile"] : module.ingress_ip[0].domain_hosts[k]],
+  ) : []
 
   # Pub/Sub workloads (keys of module.gke_iam emails).
   pubsub_workloads = local.gke ? {
@@ -126,6 +130,7 @@ module "ingress_ip" {
   source     = "../../modules/ingress_ip"
   count      = local.gke ? 1 : 0
   project_id = var.project_id
+  domain     = var.custom_domain
   depends_on = [google_project_service.gke]
 }
 

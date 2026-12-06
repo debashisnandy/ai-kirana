@@ -1,0 +1,72 @@
+# Production on the custom domain (terraform custom_domain, e.g. galla-ai.in), next to its sslip.io
+# hosts: the apex and www serve the dashboard, m the mobile web and api the gateway. The hosts come
+# from galla-settings (DOMAIN_*_HOST in overlays/prod/hosts.env, written by make k8s-hosts).
+#
+# The domain has its own ManagedCertificate, so a domain whose DNS is wrong or still propagating
+# never holds back the sslip.io certificate. Google issues it once all four names resolve to the
+# Ingress IP (usually 15-60 min after the first rollout):
+#   kubectl -n galla describe managedcertificate galla-cert-domain
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - certificate.yaml
+patches:
+  - target: {kind: Ingress, name: galla}
+    patch: |-
+      - op: replace
+        path: /metadata/annotations/networking.gke.io~1managed-certificates
+        value: galla-cert,galla-cert-domain
+      - op: add
+        path: /spec/rules/-
+        value:
+          host: DOMAIN_WEB_HOST
+          http:
+            paths:
+              - {path: /, pathType: Prefix, backend: {service: {name: web, port: {name: http}}}}
+      - op: add
+        path: /spec/rules/-
+        value:
+          host: DOMAIN_WWW_HOST
+          http:
+            paths:
+              - {path: /, pathType: Prefix, backend: {service: {name: web, port: {name: http}}}}
+      - op: add
+        path: /spec/rules/-
+        value:
+          host: DOMAIN_MOBILE_HOST
+          http:
+            paths:
+              - {path: /, pathType: Prefix, backend: {service: {name: mobile-web, port: {name: http}}}}
+      - op: add
+        path: /spec/rules/-
+        value:
+          host: DOMAIN_API_HOST
+          http:
+            paths:
+              - {path: /, pathType: Prefix, backend: {service: {name: api-gateway, port: {name: http}}}}
+# Rules 0-2 are the base's sslip.io hosts (components/settings); 3-6 are added above.
+replacements:
+  - source: {kind: ConfigMap, name: galla-settings, fieldPath: data.DOMAIN_WEB_HOST}
+    targets:
+      - select: {kind: Ingress, name: galla}
+        fieldPaths: ["spec.rules.3.host"]
+      - select: {kind: ManagedCertificate, name: galla-cert-domain}
+        fieldPaths: ["spec.domains.0"]
+  - source: {kind: ConfigMap, name: galla-settings, fieldPath: data.DOMAIN_WWW_HOST}
+    targets:
+      - select: {kind: Ingress, name: galla}
+        fieldPaths: ["spec.rules.4.host"]
+      - select: {kind: ManagedCertificate, name: galla-cert-domain}
+        fieldPaths: ["spec.domains.1"]
+  - source: {kind: ConfigMap, name: galla-settings, fieldPath: data.DOMAIN_MOBILE_HOST}
+    targets:
+      - select: {kind: Ingress, name: galla}
+        fieldPaths: ["spec.rules.5.host"]
+      - select: {kind: ManagedCertificate, name: galla-cert-domain}
+        fieldPaths: ["spec.domains.2"]
+  - source: {kind: ConfigMap, name: galla-settings, fieldPath: data.DOMAIN_API_HOST}
+    targets:
+      - select: {kind: Ingress, name: galla}
+        fieldPaths: ["spec.rules.6.host"]
+      - select: {kind: ManagedCertificate, name: galla-cert-domain}
+        fieldPaths: ["spec.domains.3"]

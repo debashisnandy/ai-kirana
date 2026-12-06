@@ -320,7 +320,9 @@
 - **Terraform** (`gke_enabled` track only; no Cloud Run change):
   - `modules/ingress_ip` gets optional `domain` (validated host name), mobile sslip hosts `m.<prod ip>` and `m-staging.<staging ip>`, and output `domain_hosts` (`api`, `web` apex, `www`, `mobile`).
   - `envs/demo` gets `custom_domain` (set to `galla-ai.in` in the git-ignored `terraform.tfvars`, with an example line in `terraform.tfvars.example`) and output `gke_domain_hosts`. `local.gke_web_hosts` now holds the app and mobile sslip hosts for both environments, plus `galla-ai.in`, `www.galla-ai.in` and `m.galla-ai.in`. They feed the Identity Platform authorized domains and the browser key's `https://<host>/*` referrers. The API host runs no sign-in, so it isn't listed.
-  - Expected plan: in-place Identity Platform config and browser-key updates, 0 to add, 0 to destroy (the static IPs don't change). Awaiting U10 approval. `terraform` is not on this machine's `PATH`, so the plan has not been run.
+  - Plan: after the operator installed Terraform (1.17.3, `/opt/homebrew/bin`), I ran `make -C deploy gke-plan PROJECT=build-with-gemini-516904` with `USER_PROJECT_OVERRIDE=true`, `GOOGLE_BILLING_PROJECT=build-with-gemini-516904` and the Keychain secrets (`galla-agent-password`, `galla-oauth-client-secret`) as environment variables only. Result: **0 to add, 2 to change, 0 to destroy**, and `gke_plan_check.py` ok. `google_apikeys_key.web` gains 5 referrers and `google_identity_platform_config.this` gains 5 authorized domains: `m.136.81.130.241.sslip.io`, `m-staging.136.68.87.10.sslip.io`, `galla-ai.in`, `www.galla-ai.in` and `m.galla-ai.in`. It also shows the recurring empty phone sign-in block, as in P16. **U10 approved by the operator; applied** the saved plan with `terraform apply gke.tfplan` (no interactive KEDA apply; `make gke-infra` would run one). Result: 0 added, 2 changed, 0 destroyed. The used `gke.tfplan` was removed.
+  - **Live check:** the Identity Toolkit admin API now lists 10 authorized domains, including `galla-ai.in`, `www.galla-ai.in`, `m.galla-ai.in`, `m.136.81.130.241.sslip.io` and `m-staging.136.68.87.10.sslip.io`. The browser key's referrers include the same 5 as `https://<host>/*`. `terraform output gke_domain_hosts` returns `api.galla-ai.in`, `galla-ai.in`, `www.galla-ai.in` and `m.galla-ai.in`.
+  - **Read-only follow-up plans:** `envs/demo-k8s` (KEDA) shows **No changes**. `envs/demo` shows only the recurring empty phone sign-in block (1 in-place, the same no-op as in P16), with nothing else pending.
 - **Kubernetes:**
   - New `mobile-web` Deployment (Expo web export behind nginx, port 5173, non-root UID 101, read-only root), Service (NEG, shares the `web-health` BackendConfig), ServiceAccount (no Workload Identity), HPA 2–4, PDB, and load-balancer NetworkPolicy access.
   - The base Ingress and `galla-cert` get `MOBILE_HOST`.
@@ -338,14 +340,13 @@
   - `deploy/k8s/check.sh`: staging 52 and prod 56 objects, no placeholders, kubeconform **108/108**, conftest **19/19**. The rendered prod Ingress has 7 rules, and `galla-cert-domain` lists `galla-ai.in`, `www.galla-ai.in`, `m.galla-ai.in` and `api.galla-ai.in`.
   - `docker build --target serve mobile` succeeded. The container was run as UID 101 with a read-only root and writable `emptyDir`-like mounts: `/healthz`, `/` and `/today` return 200 `text/html`, a missing `_expo` bundle returns 404, and `https://api.galla-ai.in` is in the entry bundle. In plain Docker, the default `--tmpfs` mode refused nginx's cache directory; Kubernetes `emptyDir` is world-writable, so this does not apply on GKE.
   - `k8s_hosts.py` with a stubbed `terraform`: `write` reproduces the committed `hosts.env` and `skaffold.yaml` (also from `203.0.113.x` placeholders). `api-url` gives `https://api.galla-ai.in`, or the sslip host without a domain. `smoke prod` lists 7 URLs. It refuses a missing or malformed `gke_domain_hosts`.
-- **Found (not changed, P16 bug):** `CLOUDSQL_CONNECTION_NAME` in both `overlays/{prod,staging}/settings.env` is `/Users/debashis/myfolder/test_repos/voice-book-keeper/deploy/k8s/build-with-gemini-516904sia-south1:galla-pg`, a mangled substitution. It must be `build-with-gemini-516904:asia-south1:galla-pg` before the first GKE release, or the Cloud SQL Auth Proxy sidecars cannot connect.
+- **Fixed (P16 bug), with the operator's approval:** `CLOUDSQL_CONNECTION_NAME` in both `overlays/{prod,staging}/settings.env` was `/Users/debashis/myfolder/test_repos/voice-book-keeper/deploy/k8s/build-with-gemini-516904sia-south1:galla-pg`. That is zsh's `:a` (absolute path) modifier applied to `$PROJECT:asia-south1` in a one-off shell command; no repository code writes it. Both now hold `build-with-gemini-516904:asia-south1:galla-pg`, which matches `terraform output -raw cloudsql_connection_name`. `deploy/k8s/check.sh` gets a guard: each overlay's value must be `<project>:<region>:<instance>`, and the old value is rejected. The rerun is green (connection names ok, kubeconform 108/108, conftest 19/19). Without this fix, the Cloud SQL Auth Proxy sidecars of the 5 database workloads could not have connected.
 - **Next, in order:**
-  1. `make -C deploy gke-plan` → U10 → apply (Identity Platform domains and referrers).
-  2. Fix `CLOUDSQL_CONNECTION_NAME`.
-  3. P21 clients and the P22 release.
-  4. Wait for `kubectl -n galla describe managedcertificate galla-cert-domain` to show `Active`.
-  5. `make -C deploy gke-smoke GKE_ENV=prod`.
-  6. Judge email/password sign-in on `galla-ai.in` and `m.galla-ai.in`, and the Google popup on `galla-ai.in`.
-  7. Release APK at `m.galla-ai.in`.
-  8. README "For judges".
+  1. ~~U10 → apply the Identity Platform domains and referrers~~ ✅ done.
+  2. P21 clients and the P22 release.
+  3. Wait for `kubectl -n galla describe managedcertificate galla-cert-domain` to show `Active`.
+  4. `make -C deploy gke-smoke GKE_ENV=prod`.
+  5. Judge email/password sign-in on `galla-ai.in` and `m.galla-ai.in`, and the Google popup on `galla-ai.in`.
+  6. Release APK at `m.galla-ai.in`.
+  7. README "For judges".
   - The OAuth web client needs no change: the Firebase popup uses the `build-with-gemini-516904.firebaseapp.com/__/auth/handler` redirect that is already registered.

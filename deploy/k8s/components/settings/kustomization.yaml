@@ -10,6 +10,7 @@ replacements:
       - select: {kind: ServiceAccount}
         reject:
           - {name: web}
+          - {name: mobile-web}
         fieldPaths: ["metadata.annotations.[iam.gke.io/gcp-service-account]"]
         options: {delimiter: "@", index: 1}
   - source: {kind: ConfigMap, name: galla-settings, fieldPath: data.GOOGLE_CLOUD_PROJECT}
@@ -29,6 +30,12 @@ replacements:
         fieldPaths: ["spec.rules.1.host"]
       - select: {kind: ManagedCertificate, name: galla-cert}
         fieldPaths: ["spec.domains.1"]
+  - source: {kind: ConfigMap, name: galla-settings, fieldPath: data.MOBILE_HOST}
+    targets:
+      - select: {kind: Ingress, name: galla}
+        fieldPaths: ["spec.rules.2.host"]
+      - select: {kind: ManagedCertificate, name: galla-cert}
+        fieldPaths: ["spec.domains.2"]
   - source: {kind: ConfigMap, name: galla-settings, fieldPath: data.INGRESS_IP_NAME}
     targets:
       - select: {kind: Ingress, name: galla}
