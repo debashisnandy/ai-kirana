@@ -85,8 +85,8 @@ describe("BUG-B3-5 dismiss dialog null amount", () => {
   });
 
   it("dismiss dialog shows 'amount unclear' for a null amount", async () => {
-    render(wrap(<Review />));
-    fireEvent.press(await screen.findByTestId("khata-dismiss"));
+    await render(wrap(<Review />));
+    await fireEvent.press(await screen.findByTestId("khata-dismiss"));
     await waitFor(() =>
       expect(screen.getByText(/Suresh, amount unclear/)).toBeTruthy(),
     );
@@ -105,10 +105,8 @@ describe("BUG-B3-5 dismiss dialog null amount", () => {
         },
       ],
     });
-    render(wrap(<Review />));
-    fireEvent.press(await screen.findByTestId("khata-dismiss"));
-    await waitFor(() =>
-      expect(screen.getByText(/Rina, 200/)).toBeTruthy(),
-    );
+    await render(wrap(<Review />));
+    await fireEvent.press(await screen.findByTestId("khata-dismiss"));
+    await waitFor(() => expect(screen.getByText(/Rina, 200/)).toBeTruthy());
   });
 });

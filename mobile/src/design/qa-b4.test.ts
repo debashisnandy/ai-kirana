@@ -85,13 +85,13 @@ describe("B4 release-gate guards (§9.4, §10, §11)", () => {
     expect(src).not.toMatch(/\.skip|existsSync|xtest|xit\(/);
     expect(src).toContain("readFileSync");
   });
-  // Protects: BUG-B4-1 fix stays pinned to the SDK 54 line (<13).
-  it("expo-asset pin stays on SDK 54 (12.x)", () => {
+  // Protects: BUG-B4-1 fix stays pinned to the SDK 58 line (58.x).
+  it("expo-asset pin stays on SDK 58 (58.x)", () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
     ) as { dependencies: Record<string, string> };
-    expect(pkg.dependencies["expo-asset"]).toMatch(/^~?12\./);
-    expect(pkg.dependencies["expo"]).toMatch(/~54\./);
+    expect(pkg.dependencies["expo-asset"]).toMatch(/^~?58\./);
+    expect(pkg.dependencies["expo"]).toMatch(/^~?58\./);
   });
   // Protects: §10 honesty — mobile README records the emulator block, no
   // faked screenshot claim (docs/ tree is not mounted in Docker; the

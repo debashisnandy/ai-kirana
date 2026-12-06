@@ -36,9 +36,7 @@ export interface NativeRecorderLike {
 /** Structural slice of the expo-audio module (SDK 54). */
 export interface NativeAudioModule {
   createRecorder?: (options: RecorderOptions) => NativeRecorderLike;
-  AudioRecorder?: new (
-    options?: Record<string, unknown>,
-  ) => NativeRecorderLike;
+  AudioRecorder?: new (options?: Record<string, unknown>) => NativeRecorderLike;
   AudioModule?: {
     requestRecordingPermissionsAsync?: () => Promise<{ granted: boolean }>;
     setAudioModeAsync?: (mode: Record<string, unknown>) => Promise<void>;
@@ -62,8 +60,13 @@ export interface ExpoAudioRecorderDeps {
   loadModule?: () => NativeAudioModule | Promise<NativeAudioModule>;
   loadKeepAwake?: () => KeepAwakeLike | Promise<KeepAwakeLike>;
   now?: () => number;
-  setTimeoutFn?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
-  clearTimeoutFn?: (id: ReturnType<typeof setTimeout>) => void;
+  setTimeoutFn?: (
+    fn: () => void,
+    ms: number,
+  ) => ReturnType<typeof globalThis.setTimeout> | number;
+  clearTimeoutFn?: (
+    id: ReturnType<typeof globalThis.setTimeout> | number,
+  ) => void;
   onChunk?: ChunkHandler;
   onError?: (error: Error) => void;
 }
@@ -97,7 +100,8 @@ export class ExpoAudioRecorder implements AudioRecorder {
   private _state: RecorderState = "idle";
   private native: NativeRecorderLike | null = null;
   private handler: ChunkHandler | null;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private timer: (ReturnType<typeof globalThis.setTimeout> | number) | null =
+    null;
   private chunkStartedAt = new Date();
   private accumulatedMs = 0;
   private segmentStartMs = 0;
@@ -131,13 +135,13 @@ export class ExpoAudioRecorder implements AudioRecorder {
 
   private schedule(fn: () => void, ms: number): void {
     this.cancelTimer();
-    const setFn = this.deps.setTimeoutFn ?? setTimeout;
+    const setFn = this.deps.setTimeoutFn ?? globalThis.setTimeout;
     this.timer = setFn(fn, ms);
   }
 
   private cancelTimer(): void {
     if (this.timer !== null) {
-      (this.deps.clearTimeoutFn ?? clearTimeout)(this.timer);
+      (this.deps.clearTimeoutFn ?? globalThis.clearTimeout)(this.timer);
       this.timer = null;
     }
   }
@@ -151,12 +155,15 @@ export class ExpoAudioRecorder implements AudioRecorder {
 
   private scheduleRotation(): void {
     const remaining = this.deps.chunkSeconds * 1000 - this.recordedMs();
-    this.schedule(() => {
-      void this.rotate().catch((e: unknown) => {
-        const err = recorderError("chunk rotation failed", e);
-        this.deps.onError?.(err);
-      });
-    }, Math.max(0, remaining));
+    this.schedule(
+      () => {
+        void this.rotate().catch((e: unknown) => {
+          const err = recorderError("chunk rotation failed", e);
+          this.deps.onError?.(err);
+        });
+      },
+      Math.max(0, remaining),
+    );
   }
 
   private async ensurePermission(mod: NativeAudioModule): Promise<void> {
@@ -322,7 +329,8 @@ export class ExpoAudioRecorder implements AudioRecorder {
   /** Start recording. Output: resolves in recording state. Side effects: permission prompt, audio mode, keep-awake, first chunk + rotation timer. Errors: permission/hardware failures reject, state stays idle. */
   async start(): Promise<void> {
     if (this._state !== "idle" && this._state !== "stopped") return;
-    if (this._state === "stopped") this._state = transition(this._state, "reset");
+    if (this._state === "stopped")
+      this._state = transition(this._state, "reset");
     const mod = await (this.deps.loadModule ?? defaultModule)();
     await this.ensurePermission(mod);
     await this.setAudioMode(mod, true);
@@ -389,6 +397,8 @@ export class ExpoAudioRecorder implements AudioRecorder {
  * Production factory: platform + chunkSeconds + chunk sink in, recorder
  * out. Side effects: none until start(). Errors surface from start().
  */
-export function createExpoAudioRecorder(deps: ExpoAudioRecorderDeps): ExpoAudioRecorder {
+export function createExpoAudioRecorder(
+  deps: ExpoAudioRecorderDeps,
+): ExpoAudioRecorder {
   return new ExpoAudioRecorder(deps);
 }

@@ -5,16 +5,10 @@
  * Must never: hit the network (the lib/client module is mocked).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import React from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import Today, {
-  shouldShowNoKhataToday,
-} from "../../../app/(shop)/index";
+import Today, { shouldShowNoKhataToday } from "../../../app/(shop)/index";
 import { SessionProvider } from "../auth/session";
 import { api } from "../../lib/client";
 import { LanguageProvider } from "../../lib/i18n";
@@ -110,7 +104,7 @@ describe("Today's khata empty rule (W6, R7)", () => {
 
   it("shows the empty sentence when both are 0", async () => {
     mockDashboard(0, 0);
-    render(wrap(<Today />));
+    await render(wrap(<Today />));
     expect(await screen.findByTestId("today-khata-empty")).toBeTruthy();
     expect(screen.getByText("No khata entries yet today.")).toBeTruthy();
     expect(screen.queryByTestId("today-khata-credit")).toBeNull();
@@ -119,17 +113,17 @@ describe("Today's khata empty rule (W6, R7)", () => {
 
   it("shows credit given and the Review link when review is waiting", async () => {
     mockDashboard(1500, 3);
-    render(wrap(<Today />));
+    await render(wrap(<Today />));
     expect(await screen.findByTestId("today-khata-credit")).toBeTruthy();
     expect(screen.getByText(/Credit ₹1,500/)).toBeTruthy();
     expect(screen.queryByTestId("today-khata-empty")).toBeNull();
-    fireEvent.press(screen.getByTestId("today-khata-review-link"));
+    await fireEvent.press(screen.getByTestId("today-khata-review-link"));
     expect(mockPush).toHaveBeenCalledWith("/(shop)/review");
   });
 
   it("shows credit given without a Review link when nothing waits", async () => {
     mockDashboard(500, 0);
-    render(wrap(<Today />));
+    await render(wrap(<Today />));
     expect(await screen.findByTestId("today-khata-credit")).toBeTruthy();
     expect(screen.getByText(/Credit ₹500/)).toBeTruthy();
     expect(screen.queryByTestId("today-khata-empty")).toBeNull();
@@ -138,7 +132,7 @@ describe("Today's khata empty rule (W6, R7)", () => {
 
   it("shows the Review link, not the empty sentence, when only review waits", async () => {
     mockDashboard(0, 2);
-    render(wrap(<Today />));
+    await render(wrap(<Today />));
     expect(await screen.findByTestId("today-khata-review-link")).toBeTruthy();
     expect(screen.queryByTestId("today-khata-empty")).toBeNull();
   });

@@ -143,3 +143,139 @@
 - Files: mobile/src/features/recorder/useRecorderSession.tsx (new: RecorderSession + RecorderSessionProvider + useRecorderSession; one UploadQueue/ChunkSequencer, persist-first enqueue, AppState/login resume, 401→Login, W5 setProcessNowQueue seam), mobile/app/(shop)/record.tsx (real Start/Pause/Resume/Stop, Start disabled shop closed, switch-off stop+finish+drain, Ledger rows per R17 + Retry, fixture via same queue path), mobile/app/_layout.tsx (provider), mobile/src/features/recorder/useRecorderSession.test.ts (9), mobile/app/(shop)/record.w3.test.tsx (5)
 - Docker command + result: targeted `npx jest src/features/recorder/useRecorderSession.test.ts record.w3 --coverage=false` PASS 2 suites 14/14; full gate `docker compose --profile test run --rm mobile-test` PASS 31 suites 349/349, eslint+tsc exit 0 on one clean run; intermittent 5s timeouts in pre-existing today/b3-fix/review.w7 under host load 7-9 on other runs (all pass targeted 12/12) logged BUG-B5-6 P3, base ad1ab3f verified 335/335; `docker build --target web -t galla-mobile-web ./mobile` PASS
 - Commit hash: 7163fcc
+
+
+## Dependency upgrade + guide verification — 6 December 2026
+
+- **Task:** inspect every mobile dependency, upgrade the stack, verify `p4-mobile-guide.md`, and record feedback. This is an upgrade/audit, not completion of all outstanding P4 implementation tasks.
+- **Verdict:** dependency upgrade and existing release checks **PASS**. **The app is not functionally complete: seven independent guide acceptance probes FAIL**, including an unacknowledged-audio overwrite defect. P4 remains **Done (QA pending)**; earlier “no P1/P2” summaries above are historical and are superseded by this entry.
+- **Scope:** mobile source/config/tests, `docker-compose.yml`'s `mobile-test` command, append-only QA/dev reports and `docs/mobile/p4/` evidence. Existing edits to `.gitignore`, `expo-env.d.ts` and the `ios` npm script were preserved; the untracked guide was left unchanged. Backend, frontend, agent, deploy and the API contract were not edited.
+- **Commit hash:** uncommitted working-tree changes for review; no push/PR/merge. Existing branch is `p4-mobile-app`; `git log main..HEAD --format=%B` contains no `Co-Authored-By` line.
+
+### Dependencies and necessary migrations
+
+Audited all **41 original direct dependencies/devDependencies** against npm on 6 December. **30 are at npm latest**, including packages already current; **11 use compatible versions**. Expo moved from SDK 54 to **58.1.1**, React Native to **0.88.1**, Jest to **30.5.2**, and React Native Testing Library to **14.1.1**. Docker now uses Node 24 because SDK 58 requires a newer runtime than Node 20.
+
+Expo Go compatibility was the stated default after the version-choice question received no selection. Native pins follow Expo's published `bundledNativeModules.json`; ESLint 10 is outside `eslint-plugin-react`'s peer range, and TypeScript 7 is outside `@typescript-eslint/parser`'s `<6.1` range. These exceptions are intentional, not undiscovered outdated packages. A custom native build and additional upstream lint support would be needed to revisit them.
+
+Sources: [Expo upgrade instructions](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/), npm registry evidence in [dependencies-registry.json](docs/mobile/p4/dependencies-registry.json), and [SDK 58 compatibility manifest](docs/mobile/p4/expo-58-bundled-modules.json).
+
+| Dependency | Previous declaration | npm latest | Installed | Decision |
+|---|---|---|---|---|
+| `@expo-google-fonts/bricolage-grotesque` | `^0.4.0` | `0.4.1` | `0.4.1` | Latest |
+| `@expo-google-fonts/hind-siliguri` | `^0.4.1` | `0.4.1` | `0.4.1` | Latest |
+| `@expo-google-fonts/ibm-plex-mono` | `^0.4.0` | `0.4.2` | `0.4.2` | Latest |
+| `@expo-google-fonts/noto-sans-devanagari` | `^0.4.1` | `0.4.2` | `0.4.2` | Latest |
+| `@expo-google-fonts/tiro-bangla` | `^0.4.0` | `0.4.1` | `0.4.1` | Latest |
+| `@noble/hashes` | `^1.8.0` | `2.4.0` | `2.4.0` | Latest |
+| `@react-native-async-storage/async-storage` | `2.2.0` | `3.1.1` | `2.2.0` | Expo SDK 58 bundled/native compatibility |
+| `@tanstack/react-query` | `^5.108.4` | `5.108.5` | `5.108.5` | Latest |
+| `expo` | `~54.0.13` | `58.1.1` | `58.1.1` | Latest |
+| `expo-asset` | `12.0.14` | `58.0.21` | `58.0.21` | Latest |
+| `expo-audio` | `~1.0.14` | `58.0.12` | `58.0.12` | Latest |
+| `expo-constants` | `~18.0.9` | `58.0.16` | `58.0.16` | Latest |
+| `expo-file-system` | `~19.0.17` | `58.0.16` | `58.0.16` | Latest |
+| `expo-font` | `~14.0.9` | `58.0.12` | `58.0.12` | Latest |
+| `expo-keep-awake` | `~15.0.7` | `58.0.4` | `58.0.4` | Latest |
+| `expo-linking` | `~8.0.8` | `58.0.17` | `58.0.17` | Latest |
+| `expo-router` | `~6.0.15` | `58.0.34` | `58.0.34` | Latest |
+| `expo-secure-store` | `~15.0.7` | `58.0.3` | `58.0.3` | Latest |
+| `expo-splash-screen` | `~31.0.10` | `58.0.15` | `58.0.15` | Latest |
+| `expo-status-bar` | `~3.0.8` | `58.0.5` | `58.0.5` | Latest |
+| `react` | `19.1.0` | `19.3.1` | `19.3.0` | Expo SDK 58 bundled/native compatibility |
+| `react-dom` | `19.1.0` | `19.3.1` | `19.3.0` | Expo SDK 58 bundled/native compatibility |
+| `react-native` | `0.81.5` | `0.88.1` | `0.88.1` | Latest |
+| `react-native-gesture-handler` | `~2.28.0` | `3.5.1` | `3.3.0` | Expo SDK 58 bundled/native compatibility |
+| `react-native-reanimated` | `~4.1.1` | `4.8.1` | `4.7.1` | Expo SDK 58 bundled/native compatibility |
+| `react-native-safe-area-context` | `~5.6.0` | `5.11.1` | `5.11.1` | Latest |
+| `react-native-screens` | `~4.16.0` | `4.31.0` | `4.30.1` | Expo SDK 58 bundled/native compatibility |
+| `react-native-svg` | `15.12.1` | `15.16.2` | `15.16.0` | Expo SDK 58 bundled/native compatibility |
+| `react-native-web` | `~0.21.0` | `0.21.4` | `0.21.4` | Latest |
+| `react-native-worklets` | `0.5.1` | `0.14.1` | `0.13.0` | Expo SDK 58 bundled/native compatibility |
+| `@testing-library/react-native` | `^13.3.3` | `14.1.1` | `14.1.1` | Latest |
+| `@types/jest` | `^29.5.14` | `30.0.0` | `30.0.0` | Latest |
+| `@types/react` | `~19.1.10` | `19.3.3` | `19.3.3` | Latest |
+| `babel-preset-expo` | `~54.0.4` | `58.0.28` | `58.0.28` | Latest |
+| `eslint` | `^9.39.1` | `10.16.0` | `9.39.5` | Expo lint plugins require ESLint 9 |
+| `eslint-config-expo` | `~10.0.0` | `58.0.4` | `58.0.4` | Latest |
+| `jest` | `^29.7.0` | `30.5.2` | `30.5.2` | Latest |
+| `jest-expo` | `~54.0.13` | `58.0.16` | `58.0.16` | Latest |
+| `prettier` | `^3.6.2` | `3.10.2` | `3.10.2` | Latest |
+| `react-test-renderer` | `19.1.0` | `19.3.1` | `19.3.0` | Expo SDK 58 bundled/native compatibility |
+| `typescript` | `~5.9.2` | `7.0.2` | `6.0.3` | @typescript-eslint/parser supports TypeScript <6.1 |
+| `@react-native/jest-preset` | — | — | `0.88.1` | Required test/lint peer |
+| `@typescript-eslint/parser` | — | — | `8.74.0` | Required test/lint peer |
+| `test-renderer` | — | — | `1.3.2` | Required test/lint peer |
+
+- Updated `package.json`/lockfile together; `npm ls --all` exits 0. Three explicit **development** dependencies make the new renderer, RN Jest preset and TypeScript parser resolvable. No new product feature or runtime library was added. The owner's dependency-upgrade instruction authorizes these tooling changes despite the guide's older “no new dependencies” rule.
+- RNTL 14 rendering/events/rerender/unmount are awaited. Existing assertions and test cases were retained. The SDK-specific asset guard now asserts SDK 58/asset 58 instead of SDK 54/asset 12; the design/parity checks and 80% coverage requirement were not weakened.
+- Updated the Noble SHA-256 import to its exported `.js` path and allowed Jest to transform that ESM package. Existing checksum fixtures still pass.
+- Removed Expo's obsolete `newArchEnabled` option. Added explicit TypeScript ambient types and portable timer handle types.
+- Newer React hook lint rules require avoiding ref reads during render: animation values now have stable React-owned initialization; session callbacks receive current shop/router context after commit. Existing motion values and design tokens are unchanged.
+- Added `scripts/generate-route-types.cjs` and `npm run typecheck`; the Docker gate regenerates route declarations from the actual checkout. The initial baseline had **349 passing tests but a failing TypeScript gate** due to stale `.expo/types` declarations. No casts or disabled type checks were used to hide that error.
+- `maxWorkers: 2` reduces the previously reported parallel-load pressure. A Jest worker-exit/timer warning remains and is not represented as fixed.
+
+### Commands and observed results
+
+| Check | Result and evidence |
+|---|---|
+| Baseline `docker compose --profile test run --rm --build mobile-test` | 31 suites / 349 tests passed, 91.68% library line coverage, lint passed; TypeScript failed on stale generated routes. |
+| `docker compose --profile test build mobile-test` | PASS; fresh Node 24 image and `npm ci`. |
+| `docker compose --profile test run --rm mobile-test` | **PASS, exit 0: 31 suites, 349/349 tests, 91.68% `src/lib` lines, ESLint and regenerated-route TypeScript check**. [Full output](docs/mobile/p4/dependency-upgrade-gate.txt). |
+| `docker build --target web -t galla-mobile-web ./mobile` | **PASS, exit 0**, production web export. [Build output](docs/mobile/p4/dependency-upgrade-web-build.txt). |
+| `docker exec galla-mobile-upgrade npx expo install --check` | PASS: dependencies up to date for SDK 58. |
+| `docker exec galla-mobile-upgrade npx expo-doctor` | PASS: **20/20 checks**. [Output](docs/mobile/p4/dependency-upgrade-doctor.txt). |
+| `docker exec galla-mobile-upgrade npm ls --all --json` | PASS, exit 0: resolved dependency tree has no invalid/missing peers. |
+| `docker exec galla-mobile-upgrade npm audit --json` | **22 moderate, 0 high, 0 critical**, down from baseline install's 42 (36 moderate, 6 high). Remaining transitive glob/minimatch advisories affect the toolchain; upstream fixes remain required. Automatic force-fix proposes older Expo/Jest versions and was not applied. [Audit JSON](docs/mobile/p4/dependency-upgrade-audit.json). |
+| Independent acceptance probes (command below) | **FAIL: 7/7**, reproducing guide violations with actual queue/store/recorder classes and injected I/O. [Source](docs/mobile/p4/guide-acceptance.audit.ts), [output](docs/mobile/p4/guide-acceptance-results.txt). |
+| `git diff --check` | PASS. |
+
+Acceptance probe command (run separately from the release gate):
+
+```sh
+docker compose --profile test run --rm \
+  -v "$PWD/docs/mobile/p4/guide-acceptance.audit.ts:/app/guide-acceptance.audit.test.ts:ro" \
+  mobile-test npx jest --runTestsByPath guide-acceptance.audit.test.ts --coverage=false --runInBand
+```
+
+Docker can create an empty mount-point file under the bind-mounted `mobile/` directory for that command. It was removed after the audit. An overlapping release run saw this empty suite; the final clean release run above occurred after its removal. The seven acceptance failures remain saved separately and were neither skipped nor converted into passing assertions.
+
+### Function-by-function guide feedback
+
+**PASS (unit)** below means the production logic passed the existing Docker tests with injected hardware/network/storage; it does not claim a real device run.
+
+| Guide function / acceptance item | Verdict | Evidence or limitation |
+|---|---|---|
+| W1 `transition`, format table, `chunkFileName` | PASS (unit) | Recorder suite checks states and platform codecs. Native encoded bytes were not validated. |
+| W1 native `start`/permission/options | **FAIL integration** | Installed `expo-audio` exposes `AudioModule.AudioRecorder`; adapter checks top-level `AudioRecorder`/`createRecorder`. Correct module-shape probe rejects “recorder constructor unavailable”. Existing tests inject a made-up `createRecorder` method. |
+| W1 web/native pause, resume, rotation and partial Stop | PASS (unit), hardware unverified | Existing recorder tests cover recorded-time rotation, pause exclusion and partial chunks. Real flow is blocked by the integration issues below. |
+| W1 keep-awake/audio-mode lifecycle | PARTIAL | Fake-module tests pass; constructor failure prevents real success. Failure/rotation cleanup and error propagation need additional work. |
+| W2 move/read/remove and missing files | PASS (unit), **FAIL retention** | In-memory filesystem tests pass; the real web store overwrites yesterday's file when both use `chunk-0.webm`. Native backend explicitly deletes an existing destination. |
+| W2 restart durability | PARTIAL / RISK | Persistent directories/IndexedDB are used, but IndexedDB resolves on request success rather than transaction completion; an abort after request success is not safely handled. No crash/restart durability test on hardware. |
+| W3 `handleFinishedChunk`, checksum, sequence, persist-before-upload | PASS (unit) | Session tests cover sequence/checksum/enqueue order and two fixture taps. Cross-day filenames still violate retention. |
+| W3 Start/shop switch/Pause/Resume/Stop | PASS (unit) | Screen/session tests cover disabled Start when closed and stop/drain when closing shop. Native Start fails at the actual adapter boundary. |
+| W3 browser upload | **FAIL** | Queue passes `{uri: "galla-chunk://..."}` to the native FormData branch instead of reading IndexedDB bytes for a browser Blob. Probe sees missing `file.bytes`. |
+| W3 chunk rows, counts, Retry and error text | PARTIAL | Pending/failed row UI tests pass. On ack the queue deletes its entry, so it never renders the required `uploaded`/“Stored” row. |
+| W3 fixture button | PASS (unit), E2E unverified | Uses the queue and fresh sequence/id. It is behind `__DEV__`, so a production web export cannot expose the fixture button required by W8's described flow. A separate development-mode run is needed. |
+| W3 bootstrap/foreground/login resume | PARTIAL | Queue wiring exists. Bootstrap errors are swallowed; same-shop re-login can leave the shop-id-dependent resume effect unchanged. |
+| W4 acknowledgement-only deletion | PASS inside queue; **FAIL across file-store path** | Queue ack rules are tested; destination overwrite deletes/replaces unacknowledged content before any upload acknowledgement. |
+| W4 retryable failure/backoff | **FAIL** | `drain()` waits for `clock.sleep`, then returns without scheduling the next attempt. It neither returns promptly nor retries automatically when the backend recovers. Two probes fail independently. |
+| W4 sequential/oldest-first upload | PARTIAL | One drain at a time works in unit tests. Sorting by sequence before creation time uploads today's seq 0 before yesterday's seq 4. |
+| W4 conflict/permanent error/401 handling | PASS (unit), auth integration incomplete | Queue retains permanent/conflicting files and pauses for 401; full-app login/session handling has the gaps described below. |
+| W4 corrupt sequence recovery | PASS (unit) | Tests verify recovery from queued seq 4 to next seq 5 and a warning. |
+| W5 Process Now pending gate | PARTIAL | Logical info-toast/no-mutation path passes. Header button has no pending/disabled prop; BUG-B5-5 remains open. Failed unsent chunks are also excluded by `hasPending()`. |
+| W5 FAILED/DONE/info tones and invalidation | PASS (unit) | Process helper tests verify honest tone and DONE invalidation; screen flows cannot be certified end-to-end. |
+| W6 Today figures/empty rule/Review link/text colour | PASS (unit + source) | Existing Today tests cover zero/nonzero combinations; source uses dashboard facts and `color.text`. No invented ledger data was added. |
+| W7 nearest Indic font and splash failure fallback | PASS (unit) | Existing font/root-layout tests pass. |
+| W7 null amount/zero quantity/non-numeric confidence | PASS (unit) | Review/dialog/KhataLine tests pass; null remains “amount unclear”. |
+| W7 login field error/language choice/shop storage | PASS (unit), auth flow incomplete | Form/language/store tests pass; native SecureStore has no web implementation, and the root auth gate does not react to login/logout/token expiry. |
+| W7 foreground `/healthz` and mock banner | PASS (unit) | Root AppState invalidation and banner mock/fake rules pass. |
+| R15–R19 design/i18n/reduced-motion | PARTIAL | Token, scale, shared translations and decorative parity tests pass. Static source still has hardcoded fixture/default labels; spinner pulses under reduced motion, so the literal no-movement rule is not fully satisfied. Full visual comparison is not certified. |
+| W8 Android microphone/screenshots | **BLOCKED** | SDK command-line files exist under `/opt/homebrew/share/android-commandlinetools`; emulator/system-images directories do not. `ANDROID_HOME`/`ANDROID_SDK_ROOT` are unset. No SDK/emulator/system software was installed on the host. |
+| iOS microphone/native build | **NOT VERIFIED** | `xcrun simctl list devices booted` shows no booted device. No native iOS build or recording was run. |
+
+### Open defects and next implementation work
+
+See the appended `qa/p4/report.md` section for numbered reproduction details. Highest priority is the **P1 cross-day overwrite**. Then fix the native recorder binding, web token/storage + multipart transport, reactive authentication, retry scheduling/order, and the missing Stored state. Connect recorder asynchronous errors to session state and wait for IndexedDB transaction completion before releasing temporary blobs.
+
+The guide's opening claim that recording modules are absent is stale: W1–W7 code exists, but passing mocked tests did not establish that the real app works. The build and dependency upgrade are ready for review; **P4 is not ready to be marked QA passed**.

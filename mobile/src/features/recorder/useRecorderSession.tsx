@@ -18,8 +18,8 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { AppState, Platform } from "react-native";
@@ -601,28 +601,33 @@ export function RecorderSessionProvider({
 }): React.JSX.Element {
   const router = useRouter();
   const { shop } = useSession();
-  const shopRef = useRef(shop);
-  shopRef.current = shop;
-  const routerRef = useRef(router);
-  routerRef.current = router;
-  const ref = useRef<RecorderSession | null>(null);
-  if (ref.current === null) {
-    ref.current = new RecorderSession(
-      deps ??
-        buildProductionDeps({
-          getShop: () => {
-            const current = shopRef.current;
-            return current
-              ? { id: current.id, timezone: current.timezone }
-              : null;
-          },
-          onPaused: () => {
-            void routerRef.current.replace("/login");
-          },
-        }),
-    );
-  }
-  const session = ref.current;
+  // Keep I/O callbacks current after commit without reading refs during render.
+  const [runtime] = useState(() => {
+    let currentShop = shop;
+    let currentRouter = router;
+    return {
+      session: new RecorderSession(
+        deps ??
+          buildProductionDeps({
+            getShop: () =>
+              currentShop
+                ? { id: currentShop.id, timezone: currentShop.timezone }
+                : null,
+            onPaused: () => {
+              void currentRouter.replace("/login");
+            },
+          }),
+      ),
+      updateContext(nextShop: typeof shop, nextRouter: typeof router) {
+        currentShop = nextShop;
+        currentRouter = nextRouter;
+      },
+    };
+  });
+  useLayoutEffect(() => {
+    runtime.updateContext(shop, router);
+  }, [runtime, shop, router]);
+  const { session } = runtime;
   useEffect(() => {
     setProcessNowQueue(session.queue);
     void session.bootstrap().catch(() => undefined);

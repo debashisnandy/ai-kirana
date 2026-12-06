@@ -2,7 +2,7 @@
  * Spinner (guide §4). Responsibility: loading ring (thin ink ring, haldi
  * top segment); pulses under reduced motion. Must never: spin when idle.
  */
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { Animated, Easing, View } from "react-native";
 import { border, color, motion } from "../../design/tokens";
 import { useReducedMotion } from "./useReducedMotion";
@@ -16,7 +16,7 @@ export function Spinner({
   testID?: string;
 }): React.JSX.Element {
   const reduced = useReducedMotion();
-  const anim = useRef(new Animated.Value(0)).current;
+  const [anim] = useState(() => new Animated.Value(0));
   const dim = size === "sm" ? 14 : size === "lg" ? 32 : 20;
   useEffect(() => {
     if (reduced) {

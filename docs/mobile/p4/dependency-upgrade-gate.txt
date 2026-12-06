@@ -1,0 +1,116 @@
+ Container voice-book-keeper-mobile-test-run-ac395bcf38ab Creating 
+ Container voice-book-keeper-mobile-test-run-ac395bcf38ab Created 
+
+> voice-book-keeper-mobile@1.0.0 test
+> jest --coverage
+
+PASS src/lib/uploadQueue.test.ts
+PASS src/lib/qa-b2.test.ts
+  ● Console
+
+    console.warn
+      [ChunkSequencer] corrupt chunk sequence state for device mobile-1; recovering next seq as 0 from today's queued chunks.
+
+      180 |     const seqs = this.todayQueuedSeqs ? await this.todayQueuedSeqs() : [];
+      181 |     const recovered = seqs.length > 0 ? Math.max(...seqs) + 1 : 0;
+    > 182 |     console.warn(
+          |             ^
+      183 |       `[ChunkSequencer] corrupt chunk sequence state for device ${this.deviceId}; ` +
+      184 |         `recovering next seq as ${recovered} from today's queued chunks.`,
+      185 |     );
+
+      at ChunkSequencer.warn (src/lib/chunker.ts:182:13)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+    console.warn
+      [ChunkSequencer] corrupt chunk sequence state for device mobile-1; recovering next seq as 0 from today's queued chunks.
+
+      180 |     const seqs = this.todayQueuedSeqs ? await this.todayQueuedSeqs() : [];
+      181 |     const recovered = seqs.length > 0 ? Math.max(...seqs) + 1 : 0;
+    > 182 |     console.warn(
+          |             ^
+      183 |       `[ChunkSequencer] corrupt chunk sequence state for device ${this.deviceId}; ` +
+      184 |         `recovering next seq as ${recovered} from today's queued chunks.`,
+      185 |     );
+
+      at ChunkSequencer.warn (src/lib/chunker.ts:182:13)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+    console.warn
+      [ChunkSequencer] corrupt chunk sequence state for device mobile-1; recovering next seq as 0 from today's queued chunks.
+
+      180 |     const seqs = this.todayQueuedSeqs ? await this.todayQueuedSeqs() : [];
+      181 |     const recovered = seqs.length > 0 ? Math.max(...seqs) + 1 : 0;
+    > 182 |     console.warn(
+          |             ^
+      183 |       `[ChunkSequencer] corrupt chunk sequence state for device ${this.deviceId}; ` +
+      184 |         `recovering next seq as ${recovered} from today's queued chunks.`,
+      185 |     );
+
+      at ChunkSequencer.warn (src/lib/chunker.ts:182:13)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+PASS src/design/qa-b1.test.ts
+PASS src/features/recorder/chunkFileStore.test.ts
+PASS src/lib/api.test.ts
+PASS app/_layout.w7.test.tsx
+PASS src/components/ui/b3-fix.test.tsx
+PASS app/(shop)/record.w3.test.tsx
+PASS src/lib/chunker.test.ts
+PASS src/features/processing/processNow.test.ts
+PASS src/components/ui/qa-b3.test.tsx
+PASS src/lib/helpers.test.ts
+PASS src/components/ui/b3.test.tsx
+PASS src/features/recorder/expoAudioRecorder.test.ts
+PASS src/features/recorder/webAudioRecorder.test.ts
+PASS src/features/dashboard/today.test.tsx
+PASS src/design/qa-b4.test.ts
+PASS src/lib/dates.test.ts
+PASS src/lib/storage.test.ts
+PASS src/design/parity.test.ts
+PASS src/features/recorder/useRecorderSession.test.ts (7.296 s)
+PASS app/login.w7.test.tsx
+PASS src/lib/i18n.test.ts
+PASS src/lib/recorder.test.ts
+PASS src/design/tokens.test.ts
+PASS src/features/review/KhataLine.w7.test.tsx
+PASS src/lib/operations.test.ts
+PASS src/lib/i18n-provider.test.tsx
+PASS src/design/fonts.w7.test.ts
+PASS src/lib/config.test.ts
+PASS app/(shop)/review.w7.test.tsx
+A worker process has failed to exit gracefully and has been force exited. This is likely caused by tests leaking due to improper teardown. Try running with --detectOpenHandles to find leaks. Active timers can also cause this, ensure that .unref() was called on them.
+----------------|---------|----------|---------|---------|---------------------------
+File            | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s         
+----------------|---------|----------|---------|---------|---------------------------
+All files       |   89.36 |    85.52 |   77.41 |   91.68 |                           
+ api.ts         |   85.89 |       78 |   64.28 |   91.54 | 180,199,206-207,220,239   
+ chunker.ts     |   90.32 |    80.76 |   88.88 |   88.88 | 125-127                   
+ client.ts      |     100 |      100 |     100 |     100 |                           
+ config.ts      |     100 |      100 |     100 |     100 |                           
+ dates.ts       |   77.96 |    78.57 |   68.42 |   78.43 | 114,181-192               
+ errors.ts      |     100 |    66.66 |     100 |     100 | 13                        
+ helpers.ts     |   98.82 |    89.18 |     100 |     100 | 63-74,147,170,176,224-225 
+ i18n.tsx       |   81.35 |    81.81 |   58.82 |   88.23 | 873,902,924-929           
+ operations.ts  |     100 |      100 |     100 |     100 |                           
+ recorder.ts    |   83.33 |    61.53 |      75 |   83.33 | 101-102                   
+ storage.ts     |   87.09 |      100 |   76.47 |   86.66 | 26,31-33                  
+ uploadQueue.ts |   95.32 |    94.44 |   83.33 |   97.89 | 41-42                     
+----------------|---------|----------|---------|---------|---------------------------
+
+Test Suites: 31 passed, 31 total
+Tests:       349 passed, 349 total
+Snapshots:   0 total
+Time:        11.096 s
+Ran all test suites.
+
+> voice-book-keeper-mobile@1.0.0 lint
+> eslint .
+
+
+> voice-book-keeper-mobile@1.0.0 typecheck
+> node scripts/generate-route-types.cjs && tsc --noEmit
+

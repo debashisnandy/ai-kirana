@@ -3,7 +3,7 @@
  * while recording; static under reduced motion.
  * Must never: animate when nothing is happening.
  */
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo } from "react";
 import { Animated, View } from "react-native";
 import { color, motion, radius, space } from "../../design/tokens";
 import { useReducedMotion } from "./useReducedMotion";
@@ -31,11 +31,13 @@ export function Waveform({
   testID?: string;
 }): React.JSX.Element {
   const reduced = useReducedMotion();
-  const anims = useRef<Animated.Value[]>([]);
-  while (anims.current.length < bars) anims.current.push(new Animated.Value(1));
+  const anims = useMemo(
+    () => Array.from({ length: bars }, () => new Animated.Value(1)),
+    [bars],
+  );
   useEffect(() => {
     if (!active || reduced) return;
-    const loops = anims.current.slice(0, bars).map((v, i) => {
+    const loops = anims.slice(0, bars).map((v, i) => {
       const idx = waveIndex(i);
       return Animated.loop(
         Animated.sequence([
@@ -55,7 +57,7 @@ export function Waveform({
     });
     loops.forEach((l) => l.start());
     return () => loops.forEach((l) => l.stop());
-  }, [active, reduced, bars]);
+  }, [active, reduced, bars, anims]);
   return (
     <View
       testID={testID ?? "waveform"}
@@ -80,7 +82,7 @@ export function Waveform({
               backgroundColor: color.border,
               transform: [
                 {
-                  scaleY: (active && !reduced ? anims.current[i] : scale) as
+                  scaleY: (active && !reduced ? anims[i] : scale) as
                     Animated.Value | number,
                 },
               ],

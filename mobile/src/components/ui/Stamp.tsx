@@ -2,7 +2,7 @@
  * Stamp (guide §4). Responsibility: rotated paid/closed/neutral stamp.
  * Must never: be used as a button.
  */
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { Animated, Text } from "react-native";
 import { font } from "../../design/fonts";
 import { border, color, fs, motion, radius, space } from "../../design/tokens";
@@ -30,7 +30,7 @@ export function Stamp({
   testID?: string;
 }): React.JSX.Element {
   const reduced = useReducedMotion();
-  const anim = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const [anim] = useState(() => new Animated.Value(reduced ? 1 : 0));
   useEffect(() => {
     if (reduced) return;
     Animated.timing(anim, {

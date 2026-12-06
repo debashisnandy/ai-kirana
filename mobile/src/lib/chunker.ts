@@ -6,7 +6,7 @@
  * CHUNK_CONFLICT), checksum after queueing, or do network I/O.
  * Guide §7.3; checksum must equal backend Checksum (%x of sha256).
  */
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { isoWithOffset, shopDate } from "./dates";
 import { clampChunkSec, normalizeChunkDurationSec } from "./helpers";
 import type { Storage } from "./storage";
@@ -91,8 +91,8 @@ const seqKey = (deviceId: string) => `chunkSeqState:${deviceId}`;
  * propagates out of next()/peek() — a chunk is never handed a seq
  * recovered from data that could not be read.
  */
-export type TodayQueuedSeqsProvider =
-  () => Promise<readonly number[]> | readonly number[];
+export type TodayQueuedSeqsProvider = () =>
+  Promise<readonly number[]> | readonly number[];
 
 /**
  * Monotonic chunkSeq per device per shop-day, persisted across restarts.

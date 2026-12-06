@@ -161,26 +161,26 @@ function wrap(h: Harness, node: React.ReactNode): React.JSX.Element {
 describe("Record screen (W3)", () => {
   it("disables Start while the shop switch is off and never starts", async () => {
     const h = makeHarness();
-    render(wrap(h, <Record />));
-    fireEvent.press(screen.getByLabelText("Shop open"));
+    await render(wrap(h, <Record />));
+    await fireEvent.press(screen.getByLabelText("Shop open"));
     await waitFor(() => {
       expect(
         screen.getByTestId("record-start").props.accessibilityState.disabled,
       ).toBe(true);
     });
-    fireEvent.press(screen.getByTestId("record-start"));
+    await fireEvent.press(screen.getByTestId("record-start"));
     expect(h.recorder.calls).not.toContain("start");
   });
 
   it("stops recording and drains when the shop switch turns off mid-recording", async () => {
     const h = makeHarness();
     h.api.scriptUploads({ ok: false, status: 500, error: "down" }, ACK);
-    render(wrap(h, <Record />));
-    fireEvent.press(screen.getByTestId("upload-fixture"));
+    await render(wrap(h, <Record />));
+    await fireEvent.press(screen.getByTestId("upload-fixture"));
     await waitFor(() => expect(h.api.uploadCalls).toHaveLength(1));
-    fireEvent.press(await screen.findByTestId("record-start"));
+    await fireEvent.press(await screen.findByTestId("record-start"));
     await screen.findByTestId("record-stop");
-    fireEvent.press(screen.getByLabelText("Shop open"));
+    await fireEvent.press(screen.getByLabelText("Shop open"));
     await waitFor(() => {
       expect(h.recorder.calls).toContain("stop");
     });
@@ -191,7 +191,7 @@ describe("Record screen (W3)", () => {
     const h = makeHarness();
     h.api.scriptUploads({ ok: false, status: 500, error: "down" });
     await seedEntry(h, "queued");
-    render(wrap(h, <Record />));
+    await render(wrap(h, <Record />));
     await waitFor(() => {
       expect(screen.getByTestId("device-status")).toBeTruthy();
       expect(screen.getByText("Uploading")).toBeTruthy();
@@ -202,10 +202,10 @@ describe("Record screen (W3)", () => {
     const h = makeHarness();
     h.api.scriptUploads(ACK);
     await seedEntry(h, "failed", "bad codec");
-    render(wrap(h, <Record />));
+    await render(wrap(h, <Record />));
     const retry = await screen.findByTestId("chunk-retry-0");
     expect(screen.getByText(/bad codec/)).toBeTruthy();
-    fireEvent.press(retry);
+    await fireEvent.press(retry);
     await waitFor(() => {
       expect(h.api.uploadCalls).toHaveLength(1);
     });
@@ -216,10 +216,10 @@ describe("Record screen (W3)", () => {
 
   it("sends two fixture taps through the queue as seq 0 then 1", async () => {
     const h = makeHarness();
-    render(wrap(h, <Record />));
-    fireEvent.press(screen.getByTestId("upload-fixture"));
+    await render(wrap(h, <Record />));
+    await fireEvent.press(screen.getByTestId("upload-fixture"));
     await waitFor(() => expect(h.api.uploadCalls).toHaveLength(1));
-    fireEvent.press(screen.getByTestId("upload-fixture"));
+    await fireEvent.press(screen.getByTestId("upload-fixture"));
     await waitFor(() => expect(h.api.uploadCalls).toHaveLength(2));
     expect(h.api.uploadCalls.map((c) => c.meta.chunkSeq)).toEqual([0, 1]);
     expect(h.api.uploadCalls[0]?.meta.clientChunkId).not.toBe(

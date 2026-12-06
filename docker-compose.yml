@@ -109,7 +109,7 @@ services:
       - ./frontend/src/design:/app/../frontend/src/design:ro
       - ./frontend/src/lib/i18n.tsx:/app/../frontend/src/lib/i18n.tsx:ro
       - ./backend/internal/contract/examples:/app/../backend/internal/contract/examples:ro
-    command: ["sh", "-c", "npm test -- --coverage && npm run lint && npx tsc --noEmit"]
+    command: ["sh", "-c", "npm test -- --coverage && npm run lint && npm run typecheck"]
 
   # Lane B (Terraform): format and validate, no cloud credentials needed.
   tf-check:

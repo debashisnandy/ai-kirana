@@ -126,8 +126,8 @@ describe("BUG-B3-1 Today FAILED retry", () => {
   });
 
   it("Retry sends triggerProcessing(shopId, shop-local date)", async () => {
-    render(wrap(<Today />, new MemoryStorage()));
-    fireEvent.press(await screen.findByTestId("failed-job-retry"));
+    await render(wrap(<Today />, new MemoryStorage()));
+    await fireEvent.press(await screen.findByTestId("failed-job-retry"));
     await waitFor(() =>
       expect(
         gqlMock.mock.calls.some((c: unknown[]) => c[0] === OPS.trigger),
@@ -148,8 +148,8 @@ describe("BUG-B3-1 Today FAILED retry", () => {
       if (query === OPS.dashboard) return dashData;
       throw new Error("server down");
     });
-    render(wrap(<Today />, new MemoryStorage()));
-    fireEvent.press(await screen.findByTestId("failed-job-retry"));
+    await render(wrap(<Today />, new MemoryStorage()));
+    await fireEvent.press(await screen.findByTestId("failed-job-retry"));
     await waitFor(() =>
       expect(screen.getByText(/Process Now failed: server down/)).toBeTruthy(),
     );
@@ -169,7 +169,7 @@ describe("BUG-B3-2 login language default", () => {
 
   it("applies shop.preferredLanguage when the user has not chosen", async () => {
     const storage = new MemoryStorage();
-    render(
+    await render(
       wrap(
         <>
           <Login />
@@ -178,9 +178,9 @@ describe("BUG-B3-2 login language default", () => {
         storage,
       ),
     );
-    fireEvent.changeText(screen.getByTestId("login-email"), "a@b.c");
-    fireEvent.changeText(screen.getByTestId("login-password"), "pw");
-    fireEvent.press(screen.getByTestId("login-submit"));
+    await fireEvent.changeText(screen.getByTestId("login-email"), "a@b.c");
+    await fireEvent.changeText(screen.getByTestId("login-password"), "pw");
+    await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() =>
       expect(screen.getByTestId("probe-lang").props.children).toBe("bn-IN"),
     );
@@ -188,7 +188,7 @@ describe("BUG-B3-2 login language default", () => {
 
   it("keeps the language the user already chose on the login screen", async () => {
     const storage = new MemoryStorage();
-    render(
+    await render(
       wrap(
         <>
           <Login />
@@ -197,14 +197,14 @@ describe("BUG-B3-2 login language default", () => {
         storage,
       ),
     );
-    fireEvent.press(screen.getByTestId("language-select"));
-    fireEvent.press(await screen.findByText("हिन्दी (Hindi)"));
+    await fireEvent.press(screen.getByTestId("language-select"));
+    await fireEvent.press(await screen.findByText("हिन्दी (Hindi)"));
     await waitFor(() =>
       expect(screen.getByTestId("probe-lang").props.children).toBe("hi-IN"),
     );
-    fireEvent.changeText(screen.getByTestId("login-email"), "a@b.c");
-    fireEvent.changeText(screen.getByTestId("login-password"), "pw");
-    fireEvent.press(screen.getByTestId("login-submit"));
+    await fireEvent.changeText(screen.getByTestId("login-email"), "a@b.c");
+    await fireEvent.changeText(screen.getByTestId("login-password"), "pw");
+    await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() => expect(loginMock).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(screen.getByTestId("probe-lang").props.children).toBe("hi-IN"),
@@ -217,11 +217,11 @@ describe("BUG-B3-2 login language default", () => {
     const storage = new MemoryStorage();
     await storage.set("vbk_lang", "hi-IN");
     await storage.set("vbk_lang_chosen", "1");
-    render(wrap(<ShopDefaultProbe />, storage));
+    await render(wrap(<ShopDefaultProbe />, storage));
     await waitFor(() =>
       expect(screen.getByTestId("probe-lang").props.children).toBe("hi-IN"),
     );
-    fireEvent.press(screen.getByTestId("apply-shop-default"));
+    await fireEvent.press(screen.getByTestId("apply-shop-default"));
     await waitFor(() =>
       expect(screen.getByTestId("probe-lang").props.children).toBe("hi-IN"),
     );

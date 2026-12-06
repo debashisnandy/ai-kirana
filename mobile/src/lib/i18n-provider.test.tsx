@@ -30,7 +30,7 @@ describe("LanguageProvider", () => {
   it("defaults to en-IN and loads a saved bn-IN from storage", async () => {
     const storage = new MemoryStorage();
     await storage.set("vbk_lang", "bn-IN");
-    render(
+    await render(
       <LanguageProvider storage={storage}>
         <Probe />
       </LanguageProvider>,
@@ -44,12 +44,12 @@ describe("LanguageProvider", () => {
   // Protects: setLang updates t() and persists vbk_lang.
   it("setLang switches language and persists the choice", async () => {
     const storage = new MemoryStorage();
-    render(
+    await render(
       <LanguageProvider storage={storage}>
         <Probe />
       </LanguageProvider>,
     );
-    fireEvent.press(screen.getByTestId("switch"));
+    await fireEvent.press(screen.getByTestId("switch"));
     await waitFor(() =>
       expect(screen.getByTestId("today").props.children).toBe("আজ"),
     );

@@ -3,7 +3,7 @@
  * 1→0.4 over 1.2s; static under reduced motion).
  * Must never: be mistaken for real data.
  */
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { Animated, View } from "react-native";
 import { color, motion, radius, space } from "../../design/tokens";
 import { useReducedMotion } from "./useReducedMotion";
@@ -19,7 +19,7 @@ export function Skeleton({
   testID?: string;
 }): React.JSX.Element {
   const reduced = useReducedMotion();
-  const anim = useRef(new Animated.Value(1)).current;
+  const [anim] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (reduced) return;
     const loop = Animated.loop(

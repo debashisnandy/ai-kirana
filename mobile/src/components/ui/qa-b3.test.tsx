@@ -31,26 +31,28 @@ const entry = (over: Record<string, unknown>) => ({
 
 // Protects: PAYMENT shows a leading +, CREDIT does not (guide §8.4 row 1).
 describe("KhataLine amount variants (B3-D)", () => {
-  it("PAYMENT amount carries +, CREDIT does not, real 0 is ₹0", () => {
-    const { unmount } = render(
+  it("PAYMENT amount carries +, CREDIT does not, real 0 is ₹0", async () => {
+    const { unmount } = await render(
       <KhataLine entry={entry({ type: "PAYMENT", amount: 500 })} />,
     );
     expect(screen.getByTestId("khata-amount").props.children).toBe("+₹500");
-    unmount();
-    render(<KhataLine entry={entry({ amount: 0 })} />);
+    await unmount();
+    await render(<KhataLine entry={entry({ amount: 0 })} />);
     expect(screen.getByTestId("khata-amount").props.children).toBe("₹0");
   });
   // Protects: a non-finite amount is unknown, never a number (contract §11.2).
-  it("NaN amount renders 'amount unclear'", () => {
-    render(<KhataLine entry={entry({ amount: NaN })} />);
+  it("NaN amount renders 'amount unclear'", async () => {
+    await render(<KhataLine entry={entry({ amount: NaN })} />);
     expect(screen.getByTestId("khata-amount").props.children).toBe(
       "amount unclear",
     );
   });
   // Protects: the excerpt is the evidence and is never truncated (§8.4 row 3).
-  it("long excerpt renders in full; string customer shape works", () => {
+  it("long excerpt renders in full; string customer shape works", async () => {
     const long = "আমি ".repeat(80).trim();
-    render(<KhataLine entry={entry({ excerpt: long, customer: "Rina" })} />);
+    await render(
+      <KhataLine entry={entry({ excerpt: long, customer: "Rina" })} />,
+    );
     expect(screen.getByText(`"${long}"`)).toBeTruthy();
     expect(customerName("Rina")).toBe("Rina");
     expect(customerName({ id: "c", name: "Suresh" })).toBe("Suresh");
@@ -59,18 +61,18 @@ describe("KhataLine amount variants (B3-D)", () => {
 
 // Protects: band edges 0.6 (review) and 0.8 (high), clamped percent (§4).
 describe("ConfidenceSticker boundaries (B3-D/N)", () => {
-  const text = (c: number) => {
-    const { unmount } = render(<ConfidenceSticker confidence={c} />);
+  const text = async (c: number) => {
+    const { unmount } = await render(<ConfidenceSticker confidence={c} />);
     const out = screen.getByText(/sure/).props.children as string;
-    unmount();
+    await unmount();
     return out;
   };
-  it("0.59 needs review, 0.60 does not; percent clamps to 0–100", () => {
-    expect(text(0.59)).toContain("59%");
-    expect(text(0.59)).toContain("Needs Review");
-    expect(text(0.6)).not.toContain("Needs Review");
-    expect(text(1.4)).toContain("100%");
-    expect(text(-0.2)).toContain("0%");
+  it("0.59 needs review, 0.60 does not; percent clamps to 0–100", async () => {
+    expect(await text(0.59)).toContain("59%");
+    expect(await text(0.59)).toContain("Needs Review");
+    expect(await text(0.6)).not.toContain("Needs Review");
+    expect(await text(1.4)).toContain("100%");
+    expect(await text(-0.2)).toContain("0%");
   });
 });
 
@@ -85,9 +87,9 @@ describe("isMockHealth values (B3-N)", () => {
 
 // Protects: only FAILED shows the retry notice; Process Now variables (§8.2).
 describe("FAILED job + Process Now (B3-D/N)", () => {
-  it("RUNNING/PENDING/null show no notice; isFailedJob is FAILED-only", () => {
+  it("RUNNING/PENDING/null show no notice; isFailedJob is FAILED-only", async () => {
     for (const s of ["RUNNING", "PENDING", "DONE", null, undefined, ""]) {
-      const { unmount } = render(
+      const { unmount } = await render(
         <FailedJobNotice
           state={s}
           label="Report delayed — retry"
@@ -96,7 +98,7 @@ describe("FAILED job + Process Now (B3-D/N)", () => {
         />,
       );
       expect(screen.queryByTestId("failed-job-notice")).toBeNull();
-      unmount();
+      await unmount();
     }
     expect(isFailedJob("FAILED")).toBe(true);
     expect(isFailedJob("failed")).toBe(false);
@@ -127,8 +129,8 @@ describe("review failure honesty (B3-N)", () => {
 
 // Protects: Stat floor — shrinks but never below 13px at fs24 (§4).
 describe("Stat limits (B3-N)", () => {
-  it("minimumFontScale keeps the value at or above 13px", () => {
-    render(<Stat label="Open Dues" value="₹9,99,99,999" testID="s" />);
+  it("minimumFontScale keeps the value at or above 13px", async () => {
+    await render(<Stat label="Open Dues" value="₹9,99,99,999" testID="s" />);
     const v = screen.getByTestId("s-value");
     expect(v.props.minimumFontScale).toBeCloseTo(13 / 24);
     expect(v.props.numberOfLines).toBe(1);

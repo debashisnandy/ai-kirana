@@ -38,17 +38,20 @@ export interface MediaStreamLike {
 export interface WebAudioRecorderDeps {
   /** Already clamped 30-60 (config.chunkSeconds). */
   chunkSeconds: number;
-  getUserMedia?: (
-    constraints: { audio: boolean },
-  ) => Promise<MediaStreamLike>;
+  getUserMedia?: (constraints: { audio: boolean }) => Promise<MediaStreamLike>;
   createRecorder?: (
     stream: MediaStreamLike,
     options: { mimeType: string },
   ) => MediaRecorderLike;
   createObjectURL?: (blob: Blob) => string;
   now?: () => number;
-  setTimeoutFn?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
-  clearTimeoutFn?: (id: ReturnType<typeof setTimeout>) => void;
+  setTimeoutFn?: (
+    fn: () => void,
+    ms: number,
+  ) => ReturnType<typeof globalThis.setTimeout> | number;
+  clearTimeoutFn?: (
+    id: ReturnType<typeof globalThis.setTimeout> | number,
+  ) => void;
   onChunk?: ChunkHandler;
   onError?: (error: Error) => void;
 }
@@ -90,7 +93,8 @@ export class WebAudioRecorder implements AudioRecorder {
   private parts: Blob[] = [];
   private stopWaiter: (() => void) | null = null;
   private handler: ChunkHandler | null;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private timer: (ReturnType<typeof globalThis.setTimeout> | number) | null =
+    null;
   private chunkStartedAt = new Date();
   private accumulatedMs = 0;
   private segmentStartMs = 0;
@@ -127,7 +131,7 @@ export class WebAudioRecorder implements AudioRecorder {
 
   private cancelTimer(): void {
     if (this.timer !== null) {
-      (this.deps.clearTimeoutFn ?? clearTimeout)(this.timer);
+      (this.deps.clearTimeoutFn ?? globalThis.clearTimeout)(this.timer);
       this.timer = null;
     }
   }
@@ -141,12 +145,15 @@ export class WebAudioRecorder implements AudioRecorder {
   private scheduleRotation(): void {
     this.cancelTimer();
     const remaining = this.deps.chunkSeconds * 1000 - this.recordedMs();
-    const setFn = this.deps.setTimeoutFn ?? setTimeout;
-    this.timer = setFn(() => {
-      void this.rotate().catch((e: unknown) => {
-        this.deps.onError?.(webRecorderError("chunk rotation failed", e));
-      });
-    }, Math.max(0, remaining));
+    const setFn = this.deps.setTimeoutFn ?? globalThis.setTimeout;
+    this.timer = setFn(
+      () => {
+        void this.rotate().catch((e: unknown) => {
+          this.deps.onError?.(webRecorderError("chunk rotation failed", e));
+        });
+      },
+      Math.max(0, remaining),
+    );
   }
 
   private createRecorder(stream: MediaStreamLike): MediaRecorderLike {
@@ -154,16 +161,14 @@ export class WebAudioRecorder implements AudioRecorder {
       return this.deps.createRecorder(stream, { mimeType: webMimeType() });
     const MR = (globalThis as { MediaRecorder?: typeof MediaRecorder })
       .MediaRecorder;
-    if (!MR)
-      throw new Error("WebAudioRecorder: MediaRecorder unavailable");
+    if (!MR) throw new Error("WebAudioRecorder: MediaRecorder unavailable");
     return new MR(stream as MediaStream, {
       mimeType: webMimeType(),
     }) as unknown as MediaRecorderLike;
   }
 
   private beginChunk(): void {
-    if (!this.stream)
-      throw new Error("WebAudioRecorder: no microphone stream");
+    if (!this.stream) throw new Error("WebAudioRecorder: no microphone stream");
     const rec = this.createRecorder(this.stream);
     this.parts = [];
     rec.ondataavailable = (e) => {
@@ -212,8 +217,7 @@ export class WebAudioRecorder implements AudioRecorder {
     const blob = new Blob(this.parts, { type: "audio/webm" });
     this.parts = [];
     const makeUrl =
-      this.deps.createObjectURL ??
-      ((b: Blob) => URL.createObjectURL(b));
+      this.deps.createObjectURL ?? ((b: Blob) => URL.createObjectURL(b));
     const uri = makeUrl(blob);
     blobByUri.set(uri, blob);
     const chunk: FinishedChunk = {
@@ -245,12 +249,19 @@ export class WebAudioRecorder implements AudioRecorder {
   /** Start recording. Output: resolves in recording state. Side effects: getUserMedia permission + first chunk + rotation timer. Errors: denied/hardware failures reject, state stays idle. */
   async start(): Promise<void> {
     if (this._state !== "idle" && this._state !== "stopped") return;
-    if (this._state === "stopped") this._state = transition(this._state, "reset");
+    if (this._state === "stopped")
+      this._state = transition(this._state, "reset");
     const gum =
       this.deps.getUserMedia ??
       (async (c: { audio: boolean }) => {
         const nav = globalThis.navigator as
-          | { mediaDevices?: { getUserMedia: (x: { audio: boolean }) => Promise<MediaStreamLike> } }
+          | {
+              mediaDevices?: {
+                getUserMedia: (x: {
+                  audio: boolean;
+                }) => Promise<MediaStreamLike>;
+              };
+            }
           | undefined;
         if (!nav?.mediaDevices)
           throw new Error("WebAudioRecorder: getUserMedia unavailable");
@@ -333,6 +344,8 @@ export class WebAudioRecorder implements AudioRecorder {
  * Production factory: chunkSeconds + chunk sink in, recorder out.
  * Side effects: none until start(). Errors surface from start().
  */
-export function createWebAudioRecorder(deps: WebAudioRecorderDeps): WebAudioRecorder {
+export function createWebAudioRecorder(
+  deps: WebAudioRecorderDeps,
+): WebAudioRecorder {
   return new WebAudioRecorder(deps);
 }

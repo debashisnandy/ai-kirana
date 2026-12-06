@@ -19,8 +19,8 @@ import { MemoryStorage } from "../../lib/storage";
 import { Stat } from "./Stat";
 
 describe("KhataLine amount honesty", () => {
-  it("null amount renders 'amount unclear', never ₹0", () => {
-    render(
+  it("null amount renders 'amount unclear', never ₹0", async () => {
+    await render(
       <KhataLine
         entry={{
           id: "e1",
@@ -36,8 +36,8 @@ describe("KhataLine amount honesty", () => {
     );
     expect(screen.queryByText("₹0")).toBeNull();
   });
-  it("real amount renders with Indian formatting", () => {
-    render(
+  it("real amount renders with Indian formatting", async () => {
+    await render(
       <KhataLine
         entry={{
           id: "e2",
@@ -63,14 +63,14 @@ describe("mock banner rule (§9.2)", () => {
   });
   it("MockBanner renders only when mock", async () => {
     const storage = new MemoryStorage();
-    const live = render(
+    const live = await render(
       <LanguageProvider storage={storage}>
         <MockBanner health={{ mock: false, gemini: "live" }} />
       </LanguageProvider>,
     );
     expect(live.queryByTestId("mock-banner")).toBeNull();
-    live.unmount();
-    render(
+    await live.unmount();
+    await render(
       <LanguageProvider storage={storage}>
         <MockBanner health={{ mock: true, gemini: "live" }} />
       </LanguageProvider>,
@@ -80,9 +80,9 @@ describe("mock banner rule (§9.2)", () => {
 });
 
 describe("FAILED job (§8.2)", () => {
-  it("FAILED shows 'Report delayed - retry', other states do not", () => {
+  it("FAILED shows 'Report delayed - retry', other states do not", async () => {
     const onRetry = jest.fn();
-    const { rerender } = render(
+    const { rerender } = await render(
       <FailedJobNotice
         state="FAILED"
         label="Report delayed — retry"
@@ -92,9 +92,9 @@ describe("FAILED job (§8.2)", () => {
     );
     expect(screen.getByTestId("failed-job-notice")).toBeTruthy();
     expect(screen.getByText("Report delayed — retry")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("failed-job-retry"));
+    await fireEvent.press(screen.getByTestId("failed-job-retry"));
     expect(onRetry).toHaveBeenCalledTimes(1);
-    rerender(
+    await rerender(
       <FailedJobNotice
         state="DONE"
         label="Report delayed — retry"
@@ -107,8 +107,8 @@ describe("FAILED job (§8.2)", () => {
 });
 
 describe("Stat one line (§9.2)", () => {
-  it("value is exactly one line and shrinks to fit", () => {
-    render(<Stat label="Khata Given" value="₹12,34,567" testID="stat" />);
+  it("value is exactly one line and shrinks to fit", async () => {
+    await render(<Stat label="Khata Given" value="₹12,34,567" testID="stat" />);
     const v = screen.getByTestId("stat-value");
     expect(v.props.numberOfLines).toBe(1);
     expect(v.props.adjustsFontSizeToFit).toBe(true);
@@ -126,7 +126,7 @@ describe("review actions (§9.2)", () => {
   it("Dismiss mutation also uses KHATA, and KhataLine asks first (no direct call)", async () => {
     const api = new FakeApiClient();
     const onDismiss = jest.fn();
-    render(
+    await render(
       <KhataLine
         entry={{
           id: "ext-7",
@@ -138,7 +138,7 @@ describe("review actions (§9.2)", () => {
         onDismiss={onDismiss}
       />,
     );
-    fireEvent.press(screen.getByTestId("khata-dismiss"));
+    await fireEvent.press(screen.getByTestId("khata-dismiss"));
     // Asking first = the row only signals intent; the mutation has not run.
     expect(onDismiss).toHaveBeenCalledWith("ext-7");
     expect(api.gqlCalls).toEqual([]);
@@ -147,9 +147,9 @@ describe("review actions (§9.2)", () => {
       { query: OPS.dismiss, variables: { id: "ext-7", kind: "KHATA" } },
     ]);
   });
-  it("Confirm button on the row fires with the row id", () => {
+  it("Confirm button on the row fires with the row id", async () => {
     const onConfirm = jest.fn();
-    render(
+    await render(
       <KhataLine
         entry={{
           id: "ext-9",
@@ -161,7 +161,7 @@ describe("review actions (§9.2)", () => {
         onConfirm={onConfirm}
       />,
     );
-    fireEvent.press(screen.getByTestId("khata-confirm"));
+    await fireEvent.press(screen.getByTestId("khata-confirm"));
     expect(onConfirm).toHaveBeenCalledWith("ext-9");
   });
 });

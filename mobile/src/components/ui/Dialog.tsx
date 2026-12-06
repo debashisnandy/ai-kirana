@@ -2,7 +2,7 @@
  * Dialog (guide §4). Responsibility: modal sheet on a 0.45 ink backdrop.
  * Must never: trap the user without a close path.
  */
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { Animated, Modal, Pressable, Text, View } from "react-native";
 import { font } from "../../design/fonts";
 import { hardShadow } from "../../design/shadow";
@@ -27,7 +27,7 @@ export function Dialog({
   testID?: string;
 }): React.JSX.Element {
   const reduced = useReducedMotion();
-  const anim = useRef(new Animated.Value(0)).current;
+  const [anim] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!open) return;
     if (reduced) {

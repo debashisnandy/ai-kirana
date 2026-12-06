@@ -52,10 +52,10 @@ function wrap(node: React.ReactNode): React.JSX.Element {
   );
 }
 
-function fillAndSubmit(): void {
-  fireEvent.changeText(screen.getByTestId("login-email"), "a@b.c");
-  fireEvent.changeText(screen.getByTestId("login-password"), "pw");
-  fireEvent.press(screen.getByTestId("login-submit"));
+async function fillAndSubmit(): Promise<void> {
+  await fireEvent.changeText(screen.getByTestId("login-email"), "a@b.c");
+  await fireEvent.changeText(screen.getByTestId("login-password"), "pw");
+  await fireEvent.press(screen.getByTestId("login-submit"));
 }
 
 // Protects: a failed login is a Field error too, not only a Notice (§8.1).
@@ -65,24 +65,20 @@ describe("BUG-B3-8 login field error", () => {
 
   it("failed login shows the error on the field as well as the Notice", async () => {
     loginMock.mockRejectedValue(new Error("Wrong email or password."));
-    render(wrap(<Login />));
-    fillAndSubmit();
+    await render(wrap(<Login />));
+    await fillAndSubmit();
     await waitFor(
       () =>
-        expect(
-          screen.getAllByText("Wrong email or password."),
-        ).toHaveLength(2),
+        expect(screen.getAllByText("Wrong email or password.")).toHaveLength(2),
       { timeout: 10000 },
     );
   }, 15000);
 
   it("empty email shows the required message on the email field", async () => {
-    render(wrap(<Login />));
-    fireEvent.press(screen.getByTestId("login-submit"));
+    await render(wrap(<Login />));
+    await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() =>
-      expect(
-        screen.getAllByText("Enter your email or phone."),
-      ).toHaveLength(2),
+      expect(screen.getAllByText("Enter your email or phone.")).toHaveLength(2),
     );
     expect(loginMock).not.toHaveBeenCalled();
   });
@@ -104,17 +100,15 @@ describe("BUG-B3-8 shop persistence on login", () => {
         preferredLanguage: "bn-IN",
       },
     });
-    render(wrap(<Login />));
-    fillAndSubmit();
+    await render(wrap(<Login />));
+    await fillAndSubmit();
     await waitFor(async () => {
-      await expect(createShopStore(asyncStorage).loadShop()).resolves.toEqual(
-        {
-          id: "shop-1",
-          name: "Mondal Store",
-          timezone: "Asia/Kolkata",
-          preferredLanguage: "bn-IN",
-        },
-      );
+      await expect(createShopStore(asyncStorage).loadShop()).resolves.toEqual({
+        id: "shop-1",
+        name: "Mondal Store",
+        timezone: "Asia/Kolkata",
+        preferredLanguage: "bn-IN",
+      });
     });
   });
 });
