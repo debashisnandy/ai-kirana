@@ -11,6 +11,7 @@ import React, { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { FONT_MAP } from "../src/design/fonts-loader";
 import { SessionProvider, useSession } from "../src/features/auth/session";
+import { RecorderSessionProvider } from "../src/features/recorder/useRecorderSession";
 import { tokenStore } from "../src/lib/client";
 import { LanguageProvider } from "../src/lib/i18n";
 import { asyncStorage, createShopStore } from "../src/lib/storage";
@@ -100,10 +101,12 @@ export default function RootLayout(): React.JSX.Element | null {
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
         <SessionProvider>
-          <ToastProvider>
-            <ShopRestore />
-            <Stack screenOptions={{ headerShown: false }} />
-          </ToastProvider>
+          <RecorderSessionProvider>
+            <ToastProvider>
+              <ShopRestore />
+              <Stack screenOptions={{ headerShown: false }} />
+            </ToastProvider>
+          </RecorderSessionProvider>
         </SessionProvider>
       </LanguageProvider>
     </QueryClientProvider>

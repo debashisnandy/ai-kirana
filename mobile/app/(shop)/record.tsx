@@ -1,7 +1,11 @@
 /**
- * Record route (guide §8.3). Responsibility: mic panel driven by the pure
- * recorder state machine, status sticker, chunks ledger, dev fixture upload.
- * Must never: delete a chunk without an ack, or record in the rejected AAC container.
+ * Record route (guide §4 W3). Responsibility: mic panel driven by the
+ * real recorder session, status sticker from deriveDeviceStatus, the
+ * chunk Ledger from queue.snapshot(), and the __DEV__ fixture button
+ * through the same queue path.
+ * Must never: delete a chunk without an ack, record while the shop
+ * switch is off, hard-code a chunk seq or clientChunkId, or record in
+ * the rejected AAC container.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -13,25 +17,38 @@ import { MockBanner } from "../../src/components/mock-banner/MockBanner";
 import { Button } from "../../src/components/ui/Button";
 import { EmptyState } from "../../src/components/ui/EmptyState";
 import { Icon } from "../../src/components/ui/Icon";
-import { Sticker } from "../../src/components/ui/Sticker";
+import { Ledger } from "../../src/components/ui/Ledger";
+import { Notice } from "../../src/components/ui/Notice";
+import { Sticker, type StickerTone } from "../../src/components/ui/Sticker";
 import { Waveform } from "../../src/components/ui/Waveform";
-import { useToast } from "../../src/components/ui/Toast";
 import { useSession } from "../../src/features/auth/session";
-import { buildChunkMeta } from "../../src/lib/chunker";
-import { api } from "../../src/lib/client";
+import {
+  isMicDeniedError,
+  useRecorderSession,
+} from "../../src/features/recorder/useRecorderSession";
 import { config } from "../../src/lib/config";
-import { deriveDeviceStatus, formatDurationSec } from "../../src/lib/helpers";
+import {
+  deriveDeviceStatus,
+  formatBytes,
+  formatDurationSec,
+} from "../../src/lib/helpers";
 import { useLanguage } from "../../src/lib/i18n";
-import { transition, type RecorderState } from "../../src/lib/recorder";
+import type { QueueEntryState } from "../../src/lib/uploadQueue";
 import { useQuery } from "@tanstack/react-query";
+import { api } from "../../src/lib/client";
 
-/** Record screen (§8.3); recording indicator is mirrored to the shell. */
+const CHUNK_TONES: Record<QueueEntryState, StickerTone> = {
+  queued: "neutral",
+  uploading: "info",
+  uploaded: "ok",
+  failed: "danger",
+};
+
+/** Record screen (guide §4 W3); recording indicator mirrors to the shell. */
 export default function Record(): React.JSX.Element {
   const { t } = useLanguage();
-  const { shop, setRecording, setElapsedSec } = useSession();
-  const toast = useToast();
-  const [state, setState] = useState<RecorderState>("idle");
-  const [shopOpen, setShopOpen] = useState(true);
+  const { setRecording, setElapsedSec } = useSession();
+  const session = useRecorderSession();
   const [elapsed, setElapsed] = useState(0);
   const [fixtureBusy, setFixtureBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -39,8 +56,13 @@ export default function Record(): React.JSX.Element {
     queryKey: ["healthz"],
     queryFn: () => api.healthz(),
   });
+  const state = session.recorderState;
   const recording = state === "recording";
-  const status = deriveDeviceStatus(shopOpen, recording, false);
+  const status = deriveDeviceStatus(
+    session.shopOpen,
+    recording,
+    session.hasPending,
+  );
 
   useEffect(() => {
     setRecording(recording);
@@ -53,42 +75,9 @@ export default function Record(): React.JSX.Element {
   }, [recording, setRecording]);
   useEffect(() => setElapsedSec(elapsed), [elapsed, setElapsedSec]);
 
-  const uploadFixture = () => {
-    const bytes = new TextEncoder().encode("FIXTURE:hi-credit-suresh");
-    const tz = shop?.timezone ?? "Asia/Kolkata";
-    const meta = buildChunkMeta({
-      deviceId: config.deviceId,
-      shopId: shop?.id ?? config.shopId,
-      chunkSeq: 0,
-      startedAt: new Date(),
-      timeZone: tz,
-      durationSec: config.chunkSeconds,
-      sampleRate: 48000,
-      codec: "audio/webm",
-      bytes,
-      clientChunkId: "fixture-dev-1",
-    });
-    setFixtureBusy(true);
-    api
-      .uploadChunk(
-        { bytes, name: "chunk-0.webm" },
-        {
-          deviceId: meta.deviceId,
-          shopId: meta.shopId,
-          chunkSeq: meta.chunkSeq,
-          startedAt: meta.startedAt,
-          durationSec: meta.durationSec,
-          sampleRate: meta.sampleRate,
-          codec: meta.codec,
-          checksum: meta.checksum,
-          clientChunkId: meta.clientChunkId,
-        },
-      )
-      .then((r) => {
-        if (r.ok) toast.success(t("device.chunk.uploaded"));
-        else toast.error(r.error ?? t("device.uploadFailed"));
-      })
-      .finally(() => setFixtureBusy(false));
+  const onStart = (): void => {
+    setElapsed(0);
+    void session.start();
   };
 
   return (
@@ -110,6 +99,13 @@ export default function Record(): React.JSX.Element {
         </View>
       </PageHeader>
       <MockBanner health={health.data} />
+      {session.recorderError ? (
+        <Notice tone="error" testID="record-error">
+          {isMicDeniedError(session.recorderError)
+            ? t("device.micDenied")
+            : t("device.recorderFailed")}
+        </Notice>
+      ) : null}
       <View
         style={{
           backgroundColor: color.surfaceRaised,
@@ -128,14 +124,14 @@ export default function Record(): React.JSX.Element {
             color: color.text,
           }}
         >
-          {shopOpen ? t("device.shopOpen") : t("device.shopClosed")}
+          {session.shopOpen ? t("device.shopOpen") : t("device.shopClosed")}
         </Text>
         <Waveform bars={32} active={recording} />
         <Pressable
           accessibilityRole="switch"
-          accessibilityState={{ checked: shopOpen }}
+          accessibilityState={{ checked: session.shopOpen }}
           accessibilityLabel={t("device.toggle")}
-          onPress={() => setShopOpen((v) => !v)}
+          onPress={() => void session.setShopOpen(!session.shopOpen)}
           style={{
             minHeight: tap.min,
             flexDirection: "row",
@@ -153,11 +149,11 @@ export default function Record(): React.JSX.Element {
               height: 24,
               alignItems: "center",
               justifyContent: "center",
-              backgroundColor: shopOpen ? color.payment : "transparent",
+              backgroundColor: session.shopOpen ? color.payment : "transparent",
               borderRadius: radius.sm,
             }}
           >
-            {shopOpen ? (
+            {session.shopOpen ? (
               <Icon name="check" size="sm" color={color.surfaceRaised} />
             ) : null}
           </View>
@@ -188,10 +184,8 @@ export default function Record(): React.JSX.Element {
             label={t("device.start")}
             icon="mic"
             block
-            onPress={() => {
-              setElapsed(0);
-              setState(transition(state, "start"));
-            }}
+            disabled={!session.shopOpen}
+            onPress={onStart}
             testID="record-start"
           />
         ) : recording ? (
@@ -201,7 +195,7 @@ export default function Record(): React.JSX.Element {
                 label={t("device.pause")}
                 variant="secondary"
                 block
-                onPress={() => setState(transition(state, "pause"))}
+                onPress={() => void session.pause()}
                 testID="record-pause"
               />
             </View>
@@ -211,7 +205,7 @@ export default function Record(): React.JSX.Element {
                 variant="danger"
                 icon="close"
                 block
-                onPress={() => setState(transition(state, "stop"))}
+                onPress={() => void session.stop()}
                 testID="record-stop"
               />
             </View>
@@ -222,7 +216,7 @@ export default function Record(): React.JSX.Element {
               <Button
                 label={t("device.resume")}
                 block
-                onPress={() => setState(transition(state, "resume"))}
+                onPress={() => void session.resume()}
                 testID="record-resume"
               />
             </View>
@@ -232,7 +226,7 @@ export default function Record(): React.JSX.Element {
                 variant="danger"
                 icon="close"
                 block
-                onPress={() => setState(transition(state, "stop"))}
+                onPress={() => void session.stop()}
                 testID="record-stop"
               />
             </View>
@@ -262,7 +256,13 @@ export default function Record(): React.JSX.Element {
             variant="secondary"
             size="sm"
             loading={fixtureBusy}
-            onPress={uploadFixture}
+            onPress={() => {
+              setFixtureBusy(true);
+              void session
+                .uploadFixture()
+                .catch(() => undefined)
+                .finally(() => setFixtureBusy(false));
+            }}
             testID="upload-fixture"
           />
         ) : null}
@@ -274,9 +274,71 @@ export default function Record(): React.JSX.Element {
           color: color.text,
         }}
       >
-        {`${t("device.chunks")} (0)`}
+        {`${t("device.chunks")} (${session.entries.length})`}
       </Text>
-      <EmptyState title={t("device.noChunks")} icon="mic" />
+      {session.entries.length === 0 ? (
+        <EmptyState title={t("device.noChunks")} icon="mic" />
+      ) : (
+        <Ledger label={t("device.chunks")}>
+          {session.entries.map((entry) => {
+            const size = session.byteSize(entry.id);
+            return (
+              <Ledger.Row
+                key={entry.id}
+                margin={`#${entry.seq}`}
+                testID={`chunk-row-${entry.seq}`}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: space[2],
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: font("mono", 600),
+                      fontSize: fs[14],
+                      color: color.text,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    {size === undefined
+                      ? formatDurationSec(entry.meta.durationSec)
+                      : `${formatDurationSec(entry.meta.durationSec)} · ${formatBytes(size)}`}
+                  </Text>
+                  <Sticker tone={CHUNK_TONES[entry.state]}>
+                    {t(`device.chunk.${entry.state}`)}
+                  </Sticker>
+                </View>
+                {entry.state === "failed" ? (
+                  <View style={{ gap: space[2] }}>
+                    {entry.lastError ? (
+                      <Text
+                        style={{
+                          fontFamily: font("body", 500),
+                          fontSize: fs[13],
+                          color: color.credit,
+                        }}
+                      >
+                        {entry.lastError}
+                      </Text>
+                    ) : null}
+                    <Button
+                      label={t("common.retry")}
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => void session.retry(entry.id)}
+                      testID={`chunk-retry-${entry.seq}`}
+                    />
+                  </View>
+                ) : null}
+              </Ledger.Row>
+            );
+          })}
+        </Ledger>
+      )}
     </View>
   );
 }
