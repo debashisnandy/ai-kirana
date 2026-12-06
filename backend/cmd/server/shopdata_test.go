@@ -154,7 +154,7 @@ func TestChat_StoreUnlockedDuringModelCall(t *testing.T) {
 	app, api, _ := newFakeBackedApp(t)
 	b := blockingLLM{entered: make(chan struct{}), release: make(chan struct{})}
 	app.LLM = b
-	tok, _ := auth.Sign(auth.Claims{Sub: "u1", ShopID: "shop-1"})
+	tok, _ := auth.Sign(auth.Claims{Sub: "user-1", ShopID: "shop-1"})
 	done := make(chan map[string]any)
 	go func() {
 		done <- gql(t, api.URL, tok, `mutation{ sendChatMessage(shopId: "shop-1", message: "hi"){ content citedSessionIds } }`, nil)
@@ -178,7 +178,7 @@ func TestChat_StoreUnlockedDuringModelCall(t *testing.T) {
 
 func TestTriggerProcessing_Validation(t *testing.T) {
 	app, api, _ := newFakeBackedApp(t)
-	tok, _ := auth.Sign(auth.Claims{Sub: "u1", ShopID: "shop-1"})
+	tok, _ := auth.Sign(auth.Claims{Sub: "user-1", ShopID: "shop-1"})
 	jobs := len(app.S.Jobs)
 	for _, d := range []string{"2026-13-01", "yesterday", "2026-12-04T00:00:00Z"} {
 		out := gql(t, api.URL, tok, `mutation($d: String){ triggerProcessing(shopId: "shop-1", date: $d){ state } }`, map[string]any{"d": d})
@@ -186,8 +186,10 @@ func TestTriggerProcessing_Validation(t *testing.T) {
 			t.Errorf("%q: %v", d, out)
 		}
 	}
+	// A validly signed token for a shop that does not exist is no session at all (stricter
+	// than the NOT_FOUND it got before tokens were checked against live accounts).
 	ghost, _ := auth.Sign(auth.Claims{Sub: "u9", ShopID: "shop-9"})
-	if out := gql(t, api.URL, ghost, `mutation{ triggerProcessing(shopId: "shop-9", date: "2026-12-04"){ state } }`, nil); errCode(out) != "NOT_FOUND" {
+	if out := gql(t, api.URL, ghost, `mutation{ triggerProcessing(shopId: "shop-9", date: "2026-12-04"){ state } }`, nil); errCode(out) != "UNAUTHENTICATED" {
 		t.Errorf("unknown shop: %v", out)
 	}
 	if len(app.S.Jobs) != jobs {
@@ -197,7 +199,7 @@ func TestTriggerProcessing_Validation(t *testing.T) {
 
 func TestUpdateShopSettings_RejectsBadTimezone(t *testing.T) {
 	app, api, _ := newFakeBackedApp(t)
-	tok, _ := auth.Sign(auth.Claims{Sub: "u1", ShopID: "shop-1"})
+	tok, _ := auth.Sign(auth.Claims{Sub: "user-1", ShopID: "shop-1"})
 	before := app.S.Shops["shop-1"].Timezone
 	for _, tz := range []string{"Mars/Base", "Local", "../etc/passwd"} {
 		out := gql(t, api.URL, tok, `mutation($tz: String){ updateShopSettings(shopId: "shop-1", input: {timezone: $tz}){ timezone } }`, map[string]any{"tz": tz})
@@ -228,7 +230,7 @@ func TestHealthz_PreflightHasNoBody(t *testing.T) {
 // Uploads get the shop-local day of startedAt.
 func TestUpload_ChunkDateIsShopLocal(t *testing.T) {
 	app, api, _ := newFakeBackedApp(t)
-	tok, _ := auth.Sign(auth.Claims{Sub: "u1", ShopID: "shop-1"})
+	tok, _ := auth.Sign(auth.Claims{Sub: "user-1", ShopID: "shop-1"})
 	f := chunkFields("1", []byte("audio"))
 	f["startedAt"] = "2026-12-03T19:30:00Z" // 01:00 IST on 4 Dec
 	if code := upload(t, api.URL, tok, f, []byte("audio")); code != 201 {

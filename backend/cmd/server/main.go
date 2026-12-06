@@ -354,6 +354,9 @@ func gqlErr(w http.ResponseWriter, msg, code string) {
 	jw(w, 200, map[string]any{"errors": []any{map[string]any{"message": msg, "extensions": map[string]any{"code": code}}}})
 }
 
+// auth returns the session of the request's bearer token, or nil. A token is a session only
+// while its account is live: signature and expiry alone are not enough, because a token
+// outlives a removed agent account or a deleted shop or user by up to its full lifetime.
 func (a *App) auth(r *http.Request) *auth.Claims {
 	h := r.Header.Get("Authorization")
 	if !strings.HasPrefix(h, "Bearer ") {
@@ -363,7 +366,31 @@ func (a *App) auth(r *http.Request) *auth.Claims {
 	if e != nil {
 		return nil
 	}
+	a.S.Mu.RLock()
+	defer a.S.Mu.RUnlock()
+	if !accountLive(a.S, c) {
+		return nil
+	}
 	return c
+}
+
+// accountLive reports whether the token's user still exists, still belongs to the token's
+// shop with the token's role, and that shop still exists. Caller holds S.Mu (read is enough).
+func accountLive(s *store.MemStore, c *auth.Claims) bool {
+	if c.Sub == "" || s.ShopByID(c.ShopID) == nil {
+		return false
+	}
+	for _, u := range s.Users {
+		if u.ID != c.Sub {
+			continue
+		}
+		role := u.Role
+		if role == "" {
+			role = auth.RoleOwner
+		}
+		return u.ShopID == c.ShopID && role == c.EffectiveRole()
+	}
+	return false
 }
 
 func (a *App) upload(w http.ResponseWriter, r *http.Request) {

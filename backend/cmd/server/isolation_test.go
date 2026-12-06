@@ -20,10 +20,12 @@ func twoShopApp(t *testing.T) (*httptest.Server, string, string) {
 	t.Helper()
 	app, api, _ := newFakeBackedApp(t)
 	app.S.Shops["shop-2"] = &store.Shop{ID: "shop-2", Name: "Other", CreatedAt: time.Now()}
+	// Tokens are sessions only for live accounts: shop-2 needs its owner (shop-1's is seeded).
+	app.S.Users["u2"] = &store.User{ID: "user-2", Email: "owner2@x", ShopID: "shop-2", Role: auth.RoleOwner}
 	app.S.Khata["k1"] = &store.Khata{ID: "k1", ShopID: "shop-1", CustomerName: "A", Type: "CREDIT", NeedsReview: true}
 	app.S.Khata["k2"] = &store.Khata{ID: "k2", ShopID: "shop-2", CustomerName: "B", Type: "CREDIT", NeedsReview: true}
-	t1, _ := auth.Sign(auth.Claims{Sub: "u1", ShopID: "shop-1"})
-	t2, _ := auth.Sign(auth.Claims{Sub: "u2", ShopID: "shop-2"})
+	t1, _ := auth.Sign(auth.Claims{Sub: "user-1", ShopID: "shop-1"})
+	t2, _ := auth.Sign(auth.Claims{Sub: "user-2", ShopID: "shop-2"})
 	return api, t1, t2
 }
 

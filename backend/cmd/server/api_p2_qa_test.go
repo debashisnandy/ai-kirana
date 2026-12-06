@@ -79,7 +79,9 @@ func TestQA_P2_GQL_N02_MissingDate(t *testing.T) {
 	p2NoJob(t, e, snap, "missing date")
 }
 
-// P2-GQL-N03: wrong shop → FORBIDDEN; unknown shop → NOT_FOUND; no shopId → own shop.
+// P2-GQL-N03: wrong shop → FORBIDDEN; unknown shop → UNAUTHENTICATED (a token for a shop that
+// does not exist is no session; was NOT_FOUND before tokens were checked against live
+// accounts); no shopId → own shop.
 func TestQA_P2_GQL_N03_ShopChecks(t *testing.T) {
 	e := p2FakeApp(t)
 	if out := p2Mut(t, e.Base, `mutation{ triggerProcessing(shopId:"shop-x", date:"2026-12-05"){ id } }`, nil); qaCode(out) != "FORBIDDEN" {
@@ -89,7 +91,7 @@ func TestQA_P2_GQL_N03_ShopChecks(t *testing.T) {
 	e.App.S.Mu.Lock()
 	jobs, sessions := len(e.App.S.Jobs), len(e.App.S.Sessions)
 	e.App.S.Mu.Unlock()
-	if qaCode(out) != "NOT_FOUND" || jobs != 0 || sessions != 0 {
+	if qaCode(out) != "UNAUTHENTICATED" || jobs != 0 || sessions != 0 {
 		t.Errorf("(b) %v jobs %d sessions %d", out, jobs, sessions)
 	}
 	if out := p2Mut(t, e.Base, `mutation{ triggerProcessing(date:"2026-12-05"){ state } }`, nil); dig(out, "data", "triggerProcessing", "state") != "DONE" || p2Job(e.App, "shop-1", p2Day) == nil {
