@@ -1249,10 +1249,10 @@ func geminiBackend(g config.Gemini) string {
 }
 
 // Routes returns the HTTP handler of the API (contract: docs/api-contract.md "Prototype v1").
-// /healthz reports mock=true when either provider is the offline Mock, so clients can show it.
+// Both health routes report mock=true when either provider is the offline Mock.
 func (a *App) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+	health := func(w http.ResponseWriter, r *http.Request) {
 		if cors(w, r) { // preflight: 204, no body (D-24)
 			return
 		}
@@ -1261,7 +1261,10 @@ func (a *App) Routes() *http.ServeMux {
 			backend = "mock"
 		}
 		jw(w, 200, map[string]any{"status": "ok", "mock": a.STT.IsMock() || a.LLM.IsMock(), "gemini": backend})
-	})
+	}
+	// Cloud Run reserves some public paths ending in z. Container probes still use /healthz.
+	mux.HandleFunc("/health", health)
+	mux.HandleFunc("/healthz", health)
 	mux.HandleFunc("/api/upload/chunk", a.upload)
 	mux.HandleFunc("/graphql", a.graphql)
 	return mux

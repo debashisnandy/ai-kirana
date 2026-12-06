@@ -561,7 +561,7 @@ Google OAuth web client id from U4.
 
 **Do not.** Use `AUTO_APPROVE`; reuse any local password; change source except agreed fixes.
 
-**Done when.** `smoke.sh` passes on Cloud Run; `/healthz` → `mock:false, gemini:"google"`; the
+**Done when.** `smoke.sh` passes on Cloud Run; public `/health` → `mock:false, gemini:"google"`; the
 user signs up with Google on the cloud dashboard (U7) and sees an empty shop; data survives a new
 revision.
 

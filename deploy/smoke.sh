@@ -9,9 +9,9 @@
 #   SMOKE_EMAIL=... SMOKE_SHOP=... SMOKE_PASSWORD=... deploy/smoke.sh
 #
 # Checks (read-only: no upload, no approval, nothing written to the shop data):
-#   1. API /healthz answers ok, with the expected Gemini mode (google in the cloud, ADR-036:
+#   1. API /health answers ok, with the expected Gemini mode (google in the cloud, ADR-036:
 #      never the offline mock).
-#   2. Web /healthz and / answer (skipped when WEB_URL is empty).
+#   2. Web /health and / answer (skipped when WEB_URL is empty).
 #   3. GraphQL without a token is refused (UNAUTHENTICATED); bad Identity Platform tokens and the
 #      pre-v3 published demo login are refused (no default account).
 #   4. The agent's login works, its shop's dues can be read, another shop is FORBIDDEN and a
@@ -100,14 +100,14 @@ err_code() { json '(b.get("errors") or [{}])[0].get("extensions", {}).get("code"
 
 # --- 1. API health ---
 : >"$TMP/headers"
-code="$(http GET "$API_URL/healthz")"
+code="$(http GET "$API_URL/health")"
 status="$(json 'b.get("status")')"
 gemini="$(json 'b.get("gemini")')"
 mock="$(json 'b.get("mock")')"
 if [[ "$code" == 200 && "$status" == ok ]]; then
-  pass "api /healthz ok"
+  pass "api /health ok"
 else
-  fail "api /healthz (HTTP $code)"
+  fail "api /health (HTTP $code)"
 fi
 if [[ "$mock" == true ]]; then
   fail "api runs the offline mock (ADR-036: never in a deployment)"
@@ -120,8 +120,8 @@ fi
 # --- 2. Web ---
 if [[ -n "$WEB_URL" ]]; then
   : >"$TMP/headers"
-  code="$(http GET "$WEB_URL/healthz")"
-  if [[ "$code" == 200 ]]; then pass "web /healthz ok"; else fail "web /healthz (HTTP $code)"; fi
+  code="$(http GET "$WEB_URL/health")"
+  if [[ "$code" == 200 ]]; then pass "web /health ok"; else fail "web /health (HTTP $code)"; fi
   code="$(http GET "$WEB_URL/")"
   if [[ "$code" == 200 ]] && grep -qi '<html' "$TMP/body"; then
     pass "web / serves the dashboard"

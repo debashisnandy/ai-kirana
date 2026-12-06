@@ -177,7 +177,7 @@ func p2Do(t *testing.T, method, url, tok string) (*http.Response, []byte) {
 // P2-HZ-D01: CORS preflight: 204, no body, no JSON content type (D-24).
 func TestQA_P2_HZ_D01_Preflight(t *testing.T) {
 	e := p2FakeApp(t)
-	for _, p := range []string{"/healthz", "/graphql", "/api/upload/chunk"} {
+	for _, p := range []string{"/health", "/healthz", "/graphql", "/api/upload/chunk"} {
 		resp, body := p2Do(t, "OPTIONS", e.Base+p, "")
 		if resp.StatusCode != 204 || len(body) != 0 || strings.Contains(resp.Header.Get("Content-Type"), "json") {
 			t.Errorf("%s: %d body %q type %q", p, resp.StatusCode, body, resp.Header.Get("Content-Type"))
@@ -191,13 +191,15 @@ func TestQA_P2_HZ_D01_Preflight(t *testing.T) {
 	}
 }
 
-// P2-HZ-N01: /healthz never asks for auth; HEAD has no body.
+// P2-HZ-N01: both health routes allow anonymous requests; HEAD has no body.
 func TestQA_P2_HZ_N01_NoAuth(t *testing.T) {
 	e := p2FakeApp(t)
-	for _, m := range []string{"GET", "POST", "HEAD"} {
-		resp, body := p2Do(t, m, e.Base+"/healthz", "Bearer garbage")
-		if resp.StatusCode != 200 || (m == "HEAD") != (len(body) == 0) {
-			t.Errorf("%s: %d body %q", m, resp.StatusCode, body)
+	for _, path := range []string{"/health", "/healthz"} {
+		for _, m := range []string{"GET", "POST", "HEAD"} {
+			resp, body := p2Do(t, m, e.Base+path, "Bearer garbage")
+			if resp.StatusCode != 200 || (m == "HEAD") != (len(body) == 0) {
+				t.Errorf("%s %s: %d body %q", m, path, resp.StatusCode, body)
+			}
 		}
 	}
 }
