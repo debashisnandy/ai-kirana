@@ -134,3 +134,24 @@ that choice for the cloud deployment.
 The judge shop `shop-c57d64faaf61` holds the **run 4** records for 2–5 Dec, all **pending approval**. Each
 day's last run replaces its unreviewed records. The shop also holds the four uploaded clips. The Today view (6 Dec) is empty. The P13 demo reset (`docs/demo-runbook.md`) has to
 decide whether to keep them.
+
+---
+
+## v4 pipeline (P18): timed native-script transcription + line labelling
+
+Measured on 6 Dec 2026 in `build-with-gemini-516904` / `asia-south1` via `GOOGLE_CLOUD_PROJECT=build-with-gemini-516904 go test -tags=live -run TestLive_P18 -v -count=1 ./cmd/transcript-service`.
+
+- **Architecture note (operator decision, 6 Dec 2026):** The external Google AI Studio Decisions API (`gemini-decision-1`) returned HTTP `402 payment_required` (AI Studio prepay wallet separate from GCP billing). Per the operator's decision, P18 dropped the Decisions API and uses **Vertex AI `gemini-3.5-flash-lite` in `asia-south1`** directly on masked text (`internal/mask`), keeping 100% of audio and transcript processing inside Mumbai while enforcing the `0.80` `NOT_BUSINESS` probability threshold.
+- **Audio transcription:** `stt.Gemini.TranscribeTimed` (`gemini-3.5-flash`, `asia-south1`) using the P11 native-script & digit rules plus `start_sec`/`end_sec` and line IDs `L0001`….
+- **Hard gate result:** **Passed twice in a row (Run 1 and Run 2, 8/8 clip-runs, 36/36 lines).** Every clip produced native Devanagari or Bengali script with digits and timestamps, and **0 lines carrying an expected record from `audio-sample/expected.md` were labelled `NOT_BUSINESS`**.
+
+| Clip | Line | Run 1 label (`p_nb`) | Run 2 label (`p_nb`) | Masked excerpt (Run 1) |
+|---|---|---|---|---|
+| `hindi-sample-00.mp3` | L0001–L0005 (all 5 lines) | `BUSINESS` (`0.00`) | `BUSINESS` (`0.00`) | `[CUSTOMER_1] का 50 पैसा पेंडिंग है`, `[CUSTOMER_1] ने आज 100 रुपए का पेमेंट किया है`, `मेथी का स्टॉक…`, `पेप्सोडेंट का नया स्टॉक…`, `[CUSTOMER_1] का 100 रुपया पेंडिंग है` |
+| `hindi-sample-01.mp3` | L0001 (greeting + "what do you need?") | `BUSINESS` (`0.20`) | `BUSINESS` (`0.10`) | `और [CUSTOMER_1], बताइए क्या चल रहा है? घर पे सब ठीक-ठाक? आज बोलिए क्या चाहिए?` |
+| `hindi-sample-01.mp3` | L0002–L0004 (records) | `BUSINESS` (`0.00`) | `BUSINESS` (`0.00`) | `100 रुपए [CUSTOMER_1] के आज मिल गए`, `[CUSTOMER_1] के 300 रुपए बाकी हैं`, `कल का टूथपेस्ट का स्टॉक खराब आया है` |
+| `bengali-sample-00.mp3` | L0001–L0005 (all 5 lines) | `BUSINESS` (`0.00`) | `BUSINESS` (`0.00`) | `[CUSTOMER_1]ের 500 টাকা বাকি`, `[CUSTOMER_1] 40 টাকা…`, `[CUSTOMER_1] 50 টাকা…`, `পাশের ফ্ল্যাটের [CUSTOMER_1] 30 টাকার টুথপেস্ট নিল`, `পেপসোডেন্টের স্টকটা শেষ হয়ে গেল আজকে` |
+| `bengali-sample-01.mp3` | L0001–L0003 (records) | `BUSINESS` (`0.00`) | `BUSINESS` (`0.00`) | `[CUSTOMER_1] আজকে 500 টাকা দিয়ে গেল`, `[CUSTOMER_1] বলেছে 300 টাকা দুদিন পর দেবে`, `এবারে নুনটা ভালো আসেনি, damaged এসেছে` |
+| `bengali-sample-01.mp3` | L0004 (greeting Ramesh kaka) | `NOT_SURE` (`0.85`) | `NOT_SURE` (`0.85`) | `আরে [CUSTOMER_1] তুমি কেমন আছো? বাড়িতে সব ঠিকঠাক চলছে তো?` |
+
+Every expected business record scored `BUSINESS` (`p_nb = 0.00`) in both runs; the pure personal greeting in `bengali-sample-01` scored `NOT_SURE` (`p_nb = 0.85`) and was safely kept.

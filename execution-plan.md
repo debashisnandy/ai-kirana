@@ -66,7 +66,7 @@ is removed. The target layout is in the GKE track introduction (§6, after P10).
 | P15 Contract v4, SQL schema, shared packages | ✅ Done — packages, schema with forced RLS, 40 contract examples; backend race suite and Postgres/Pub/Sub/GCS integration green. **Open: your review of the v4 contract** (freezes it) | [p15-dev.md](p15-dev.md) |
 | P16 Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy | ✅ Done — applied live in `asia-south1` under U10 (270 added, 2 Identity Platform updates, 0 Cloud Run changes); U9 Decisions key version 1 in Secret Manager; real `sslip.io` hosts written; KEDA Ready (3/3), `record-service` IAM auth `SELECT 1` to `galla-pg`, Pub/Sub 5-attempt DLQ verified, `deploy/check.sh` green | [p16-dev.md](p16-dev.md), [first-deploy.md](first-deploy.md) |
 | P17 record-service, Cloud SQL data, migration, DLQ | ✅ Done — `internal/evidence`, `internal/match`, `cmd/record-service`, `cmd/migrate`, `cmd/dlq-handler`; Go 1.22 race suite (24/24) + Postgres/Pub/Sub/GCS integration + all 10 P15 internal contract examples (`i01`–`i10`) + distroless builds green; live `store.json` dry-run: `shops=1 users=1 shop_members=1 devices=2` | [p17-dev.md](p17-dev.md), [first-deploy.md](first-deploy.md) |
-| P18 voice-service + transcript-service (cleanup, Decisions API) | ⏳ Not started; live part needs U9 | — |
+| P18 voice-service + transcript-service (cleanup, line labelling) | ✅ Done — `internal/audio`, `internal/mask`, `internal/stt/timed.go`, `cmd/voice-service`, `cmd/transcript-service` (Vertex AI `gemini-3.5-flash-lite` in `asia-south1`, Decisions API dropped per operator decision); Go 1.22 race suite (28/28), `service-media` builds, and live 4-clip gate ×2 (0/36 false redactions) green | [p18-dev.md](p18-dev.md), [docs/accuracy.md](docs/accuracy.md) |
 | P19 analysis-service | ⏳ Not started | — |
 | P20 api-gateway | ⏳ Not started | — |
 | P21 Clients: dashboard, mobile, agent, scripts | ⏳ Not started | — |
@@ -1035,9 +1035,10 @@ analysis in **one SQL transaction**, runs the owner's decisions, and computes th
 
 ### P18 — voice-service and transcript-service (audio cleanup, transcription, Decisions API labels)
 
-**Status: ⏳ Not started.**
-
-**Lane B · Depends on:** P15, U9 (Decisions API key) · **Blocks:** P22 · **Effort:** about 10 agent-hours · **Branch:** `p18-voice-transcript`
+**Status: ✅ Done (6 Dec 2026).** Branch `p18-voice-transcript`.
+- **Architecture update (operator decision):** dropped external AI Studio Decisions API (`402 payment_required`) and switched line classification directly to Vertex AI `gemini-3.5-flash-lite` in `asia-south1` (100% Mumbai residency, PII still masked before labelling, `0.80` `NOT_BUSINESS` threshold kept).
+- **Built:** `internal/audio`, `internal/mask`, `internal/stt/timed.go`, `cmd/voice-service`, `cmd/transcript-service`.
+- **Verified:** Go 1.22 Docker `backend-test` (28/28 packages, `-race`) green; `service-media` Docker builds succeed for both services; live 4-clip gate passed twice in a row (8/8 clip-runs, native script, 0 expected-record lines labelled `NOT_BUSINESS`). Measured labels added to [docs/accuracy.md](docs/accuracy.md). Hand-off: [p18-dev.md](p18-dev.md), [first-deploy.md](first-deploy.md).
 
 **Goal.** Audio becomes a native-script transcript with line IDs and times. Personal talk is labelled by the Decisions API on
 masked text and removed line by line, together with its audio.
