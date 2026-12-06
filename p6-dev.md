@@ -65,3 +65,24 @@ Mutation check: removing the agent mutation guard or the upload guard in `main.g
 
 - P7/P8 (dashboard, mobile): replace password login with "Continue with Google" → `signInWithGoogle`, and on `NEEDS_REGISTRATION` show the register-shop form → `registerShop`. Locally use the emulator (`http://localhost:9099`, project `demo-galla`).
 - Cloud: set `AGENT_*` on Cloud Run from Secret Manager (`galla-agent-password`), `IDENTITY_PROJECT_ID=build-with-gemini-516904`; never set `IDENTITY_EMULATOR_HOST` there (start-up refuses it).
+
+## Follow-up: sessions end with the account (branch `p6-session-check`, 6 Dec 2026)
+
+Found during P7: the backend checked a token's signature and expiry only, so a token for a removed
+agent account or a deleted user/shop kept working for up to 7 days (an old `shop-1` token still
+opened the dashboard). Now `App.auth` also requires the token's user to exist, to belong to the
+token's shop with the token's role, and that shop to exist (`accountLive`, under the store's read
+lock). Contract §11.2 rule 11 documents it.
+
+- New test `TestV3_TokenNeedsLiveAccount`: agent removed, agent moved, owner deleted, shop deleted,
+  role changed → GraphQL `UNAUTHENTICATED` and upload 401; signing in again with a stale token
+  attached still works. All five revocation cases fail without the fix.
+- Re-pointed fixtures (they signed tokens for users that never existed): `isolation_test.go` (adds
+  shop-2's owner, tokens for `user-1`/`user-2`), `shopdata_test.go` (`u1` → `user-1`).
+  Two expectations became stricter: a token for a shop that does not exist now gets
+  `UNAUTHENTICATED` instead of `NOT_FOUND` (`TestTriggerProcessing_Validation`,
+  `TestQA_P2_GQL_N03_ShopChecks` (b)); still no job or session is created.
+- Gate: `docker compose --profile test run --build --rm backend-test` all packages pass; `gofmt -l`
+  empty; `go vet` clean.
+- Not covered: changing the agent password (`AGENT_PASSWORD`) does not end the agent's existing
+  sessions (same user id). Remove the agent account (unset `AGENT_*`, restart) to revoke at once.

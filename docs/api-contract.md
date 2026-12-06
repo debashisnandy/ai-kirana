@@ -663,6 +663,7 @@ The machine-readable contract is [`backend/internal/contract/examples/`](../back
 8. **Shop isolation.** A token may only address its own shop: another `shopId` returns `FORBIDDEN`; a record id that belongs to another shop returns `NOT_FOUND` (its existence is not revealed).
 9. **Errors.** GraphQL errors return `{"errors":[{"message", "extensions":{"code"}}]}` with codes `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `BAD_USER_INPUT`, `UNAVAILABLE` (assistant/model temporarily down).
 10. **Accounts (v3, 6 Dec 2026).** There is no default or seeded account. Shop owners sign in with Google (14): a known owner gets `SIGNED_IN` and a session; a new person gets `NEEDS_REGISTRATION` and nothing is created until `registerShop` (15), which creates one shop per Google account. `login` (02) works only for accounts with a password: the agent's service account, configured by `AGENT_EMAIL`/`AGENT_PASSWORD`/`AGENT_SHOP_ID`. Its token has the role `AGENT`: read-only queries for its shop; every mutation and upload → `FORBIDDEN`. Details: execution-plan v3 §3.
+11. **Sessions end with the account (v3 follow-up, 6 Dec 2026).** A token is accepted only while its user still exists, still belongs to the token's shop with the token's role, and that shop exists. Removing the agent account (unsetting `AGENT_*`), deleting a user or a shop, or moving a user to another shop ends its sessions at once: GraphQL `UNAUTHENTICATED`, REST 401. Clients treat that as logged out. Public calls (`login`, 14, 15) ignore a stale token sent with them.
 
 ### 11.3 Local test backend
 

@@ -324,3 +324,89 @@ func TestV3_ParseRegisterInput(t *testing.T) {
 		t.Fatalf("error must name fields, not values: %v", err)
 	}
 }
+
+// Protects: a signed, unexpired token is a session only while its account is live. A removed
+// agent account, a deleted user or shop, a user moved to another shop and a changed role all
+// end the session at once (GraphQL UNAUTHENTICATED, REST 401), not when the token expires.
+func TestV3_TokenNeedsLiveAccount(t *testing.T) {
+	ownerToken := func(t *testing.T, base string) string {
+		t.Helper()
+		out := gql(t, base, "", qSignIn, map[string]any{"idToken": testSigner.IDToken(testOwnerUID, testOwnerEmail, "Mondal")})
+		tok, _ := dig(out, "data", "signInWithGoogle", "auth", "token").(string)
+		if tok == "" {
+			t.Fatalf("owner sign-in: %v", out)
+		}
+		return tok
+	}
+	agentToken := func(t *testing.T, base string) string {
+		t.Helper()
+		out := gql(t, base, "", qLogin, map[string]any{"email": testAgentEmail, "password": testAgentPassword})
+		tok, _ := dig(out, "data", "login", "token").(string)
+		if tok == "" {
+			t.Fatalf("agent login: %v", out)
+		}
+		return tok
+	}
+	const read = `query { needsReview(shopId: "shop-1") { id } }`
+	ownerUser := func(app *App) *store.User {
+		for _, u := range app.S.Users {
+			if u.ID == "user-1" {
+				return u
+			}
+		}
+		t.Fatal("seeded owner missing")
+		return nil
+	}
+
+	cases := []struct {
+		name   string
+		token  func(*testing.T, string) string
+		change func(*App)
+	}{
+		{"agent account removed (revoked)", agentToken, func(a *App) { EnsureAgent(a.S, config.Agent{}) }},
+		{"agent moved to another shop", agentToken, func(a *App) {
+			a.S.Shops["shop-2"] = &store.Shop{ID: "shop-2", Name: "Other", CreatedAt: time.Now()}
+			a.S.Users[agentUserKey].ShopID = "shop-2"
+		}},
+		{"owner user deleted", ownerToken, func(a *App) {
+			for k, u := range a.S.Users {
+				if u.ID == "user-1" {
+					delete(a.S.Users, k)
+				}
+			}
+		}},
+		{"shop deleted", ownerToken, func(a *App) { delete(a.S.Shops, "shop-1") }},
+		{"owner's role changed", ownerToken, func(a *App) { ownerUser(a).Role = auth.RoleAgent }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			app, base := acctApp(t)
+			tok := c.token(t, base)
+			if out := gql(t, base, tok, read, nil); out["errors"] != nil {
+				t.Fatalf("live account refused: %v", out)
+			}
+			app.S.Mu.Lock()
+			c.change(app)
+			app.S.Mu.Unlock()
+			if out := gql(t, base, tok, read, nil); qaCode(out) != "UNAUTHENTICATED" || out["data"] != nil {
+				t.Errorf("graphql after change: %v", out)
+			}
+			if code := upload(t, base, tok, chunkFields("0", []byte("a")), []byte("a")); code != 401 {
+				t.Errorf("upload after change: %d, want 401", code)
+			}
+		})
+	}
+
+	// A stale token sent along with a public call does not get in the way of signing in again.
+	t.Run("sign-in works with a stale token attached", func(t *testing.T) {
+		app, base := acctApp(t)
+		tok := agentToken(t, base)
+		app.S.Mu.Lock()
+		EnsureAgent(app.S, config.Agent{})
+		app.S.Mu.Unlock()
+		out := gql(t, base, tok, qSignIn, map[string]any{"idToken": testSigner.IDToken(testOwnerUID, testOwnerEmail, "Mondal")})
+		if dig(out, "data", "signInWithGoogle", "status") != "SIGNED_IN" {
+			t.Fatalf("sign-in with stale token header: %v", out)
+		}
+	})
+}
