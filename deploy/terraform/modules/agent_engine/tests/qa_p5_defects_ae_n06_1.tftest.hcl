@@ -10,14 +10,14 @@ variables {
   archive_path          = ".build/test-agent-source.tar.gz"
   service_account_email = "galla-agent@galla-demo-123.iam.gserviceaccount.com"
   password_secret_id    = "galla-agent-password"
-  env                   = { GALLA_API_URL = "https://galla-api-123456789.asia-south1.run.app", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1", GALLA_AGENT_MODEL = "gemini-3.5-flash" }
+  env                   = { GALLA_API_URL = "https://galla-api-123456789.asia-south1.run.app", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1", GALLA_AGENT_MODEL = "gemini-3.5-flash" }
 }
 
 # P5-AE-N06 [D-98]: port refused by config.load: https://h:0
 run "ae_n06_1" {
   command = plan
   variables {
-    env = { GALLA_API_URL = "https://h:0", GALLA_API_EMAIL = "owner@mondal.store", GALLA_SHOP_ID = "shop-1" }
+    env = { GALLA_API_URL = "https://h:0", GALLA_API_EMAIL = "agent@example.test", GALLA_SHOP_ID = "shop-1" }
   }
   expect_failures = [var.env]
 }

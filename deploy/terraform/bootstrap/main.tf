@@ -8,11 +8,13 @@ locals {
   # Services used by envs/demo, Cloud Build, Agent Engine and Gemini Enterprise.
   services = toset([
     "aiplatform.googleapis.com",           # Gemini models, Agent Engine
+    "apikeys.googleapis.com",              # browser key of the sign-in SDK (identity_platform)
     "artifactregistry.googleapis.com",     # container images
     "cloudbuild.googleapis.com",           # image build (cloudbuild.yaml)
     "cloudresourcemanager.googleapis.com", # project IAM bindings
     "discoveryengine.googleapis.com",      # Gemini Enterprise agent registration
     "iam.googleapis.com",                  # service accounts
+    "identitytoolkit.googleapis.com",      # Identity Platform: owners' Google sign-in (v3 §3.5)
     "run.googleapis.com",                  # galla-api, galla-web
     "secretmanager.googleapis.com",        # JWT secret, agent password
     "storage.googleapis.com",              # data bucket, state bucket

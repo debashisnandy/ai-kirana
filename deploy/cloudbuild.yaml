@@ -1,7 +1,7 @@
 # Cloud Build (make cloud-up step 3): test -> build -> push, from the repo root.
 #
 #   gcloud builds submit . --config deploy/cloudbuild.yaml \
-#     --substitutions=_REGION=asia-south1,_REPO=galla,_TAG=<commit>,_API_URL=https://galla-api-<number>.asia-south1.run.app \
+#     --substitutions=_REGION=asia-south1,_REPO=galla,_TAG=<commit>,_API_URL=https://galla-api-<number>.asia-south1.run.app,_FIREBASE_API_KEY=<key>,_FIREBASE_AUTH_DOMAIN=<project>.firebaseapp.com \
 #     --service-account=<build service account id>
 #
 # The tests are the same Docker "test" targets as `docker compose --profile test` (one source of
@@ -14,6 +14,9 @@ substitutions:
   _REPO: galla
   _TAG: ""
   _API_URL: ""
+  # Google sign-in of the dashboard (Terraform outputs firebase_api_key, firebase_auth_domain).
+  _FIREBASE_API_KEY: ""
+  _FIREBASE_AUTH_DOMAIN: ""
 
 options:
   # Required with a user-managed build service account.
@@ -35,6 +38,8 @@ steps:
       - GALLA_TAG=${_TAG}
       - GALLA_API_URL=${_API_URL}
       - GALLA_REGION=${_REGION}
+      - GALLA_FIREBASE_API_KEY=${_FIREBASE_API_KEY}
+      - GALLA_FIREBASE_AUTH_DOMAIN=${_FIREBASE_AUTH_DOMAIN}
     args:
       - -c
       - |
@@ -42,10 +47,14 @@ steps:
         tag="$${GALLA_TAG}"
         api_url="$${GALLA_API_URL}"
         region="$${GALLA_REGION}"
+        fb_key="$${GALLA_FIREBASE_API_KEY}"
+        fb_domain="$${GALLA_FIREBASE_AUTH_DOMAIN}"
         nl=$$'\n'
         [[ "$$tag" != *"$$nl"* && "$$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$$ && "$${tag,,}" != "latest" ]] || { echo "_TAG must be a commit tag (not empty, not latest)"; exit 1; }
         [[ "$$api_url" != *"$$nl"* && "$$api_url" =~ ^https://[A-Za-z0-9.-]+$$ ]] || { echo "_API_URL must be https://host (the galla-api URL)"; exit 1; }
         [[ "$$region" != *"$$nl"* && "$$region" =~ ^[a-z]+-[a-z]+[0-9]+$$ ]] || { echo "_REGION must be a region id such as asia-south1"; exit 1; }
+        [[ "$$fb_key" != *"$$nl"* && "$$fb_key" =~ ^[A-Za-z0-9_-]{20,100}$$ ]] || { echo "_FIREBASE_API_KEY must be the sign-in browser key (terraform output firebase_api_key)"; exit 1; }
+        [[ "$$fb_domain" != *"$$nl"* && "$$fb_domain" =~ ^[a-z0-9][a-z0-9.-]*\.firebaseapp\.com$$ ]] || { echo "_FIREBASE_AUTH_DOMAIN must be <project>.firebaseapp.com"; exit 1; }
         echo "substitutions ok: tag $$tag, region $$region"
 
   # --- tests (parallel) ---
@@ -81,6 +90,12 @@ steps:
       - build
       - --build-arg
       - VITE_API_BASE_URL=${_API_URL}
+      - --build-arg
+      - VITE_FIREBASE_API_KEY=${_FIREBASE_API_KEY}
+      - --build-arg
+      - VITE_FIREBASE_AUTH_DOMAIN=${_FIREBASE_AUTH_DOMAIN}
+      - --build-arg
+      - VITE_FIREBASE_PROJECT_ID=$PROJECT_ID
       - -t
       - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/galla-web:${_TAG}"
       - frontend

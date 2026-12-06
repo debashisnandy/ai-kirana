@@ -116,9 +116,8 @@ variable "agent_model" {
 }
 
 variable "agent_email" {
-  description = "Service login of the agent to the API, e.g. owner@mondal.store (demo seed until Lane A adds an agent account)."
+  description = "Email of the agent's read-only service account in the API, e.g. agent@galla.app. No default: there is no default account (v3)."
   type        = string
-  default     = "owner@mondal.store"
 
   validation {
     condition     = can(regex("^[^@\\s]+@[^@\\s]+$", var.agent_email))
@@ -131,20 +130,21 @@ variable "agent_password" {
   type        = string
   sensitive   = true
 
+  # Same minimum as the backend's AGENT_PASSWORD (v3 P6).
   validation {
-    condition     = length(var.agent_password) >= 8 && trimspace(var.agent_password) == var.agent_password
-    error_message = "agent_password: at least 8 characters, no leading or trailing spaces."
+    condition     = length(var.agent_password) >= 20 && trimspace(var.agent_password) == var.agent_password
+    error_message = "agent_password: at least 20 characters, no leading or trailing spaces."
   }
 }
 
 variable "shop_id" {
-  description = "Shop the agent answers for, e.g. shop-1."
+  description = "Shop the agent answers for, e.g. shop-84ca420b4596 (from the owner's Settings after Google sign-up). Empty: no agent account, no Agent Engine, no registration."
   type        = string
-  default     = "shop-1"
+  default     = ""
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9_-]{1,64}$", var.shop_id))
-    error_message = "shop_id: letters, digits, '-' or '_' (same rule as the agent's config)."
+    condition     = var.shop_id == "" || can(regex("^[A-Za-z0-9_-]{1,64}$", var.shop_id))
+    error_message = "shop_id: letters, digits, '-' or '_' (same rule as the agent's config), or empty."
   }
 }
 
@@ -180,4 +180,17 @@ variable "python" {
     condition     = can(regex("^[A-Za-z0-9_./-]+$", var.python))
     error_message = "python: a command or path (letters, digits, '_', '.', '/', '-')."
   }
+}
+
+variable "google_oauth_client_id" {
+  description = "OAuth web client id for Google sign-in (execution-plan §5 U4), e.g. 1234-abc.apps.googleusercontent.com. Empty: Identity Platform without the Google provider yet."
+  type        = string
+  default     = ""
+}
+
+variable "google_oauth_client_secret" {
+  description = "Secret of that OAuth client. Pass as TF_VAR_google_oauth_client_secret; never in terraform.tfvars."
+  type        = string
+  default     = ""
+  sensitive   = true
 }

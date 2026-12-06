@@ -22,12 +22,16 @@ deploy/
 | `artifact_registry` | Docker repository `galla` in `asia-south1`; push only for `galla-build`; private bucket `<project>-galla-build` for uploaded sources, readable only by `galla-build` | Cloud Build, Cloud Run |
 | `storage` | data bucket `<project>-galla-data`, private; `audio/` deleted after 30 days; object read/write for `galla-api` | galla-api (`DATA_DIR`) |
 | `secrets` | `galla-jwt-secret` (generated), `galla-agent-password` (`TF_VAR_agent_password`); replicated only in `asia-south1` | galla-api, Agent Engine |
+| `identity_platform` | Identity Platform config (authorized domains `localhost`, the `galla-web` host, `<project>.firebaseapp.com`); Google provider with the OAuth web client (§5 U4; skipped while `google_oauth_client_id` is empty); browser API key restricted to `identitytoolkit` and the web hosts | owners' "Continue with Google" (dashboard, mobile) |
 | `cloud_run` ×2 | `galla-api` (max 1 instance, bucket mounted at `/app/data`, real Gemini in `asia-south1`), `galla-web` (static) | owner, mobile app, agent |
 | `agent_engine` | reasoning engine running `galla_agent.agent:root_agent` from source; password from Secret Manager | Gemini Enterprise |
 | `gemini_enterprise` | registration of the engine in an existing app (wraps `agent/deploy/register_gemini_enterprise.py`) | owner in Gemini Enterprise |
 
 Services, the agent and the registration exist only when `image_tag` is set (step 4), so a plan
-without a tag never deploys a missing image.
+without a tag never deploys a missing image. The agent (Agent Engine, registration, and the
+agent account in galla-api: `AGENT_EMAIL`, `AGENT_SHOP_ID`, `AGENT_PASSWORD`) also needs
+`shop_id`: it stays off until the owner has signed up with Google and copied the shop id from
+Settings (v3: there is no default account or shop).
 
 ## Run it (Stage 2)
 
@@ -36,14 +40,15 @@ Prerequisites: `terraform >= 1.9` (with `sh` and `find`: the plan checks that no
 
 ```bash
 cp deploy/terraform/envs/demo/terraform.tfvars.example deploy/terraform/envs/demo/terraform.tfvars  # edit
-export TF_VAR_agent_password='...'          # the agent's API password: a new strong value (D-108)
+export TF_VAR_agent_password="$(security find-generic-password -s galla-agent-password -w)"   # ≥ 20 chars
+export TF_VAR_google_oauth_client_secret="$(security find-generic-password -s galla-oauth-client-secret -w)"
 make -C deploy cloud-up PROJECT=<project-id> # asks before each apply; AUTO_APPROVE=1 to skip
 ```
 
-The agent's login (`agent_email`, default the shop owner) must exist in the backend with the
-password above. Never reuse the local seed password in the cloud (QA D-108): until the backend
-reads its seed login from the environment (Lane A, entry criterion of P7), set a new password
-for that account before running the deploy.
+`agent_email` has no default (e.g. `agent@galla.app`): galla-api creates that read-only account
+itself from `AGENT_EMAIL` / `AGENT_PASSWORD` / `AGENT_SHOP_ID` once `shop_id` is set. Leave
+`shop_id = ""` for the first deploy, sign up with Google on the dashboard, then set `shop_id` and
+run `make -C deploy deploy` again to add the agent.
 
 To register in Gemini Enterprise, create the app in the console (it needs licences), set
 `gemini_enterprise_app_id` in `terraform.tfvars`, and run `make -C deploy deploy PROJECT=...`.
@@ -94,6 +99,6 @@ SMOKE_PASSWORD=demo1234 bash deploy/smoke.sh
 
 ## Known limits (prototype)
 
-- The agent logs in as the shop owner with its own password (D-108); a read-only agent account is Lane A work before P9.
+- The agent uses its own read-only service account (v3 P6); mutations are refused by the API.
 - The Terraform state holds the secrets: the state bucket is private and versioned; keep it so.
 - Org policies that block `allUsers` do not matter: the services disable the invoker IAM check instead.

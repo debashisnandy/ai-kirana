@@ -11,7 +11,7 @@ variables {
   password_secret_id    = "galla-agent-password"
   env = {
     GALLA_API_URL     = "https://galla-api-123456789.asia-south1.run.app"
-    GALLA_API_EMAIL   = "owner@mondal.store"
+    GALLA_API_EMAIL   = "agent@example.test"
     GALLA_SHOP_ID     = "shop-1"
     GALLA_AGENT_MODEL = "gemini-3.5-flash"
   }

@@ -54,6 +54,22 @@ done
 step "tflint"
 if (cd "$tf" && tflint --init --config "$tf/.tflint.hcl" >/dev/null && tflint --recursive --config "$tf/.tflint.hcl"); then ok "tflint"; else bad "tflint"; fi
 
+step "no default login (v3)"
+# The pre-v3 demo login may appear only in smoke.sh's check that it is refused (tagged
+# legacy-login-check). The address is split here so this file does not match itself.
+old_login="owner@""mondal.store"
+if hits="$(grep -rnF "$old_login" "$here" --exclude-dir=.terraform --exclude-dir=.build | grep -v 'legacy-login-check')"; then
+  echo "$hits"; bad "the old demo login is still in deploy/"
+else
+  ok "no default login in deploy/"
+fi
+# agent_email must have no default (there is no default account).
+if awk '/^variable "agent_email"/{f=1} f&&/^}/{exit} f&&/^[[:space:]]*default[[:space:]]*=/{found=1} END{exit !found}' "$tf/envs/demo/variables.tf"; then
+  bad "agent_email has a default"
+else
+  ok "agent_email has no default"
+fi
+
 step "scripts and cloudbuild.yaml"
 for s in "$here/smoke.sh" "$here/check.sh"; do
   if bash -n "$s"; then ok "bash -n $(basename "$s")"; else bad "bash -n $(basename "$s")"; fi

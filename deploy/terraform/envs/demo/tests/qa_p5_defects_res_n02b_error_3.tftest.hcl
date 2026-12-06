@@ -14,6 +14,8 @@ mock_provider "google" {
 variables {
   project_id     = "galla-demo-123"
   agent_password = "QA-P5-Needle-pw-7f3a9c"
+  agent_email    = "agent@example.test"
+  shop_id        = "shop-test-1"
 }
 
 # P5-RES-N02b [D-96]: agent_engine_region must be a regional id (error): "Asia-South1"
