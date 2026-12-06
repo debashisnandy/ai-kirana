@@ -1,16 +1,12 @@
-/**
- * Google sign-in for owners (execution-plan v3 §3.5): Identity Platform, through the Firebase
- * Auth SDK, gives an ID token; the backend's signInWithGoogle / registerShop turn it into our
- * own session. This module holds the contract only; firebase-identity.ts implements it.
- *
- * Must never: keep or log the ID token, or treat a closed popup as an error the owner must read.
- */
-
-/** Opens Google sign-in and hands back an Identity Platform ID token. */
+/** Authenticates through Identity Platform and returns a token to exchange for an app session. */
 export interface IdentitySignIn {
-  /** Resolves with a fresh ID token. Rejects with IdentityError only. */
+  /** Opens the Google popup. Rejects with IdentityError only. */
   signIn(): Promise<{ idToken: string }>;
-  /** Ends the Google (Firebase) session. Never rejects. */
+  signInWithPassword(
+    email: string,
+    password: string,
+  ): Promise<{ idToken: string }>;
+  /** Ends the Firebase session. Never rejects. */
   signOut(): Promise<void>;
 }
 
@@ -19,17 +15,23 @@ export interface IdentitySignIn {
  * CANCELLED — the owner closed the popup (show nothing);
  * POPUP_BLOCKED — the browser blocked the popup;
  * NOT_CONFIGURED — the build has no Firebase settings;
- * NETWORK — Google could not be reached;
+ * NETWORK — the identity service could not be reached;
+ * INVALID_CREDENTIALS — the identity service refused the email and password;
  * FAILED — anything else.
  */
 export type IdentityErrorCode =
-  "CANCELLED" | "POPUP_BLOCKED" | "NOT_CONFIGURED" | "NETWORK" | "FAILED";
+  | "CANCELLED"
+  | "POPUP_BLOCKED"
+  | "NOT_CONFIGURED"
+  | "NETWORK"
+  | "INVALID_CREDENTIALS"
+  | "FAILED";
 
 export class IdentityError extends Error {
   code: IdentityErrorCode;
   constructor(code: IdentityErrorCode) {
     // A code, never Firebase's text: it can carry the project's details.
-    super(`Google sign-in: ${code}`);
+    super(`Sign-in: ${code}`);
     this.name = "IdentityError";
     this.code = code;
   }
@@ -45,6 +47,11 @@ const FIREBASE_CODES: Record<string, IdentityErrorCode> = {
   "auth/configuration-not-found": "NOT_CONFIGURED",
   "auth/operation-not-allowed": "NOT_CONFIGURED",
   "auth/unauthorized-domain": "NOT_CONFIGURED",
+  "auth/invalid-credential": "INVALID_CREDENTIALS",
+  "auth/invalid-email": "INVALID_CREDENTIALS",
+  "auth/user-disabled": "INVALID_CREDENTIALS",
+  "auth/user-not-found": "INVALID_CREDENTIALS",
+  "auth/wrong-password": "INVALID_CREDENTIALS",
 };
 
 /** Maps anything a sign-in attempt threw to an IdentityError. */
@@ -76,7 +83,7 @@ export interface IdentityEnv {
 export const EMULATOR_PROJECT = "demo-galla";
 
 /**
- * The settings from the build environment, or null when Google sign-in is not configured.
+ * The settings from the build environment, or null when Identity Platform is not configured.
  * With only the emulator URL set, local placeholders are used (the emulator checks neither).
  */
 export function identityConfig(env: IdentityEnv): IdentityConfig | null {

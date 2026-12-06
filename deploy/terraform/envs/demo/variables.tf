@@ -194,3 +194,29 @@ variable "google_oauth_client_secret" {
   default     = ""
   sensitive   = true
 }
+
+variable "judge_identity_uid" {
+  description = "Identity Platform UID of the pre-provisioned judge account. Leave both judge_identity_* values empty to disable judge sign-in."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.judge_identity_uid == "" || can(regex("^[^\\s]{1,128}$", var.judge_identity_uid))
+    error_message = "judge_identity_uid: 1-128 characters without whitespace, or empty."
+  }
+}
+
+variable "judge_identity_email" {
+  description = "Email of the pre-provisioned judge account. Its password is managed by Identity Platform."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.judge_identity_email == "" || can(regex("^[^@\\s]+@[^@\\s]+$", var.judge_identity_email))
+    error_message = "judge_identity_email: an email address, or empty."
+  }
+  validation {
+    condition     = (var.judge_identity_email == "") == (var.judge_identity_uid == "")
+    error_message = "Set judge_identity_email and judge_identity_uid together, or leave both empty."
+  }
+}

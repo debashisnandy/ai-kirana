@@ -11,7 +11,7 @@ deploy/
 └── terraform/
     ├── bootstrap/      APIs + state bucket (local state, once per project)
     ├── envs/demo/      the demo environment (GCS state)
-    └── modules/        iam · artifact_registry · storage · secrets · cloud_run · agent_engine · gemini_enterprise
+    └── modules/        iam · artifact_registry · storage · secrets · identity_platform · cloud_run · agent_engine · gemini_enterprise
 ```
 
 ## What gets created (envs/demo)
@@ -22,7 +22,7 @@ deploy/
 | `artifact_registry` | Docker repository `galla` in `asia-south1`; push only for `galla-build`; private bucket `<project>-galla-build` for uploaded sources, readable only by `galla-build` | Cloud Build, Cloud Run |
 | `storage` | data bucket `<project>-galla-data`, private; `audio/` deleted after 30 days; object read/write for `galla-api` | galla-api (`DATA_DIR`) |
 | `secrets` | `galla-jwt-secret` (generated), `galla-agent-password` (`TF_VAR_agent_password`); replicated only in `asia-south1` | galla-api, Agent Engine |
-| `identity_platform` | Identity Platform config (authorized domains `localhost`, the `galla-web` host, `<project>.firebaseapp.com`); Google provider with the OAuth web client (§5 U4; skipped while `google_oauth_client_id` is empty); browser API key restricted to `identitytoolkit` and the web hosts | owners' "Continue with Google" (dashboard, mobile) |
+| `identity_platform` | Identity Platform config with Google OAuth and optional email/password. Client keys are restricted to Firebase Auth APIs. The browser key also restricts allowed referrers to `localhost`, the `galla-web` host and `<project>.firebaseapp.com`. | Google and judge sign-in (dashboard, mobile) |
 | `cloud_run` ×2 | `galla-api` (max 1 instance, bucket mounted at `/app/data`, real Gemini in `asia-south1`), `galla-web` (static) | owner, mobile app, agent |
 | `agent_engine` | reasoning engine running `galla_agent.agent:root_agent` from source; password from Secret Manager | Gemini Enterprise |
 | `gemini_enterprise` | registration of the engine in an existing app (wraps `agent/deploy/register_gemini_enterprise.py`) | owner in Gemini Enterprise |
@@ -49,6 +49,20 @@ make -C deploy cloud-up PROJECT=<project-id> # asks before each apply; AUTO_APPR
 itself from `AGENT_EMAIL` / `AGENT_PASSWORD` / `AGENT_SHOP_ID` once `shop_id` is set. Leave
 `shop_id = ""` for the first deploy, sign up with Google on the dashboard, then set `shop_id` and
 run `make -C deploy deploy` again to add the agent.
+
+### Judge sign-in
+
+Create the judge user in Identity Platform using its admin console or Admin SDK. Set
+`judge_identity_uid` and `judge_identity_email` to that account's UID and email. Keep the
+generated password out of Terraform, Cloud Build, and app configuration. If the console
+requires the provider to be enabled first, choose the UID in advance and use the Admin SDK
+to create the account with that UID after `make -C deploy infra`.
+
+The API gives the configured account its own persisted demo shop at startup. The dashboard
+uses the existing `firebase_api_key` output. The Expo native build uses
+`EXPO_PUBLIC_FIREBASE_NATIVE_API_KEY` from the `firebase_native_api_key` output. Leave both
+judge variables empty to disable judge sign-in. Existing Google owner onboarding continues
+alongside the configured judge sign-in.
 
 To register in Gemini Enterprise, create the app in the console (it needs licences), set
 `gemini_enterprise_app_id` in `terraform.tfvars`, and run `make -C deploy deploy PROJECT=...`.
@@ -86,7 +100,7 @@ against the local stack:
 
 ```bash
 API_URL=http://localhost:8080 WEB_URL=http://localhost:5173 EXPECT_GEMINI=fake \
-SMOKE_PASSWORD=demo1234 bash deploy/smoke.sh
+bash deploy/smoke.sh
 ```
 
 ## To verify when the cloud is ready (P7/P9)

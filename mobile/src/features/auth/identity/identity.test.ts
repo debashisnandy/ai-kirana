@@ -52,6 +52,7 @@ function fakeFirebase() {
     GoogleAuthProvider,
     signInWithPopup: jest.fn(async () => ({ user })),
     signInWithCredential: jest.fn(async () => ({ user })),
+    signInWithEmailAndPassword: jest.fn(async () => ({ user })),
     connectAuthEmulator: jest.fn(),
     signOut: jest.fn(async () => undefined),
   };
@@ -72,6 +73,41 @@ function fakeGoogle(
 }
 
 describe("platform selection", () => {
+  it.each(["web", "android", "ios"])(
+    "%s uses Firebase password sign-in with the platform's API key",
+    async (os) => {
+      const { sdk, auth, modules } = fakeFirebase();
+      const loadNativeGoogle = jest.fn();
+      const id = createIdentity({
+        os,
+        config: {
+          ...CLOUD,
+          googleWebClientId: "",
+          firebaseNativeApiKey: "native-key",
+        },
+        loadFirebase: async () => modules,
+        loadNativeGoogle,
+      });
+      await expect(
+        id.signInWithPassword("judge@example.test", "test fixture"),
+      ).resolves.toEqual({
+        idToken: "firebase-id-token",
+      });
+      expect(sdk.initializeApp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          apiKey: os === "web" ? CLOUD.firebaseApiKey : "native-key",
+        }),
+        "galla",
+      );
+      expect(sdk.signInWithEmailAndPassword).toHaveBeenCalledWith(
+        auth,
+        "judge@example.test",
+        "test fixture",
+      );
+      expect(loadNativeGoogle).not.toHaveBeenCalled();
+    },
+  );
+
   // Protects: web uses the Firebase popup and never loads the native module.
   it("web → Firebase popup with the account picker", async () => {
     const { sdk, provider, auth, modules } = fakeFirebase();
@@ -153,6 +189,23 @@ describe("platform selection", () => {
 });
 
 describe("failures", () => {
+  it("treats Firebase invalid credentials as a sign-in refusal", async () => {
+    const { sdk, modules } = fakeFirebase();
+    sdk.signInWithEmailAndPassword.mockRejectedValueOnce({
+      code: "auth/invalid-credential",
+    });
+    const id = createIdentity({
+      os: "web",
+      config: CLOUD,
+      loadFirebase: async () => modules,
+    });
+    await expect(
+      id.signInWithPassword("judge@example.test", "test fixture"),
+    ).rejects.toMatchObject({
+      code: "INVALID_CREDENTIALS",
+    });
+  });
+
   // Protects: without settings nothing is loaded and the owner is told.
   it("not configured → NOT_CONFIGURED, no SDK loaded", async () => {
     const loadFirebase = jest.fn();

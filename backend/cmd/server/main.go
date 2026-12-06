@@ -85,9 +85,9 @@ type App struct {
 	// never mistaken for a live one (ADR-036).
 	GeminiBackend string
 	DataDir       string
-	// Identity verifies Google sign-in tokens (execution-plan v3 §3.3). Nil: Google sign-in is
-	// off and signInWithGoogle/registerShop answer UNAVAILABLE.
+	// Identity verifies ID tokens for Google onboarding and judge email sign-in.
 	Identity *identity.Verifier
+	Judge    config.Judge
 	// procMu serialises Process runs (QA D-2): two "Process now" taps, or the nightly run plus a
 	// tap, must not interleave. Model calls happen outside S.Mu, so the API stays responsive.
 	procMu sync.Mutex
@@ -368,7 +368,7 @@ func (a *App) auth(r *http.Request) *auth.Claims {
 	}
 	a.S.Mu.RLock()
 	defer a.S.Mu.RUnlock()
-	if !accountLive(a.S, c) {
+	if !a.accountLive(c) {
 		return nil
 	}
 	return c
@@ -376,7 +376,8 @@ func (a *App) auth(r *http.Request) *auth.Claims {
 
 // accountLive reports whether the token's user still exists, still belongs to the token's
 // shop with the token's role, and that shop still exists. Caller holds S.Mu (read is enough).
-func accountLive(s *store.MemStore, c *auth.Claims) bool {
+func (a *App) accountLive(c *auth.Claims) bool {
+	s := a.S
 	if c.Sub == "" || s.ShopByID(c.ShopID) == nil {
 		return false
 	}
@@ -388,7 +389,7 @@ func accountLive(s *store.MemStore, c *auth.Claims) bool {
 		if role == "" {
 			role = auth.RoleOwner
 		}
-		return u.ShopID == c.ShopID && role == c.EffectiveRole()
+		return u.ShopID == c.ShopID && role == c.EffectiveRole() && (u.PasswordUID == "" || a.isConfiguredJudge(u))
 	}
 	return false
 }
@@ -530,7 +531,7 @@ type gqlReq struct {
 
 // --- GraphQL argument binding (P0-1): bind by declared argument name, not variable name ---
 
-var rootFields = []string{"triggerProcessing", "markKhataPaid", "confirmExtraction", "dismissExtraction", "updateKhataEntry", "setDemandStatus", "registerDevice", "createUploadSession", "sendChatMessage", "updateShopSettings", "deleteSession", "processingStatus", "improvementScore", "customerDues", "demandBoard", "feedbackBoard", "khataLedger", "needsReview", "chatHistory", "transcripts", "dashboard", "sessions", "session", "devices", "chunks", "reports", "report", "shop", "login", "me", "signInWithGoogle", "registerShop"}
+var rootFields = []string{"triggerProcessing", "markKhataPaid", "confirmExtraction", "dismissExtraction", "updateKhataEntry", "setDemandStatus", "registerDevice", "createUploadSession", "sendChatMessage", "updateShopSettings", "deleteSession", "processingStatus", "improvementScore", "customerDues", "demandBoard", "feedbackBoard", "khataLedger", "needsReview", "chatHistory", "transcripts", "dashboard", "sessions", "session", "devices", "chunks", "reports", "report", "shop", "login", "me", "signInWithGoogle", "signInWithPassword", "registerShop"}
 
 // cleanQuery strips #-comments and string literals so dispatch cannot be fooled by them (P2-2).
 func cleanQuery(q string) string {
@@ -776,7 +777,7 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 	}
 	field := RootField(q)
 	args := ParseArgs(q, field, v)
-	isLogin := publicFields[field] // login, signInWithGoogle, registerShop need no session
+	isLogin := publicFields[field]
 	claims := a.auth(r)
 	if !isLogin && claims == nil {
 		gqlErr(w, "unauthenticated", "UNAUTHENTICATED")
@@ -787,8 +788,12 @@ func (a *App) graphql(w http.ResponseWriter, r *http.Request) {
 		gqlErr(w, "read-only account", "FORBIDDEN")
 		return
 	}
-	if field == "signInWithGoogle" || field == "registerShop" {
+	switch field {
+	case "signInWithGoogle", "registerShop":
 		a.googleOp(w, r, field, args, v)
+		return
+	case "signInWithPassword":
+		a.passwordSignIn(w, r, argStr(args, v, "idToken"))
 		return
 	}
 	data := map[string]any{}
@@ -1288,6 +1293,7 @@ func main() {
 	}
 	app := &App{S: store.New(), STT: stt.New(gc), LLM: llm.New(gc), DataDir: dataDir, GeminiBackend: geminiBackend(cfg.Gemini)}
 	app.Identity = newVerifier(cfg.Identity)
+	app.Judge = cfg.Judge
 	// No default account (execution-plan v3 §3.2): an empty store starts with no shops and no
 	// users. Owners register with Google; the agent account comes from configuration.
 	if loaded, err := store.Load(filepath.Join(dataDir, "store.json")); err == nil {
@@ -1299,8 +1305,19 @@ func main() {
 	if n := RemoveLegacyDefaultAccounts(app.S); n > 0 {
 		log.Printf("removed %d pre-v3 default account(s)", n)
 	}
+	judgeShop, err := app.ensureJudge()
+	if err != nil {
+		log.Fatalf("judge account: %v", err)
+	}
 	log.Printf("agent account: %s", EnsureAgent(app.S, cfg.Agent))
-	app.persist()
+	if judgeShop != "" {
+		if err := app.S.Save(filepath.Join(dataDir, "store.json")); err != nil {
+			log.Fatalf("persist judge account: %v", err)
+		}
+		log.Printf("judge account: shop %s", judgeShop)
+	} else {
+		app.persist()
+	}
 	go app.nightly()
 	mux := app.Routes()
 	port := cfg.Port

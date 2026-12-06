@@ -1,20 +1,24 @@
 /**
- * Google sign-in for owners (execution-plan v3 §3.5). Responsibility: hand back an Identity
- * Platform ID token for "Continue with Google", on every platform:
+ * Owner sign-in through Identity Platform. Password sign-in uses the Firebase JS SDK on
+ * every platform. Google sign-in uses:
  *   - web: Firebase JS SDK popup (signInWithPopup);
  *   - android/ios: native Google Sign-In → Google ID token → Firebase signInWithCredential;
  *   - with the local emulator, native signs in with the emulator's fake Google credential.
- * The backend's signInWithGoogle / registerShop turn the token into our session.
+ * The backend exchanges the Identity Platform ID token for an app session.
  * Must never: keep or log a token, show an error for a cancelled sign-in, or load the
  * Firebase / Google SDKs before the first sign-in (tests inject them).
  */
 import type { IdentityExtra } from "../../../../app.config";
 import { EMULATOR_PROJECT } from "../../../lib/config";
 
-/** Opens Google sign-in and hands back an Identity Platform ID token. */
+/** Authenticates an owner and returns an Identity Platform ID token. */
 export interface IdentitySignIn {
-  /** Resolves with a fresh ID token. Rejects with IdentityError only. */
+  /** Opens Google sign-in. Rejects with IdentityError only. */
   signIn(): Promise<{ idToken: string }>;
+  signInWithPassword(
+    email: string,
+    password: string,
+  ): Promise<{ idToken: string }>;
   /** Ends the Google and Firebase sessions. Never rejects. */
   signOut(): Promise<void>;
 }
@@ -22,13 +26,14 @@ export interface IdentitySignIn {
 /**
  * Why sign-in did not finish: CANCELLED (show nothing), POPUP_BLOCKED (web),
  * PLAY_SERVICES (Android: Google Play services missing or old), NOT_CONFIGURED,
- * NETWORK, FAILED.
+ * INVALID_CREDENTIALS, NETWORK, FAILED.
  */
 export type IdentityErrorCode =
   | "CANCELLED"
   | "POPUP_BLOCKED"
   | "PLAY_SERVICES"
   | "NOT_CONFIGURED"
+  | "INVALID_CREDENTIALS"
   | "NETWORK"
   | "FAILED";
 
@@ -36,7 +41,7 @@ export type IdentityErrorCode =
 export class IdentityError extends Error {
   code: IdentityErrorCode;
   constructor(code: IdentityErrorCode) {
-    super(`Google sign-in: ${code}`);
+    super(`Sign-in: ${code}`);
     this.name = "IdentityError";
     this.code = code;
   }
@@ -50,6 +55,7 @@ const CODES: Record<string, IdentityErrorCode> = {
   "auth/popup-blocked": "POPUP_BLOCKED",
   "auth/network-request-failed": "NETWORK",
   "auth/invalid-api-key": "NOT_CONFIGURED",
+  "auth/app-not-authorized": "NOT_CONFIGURED",
   "auth/configuration-not-found": "NOT_CONFIGURED",
   "auth/operation-not-allowed": "NOT_CONFIGURED",
   "auth/unauthorized-domain": "NOT_CONFIGURED",
@@ -72,6 +78,19 @@ export function toIdentityError(e: unknown): IdentityError {
   return new IdentityError((typeof key === "string" && CODES[key]) || "FAILED");
 }
 
+function toPasswordError(e: unknown): IdentityError {
+  switch ((e as { code?: unknown } | null)?.code) {
+    case "auth/invalid-credential":
+    case "auth/invalid-email":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+    case "auth/user-disabled":
+      return new IdentityError("INVALID_CREDENTIALS");
+    default:
+      return toIdentityError(e);
+  }
+}
+
 type AppModule = typeof import("firebase/app");
 type AuthModule = typeof import("firebase/auth");
 /** The part of the Firebase SDK used here; injected in tests. */
@@ -84,6 +103,7 @@ export type FirebaseModules = Pick<AppModule, "initializeApp" | "getApps"> &
     | "GoogleAuthProvider"
     | "signInWithPopup"
     | "signInWithCredential"
+    | "signInWithEmailAndPassword"
     | "connectAuthEmulator"
     | "signOut"
   >;
@@ -116,6 +136,7 @@ export async function loadFirebase(): Promise<FirebaseModules> {
     GoogleAuthProvider: auth.GoogleAuthProvider,
     signInWithPopup: auth.signInWithPopup,
     signInWithCredential: auth.signInWithCredential,
+    signInWithEmailAndPassword: auth.signInWithEmailAndPassword,
     connectAuthEmulator: auth.connectAuthEmulator,
     signOut: auth.signOut,
   };
@@ -139,10 +160,13 @@ const APP_NAME = "galla";
 const DEV_EMAIL = "dev-owner@example.test";
 
 /**
- * Firebase web settings, or null when Google sign-in is not configured. With only the
+ * Firebase settings, or null when Identity Platform is not configured. With only the
  * emulator set, local placeholders are used (the emulator checks neither).
  */
-export function firebaseSettings(c: IdentityExtra): {
+export function firebaseSettings(
+  c: IdentityExtra,
+  native = false,
+): {
   apiKey: string;
   authDomain: string;
   projectId?: string;
@@ -158,9 +182,10 @@ export function firebaseSettings(c: IdentityExtra): {
       emulatorUrl: c.emulatorUrl.replace(/\/$/, ""),
     };
   }
-  if (!c.firebaseApiKey || !c.firebaseAuthDomain) return null;
+  const apiKey = (native && c.firebaseNativeApiKey) || c.firebaseApiKey;
+  if (!apiKey || !c.firebaseAuthDomain) return null;
   return {
-    apiKey: c.firebaseApiKey,
+    apiKey,
     authDomain: c.firebaseAuthDomain,
     ...(c.firebaseProjectId ? { projectId: c.firebaseProjectId } : {}),
   };
@@ -180,10 +205,10 @@ export function emulatorGoogleToken(email: string): string {
   return JSON.stringify({ sub, email, email_verified: true });
 }
 
-/** Google sign-in for this platform. Side effects: none until signIn(). */
+/** Identity Platform for this platform. The SDKs load on first sign-in. */
 export function createIdentity(deps: IdentityDeps): IdentitySignIn {
-  const settings = firebaseSettings(deps.config);
   const native = deps.os !== "web";
+  const settings = firebaseSettings(deps.config, native);
   const load = deps.loadFirebase ?? loadFirebase;
   const loadGoogle = deps.loadNativeGoogle ?? loadNativeGoogle;
   type Ready = {
@@ -259,6 +284,20 @@ export function createIdentity(deps: IdentityDeps): IdentitySignIn {
         return { idToken: await r.user.getIdToken() };
       } catch (e) {
         throw toIdentityError(e);
+      }
+    },
+    async signInWithPassword(email, password) {
+      if (!settings) throw new IdentityError("NOT_CONFIGURED");
+      try {
+        const { m, auth } = await setUp(settings);
+        const { user } = await m.signInWithEmailAndPassword(
+          auth,
+          email,
+          password,
+        );
+        return { idToken: await user.getIdToken() };
+      } catch (e) {
+        throw toPasswordError(e);
       }
     },
     async signOut() {

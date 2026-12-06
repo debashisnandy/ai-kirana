@@ -57,6 +57,7 @@ const loginMock = api.signInWithGoogle as jest.Mock;
 /** Google sign-in that succeeds at once (no popup, no SDK). */
 const fakeGoogle = {
   signIn: async () => ({ idToken: "google-id-token" }),
+  signInWithPassword: async () => ({ idToken: "firebase-id-token" }),
   signOut: async () => undefined,
 };
 

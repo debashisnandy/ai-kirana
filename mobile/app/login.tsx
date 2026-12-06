@@ -1,12 +1,9 @@
 /**
- * Login route (guide §8.1, execution-plan v3 §3.5). Responsibility: the
- * only way in is "Continue with Google"; a Google account without a shop
- * gets "Set up your shop" here, then lands in its new shop.
- * Must never: show a password form or a default account, fake a login, or
- * store a token the server did not return.
+ * Login route. Google sign-in can set up a new shop. Password sign-in opens
+ * an existing shop for a provisioned Identity Platform account.
  */
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { DECORATIVE } from "../src/design/decorative";
 import { font } from "../src/design/fonts";
@@ -18,12 +15,16 @@ import { Notice } from "../src/components/ui/Notice";
 import { Waveform } from "../src/components/ui/Waveform";
 import { IdentityError } from "../src/features/auth/identity/identity";
 import { useIdentity } from "../src/features/auth/identity/IdentityProvider";
+import { PasswordSignInForm } from "../src/features/auth/PasswordSignInForm";
 import {
   RegisterShopForm,
   type Registration,
 } from "../src/features/auth/RegisterShopForm";
 import { useSession } from "../src/features/auth/session";
-import { signInErrorKey } from "../src/features/auth/signInErrors";
+import {
+  passwordSignInErrorKey,
+  signInErrorKey,
+} from "../src/features/auth/signInErrors";
 import type { LoginResult } from "../src/lib/api";
 import { api } from "../src/lib/client";
 import { useLanguage } from "../src/lib/i18n";
@@ -31,14 +32,15 @@ import { asyncStorage, createShopStore } from "../src/lib/storage";
 
 const shopStore = createShopStore(asyncStorage);
 
-/** Login screen (§8.1): Continue with Google, then Set up your shop if new. */
+/** Sign in with email and password or Google. */
 export default function Login(): React.JSX.Element {
   const { t, applyShopLanguage } = useLanguage();
   const { setShop } = useSession();
   const identity = useIdentity();
   const router = useRouter();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"google" | "password" | null>(null);
+  const signInPending = useRef(false);
   const [registration, setRegistration] = useState<Registration | null>(null);
 
   /** A session from the server: keep the shop (restart-safe) and open it. */
@@ -56,10 +58,11 @@ export default function Login(): React.JSX.Element {
   };
 
   const continueWithGoogle = async (): Promise<void> => {
-    if (busy) return;
+    if (signInPending.current) return;
     if (!identity) return setError(t("login.notConfigured"));
+    signInPending.current = true;
     setError("");
-    setBusy(true);
+    setBusy("google");
     try {
       const { idToken } = await identity.signIn();
       const r = await api.signInWithGoogle(idToken);
@@ -72,18 +75,42 @@ export default function Login(): React.JSX.Element {
       else if (r.auth) await enter(r.auth);
     } catch (e) {
       // Google signed in but our server refused: end that Google session too.
-      if (!(e instanceof IdentityError)) void identity.signOut();
+      if (!(e instanceof IdentityError)) await identity.signOut();
       const key = signInErrorKey(e);
       // A cancelled sign-in (key "") shows nothing.
       setError(key ? t(key) : "");
     } finally {
-      setBusy(false);
+      signInPending.current = false;
+      setBusy(null);
+    }
+  };
+
+  const signInWithPassword = async (
+    email: string,
+    password: string,
+  ): Promise<void> => {
+    if (signInPending.current) return;
+    if (!identity) return setError(t("login.emailNotConfigured"));
+    signInPending.current = true;
+    setError("");
+    setBusy("password");
+    try {
+      const { idToken } = await identity.signInWithPassword(email, password);
+      await enter(await api.signInWithPassword(idToken));
+    } catch (e) {
+      await identity.signOut();
+      setError(t(passwordSignInErrorKey(e)));
+    } finally {
+      signInPending.current = false;
+      setBusy(null);
     }
   };
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: color.binding }}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={{
         flexGrow: 1,
         justifyContent: "center",
@@ -156,10 +183,18 @@ export default function Login(): React.JSX.Element {
             </Text>
             <Waveform bars={32} active={false} />
             {error ? <Notice tone="error">{error}</Notice> : null}
+            <PasswordSignInForm
+              loading={busy === "password"}
+              disabled={busy === "google"}
+              onSubmit={(email, password) =>
+                void signInWithPassword(email, password)
+              }
+            />
             <GoogleButton
               testID="login-google"
               label={t("login.google")}
-              loading={busy}
+              loading={busy === "google"}
+              disabled={busy === "password"}
               onPress={() => void continueWithGoogle()}
             />
             <Text

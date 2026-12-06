@@ -236,3 +236,32 @@ run "rejects_password_under_20" {
   }
   expect_failures = [var.agent_password]
 }
+
+run "api_gets_judge_identity_without_password" {
+  command = plan
+
+  variables {
+    image_tag            = "3f2c1ab"
+    shop_id              = ""
+    judge_identity_uid   = "test-identity-uid"
+    judge_identity_email = "judge@example.test"
+  }
+
+  assert {
+    condition     = setintersection(module.api[0].env_names, toset(["JUDGE_IDENTITY_UID", "JUDGE_IDENTITY_EMAIL"])) == toset(["JUDGE_IDENTITY_UID", "JUDGE_IDENTITY_EMAIL"])
+    error_message = "galla-api receives the judge UID and email"
+  }
+  assert {
+    condition     = module.api[0].secret_env_names == toset(["JWT_SECRET"])
+    error_message = "galla-api does not receive the judge's password"
+  }
+}
+
+run "rejects_incomplete_judge_identity" {
+  command = plan
+
+  variables {
+    judge_identity_uid = "test-identity-uid"
+  }
+  expect_failures = [var.judge_identity_email]
+}

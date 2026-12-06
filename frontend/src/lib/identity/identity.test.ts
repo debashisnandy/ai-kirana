@@ -53,6 +53,9 @@ describe("toIdentityError", () => {
     ["auth/popup-blocked", "POPUP_BLOCKED"],
     ["auth/network-request-failed", "NETWORK"],
     ["auth/unauthorized-domain", "NOT_CONFIGURED"],
+    ["auth/invalid-credential", "INVALID_CREDENTIALS"],
+    ["auth/user-not-found", "INVALID_CREDENTIALS"],
+    ["auth/wrong-password", "INVALID_CREDENTIALS"],
     ["auth/internal-error", "FAILED"],
   ])("maps %s to %s", (code, want) =>
     expect(toIdentityError({ code, message: "secret detail" }).code).toBe(want),
@@ -79,6 +82,9 @@ function fakeSdk(opts: { popup?: () => Promise<unknown> } = {}) {
       opts.popup ??
         (async () => ({ user: { getIdToken: async () => "id-token-1" } })),
     ),
+    signInWithEmailAndPassword: vi.fn(async () => ({
+      user: { getIdToken: async () => "password-id-token" },
+    })),
     connectAuthEmulator: vi.fn(),
     signOut: vi.fn(async () => {}),
   };
@@ -91,6 +97,9 @@ describe("createFirebaseIdentity", () => {
     const load = vi.fn();
     const id = createFirebaseIdentity(null, load);
     await expect(id.signIn()).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
+    await expect(
+      id.signInWithPassword("test@example.test", "fixture-password"),
+    ).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
     await id.signOut();
     expect(load).not.toHaveBeenCalled();
   });
@@ -104,6 +113,21 @@ describe("createFirebaseIdentity", () => {
     });
     expect(sdk.signInWithPopup).toHaveBeenCalledWith(auth, provider);
     expect(sdk.connectAuthEmulator).not.toHaveBeenCalled();
+  });
+  it("signs in through Firebase email/password and returns the ID token", async () => {
+    const { sdk, auth, modules } = fakeSdk();
+    const id = createFirebaseIdentity(CLOUD, async () => modules);
+    const email = "test@example.test";
+    const password = "fixture-password";
+    expect(await id.signInWithPassword(email, password)).toEqual({
+      idToken: "password-id-token",
+    });
+    expect(sdk.signInWithEmailAndPassword).toHaveBeenCalledWith(
+      auth,
+      email,
+      password,
+    );
+    expect(sdk.signInWithPopup).not.toHaveBeenCalled();
   });
   it("connects the emulator only when configured", async () => {
     const { sdk, auth, modules } = fakeSdk();

@@ -14,11 +14,13 @@ import { Spinner } from "./Spinner";
 export function GoogleButton({
   label,
   loading = false,
+  disabled = false,
   onPress,
   testID,
 }: {
   label: string;
   loading?: boolean;
+  disabled?: boolean;
   onPress: () => void;
   testID?: string;
 }): React.JSX.Element {
@@ -27,7 +29,8 @@ export function GoogleButton({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy: loading }}
+      accessibilityState={{ busy: loading, disabled }}
+      disabled={disabled}
       onPress={() => {
         if (!loading) onPress();
       }}
@@ -42,7 +45,7 @@ export function GoogleButton({
         borderWidth: border.thin,
         borderColor: color.textMuted,
         borderRadius: radius.pill,
-        opacity: loading ? 0.6 : 1,
+        opacity: loading || disabled ? 0.6 : 1,
       }}
     >
       {loading ? <Spinner size="sm" /> : <GoogleLogo />}

@@ -90,16 +90,17 @@ COMMIT := $(if $(ROOT_OK),$(shell git -C $(ROOT) rev-parse --short=12 HEAD 2>/de
 ifeq ($(origin TAG),undefined)
 TAG := $(if $(COMMIT),$(COMMIT)$(if $(DIRTY),-dirty-$(shell date -u +%Y%m%d%H%M%S 2>/dev/null)))
 endif
-TAG_OK := $(if $(call shape,TAG,$(LOWER) $(UPPER) $(DIGITS) _ . -,$(RE_TAG)),$(shell t=$(TAG); [[ "$${t,,}" != latest ]] && echo y))
+is_image_tag = $(if $(call shape,$1,$(LOWER) $(UPPER) $(DIGITS) _ . -,$(RE_TAG)),$(shell [[ ! $($1) =~ ^[Ll][Aa][Tt][Ee][Ss][Tt]$$ ]] && echo y))
+TAG_OK := $(call is_image_tag,TAG)
 
 LAST_TAG_FILE := $(CURDIR)/.last-image-tag
-LAST_TAG := $(strip $(if $(wildcard $(LAST_TAG_FILE)),$(file < $(LAST_TAG_FILE))))
+LAST_TAG := $(strip $(shell cat .last-image-tag 2>/dev/null))
 ifneq ($(TAG_FROM_USER),)
 DEPLOY_TAG := $(TAG)
 else
 DEPLOY_TAG := $(or $(LAST_TAG),$(TAG))
 endif
-DEPLOY_TAG_OK := $(if $(call shape,DEPLOY_TAG,$(LOWER) $(UPPER) $(DIGITS) _ . -,$(RE_TAG)),$(shell t=$(DEPLOY_TAG); [[ "$${t,,}" != latest ]] && echo y))
+DEPLOY_TAG_OK := $(call is_image_tag,DEPLOY_TAG)
 # A fresh tag of a dirty tree was never built: deploy refuses it (it needs TAG= or make images).
 DEPLOY_TAG_BUILT := $(if $(or $(TAG_FROM_USER),$(LAST_TAG),$(if $(DIRTY),,y)),y)
 
@@ -113,7 +114,7 @@ P_ROOT         = $(call req,ROOT,a path without spaces or special characters)
 P_TAG          = $(call req,TAG,an image tag (letters, digits, _ . -; not latest))
 P_DEPLOY_TAG   = $(call req,DEPLOY_TAG,an image tag that was built (make images or TAG=))
 
-APPROVE      = $(if $(call truthy,AUTO_APPROVE),-auto-approve,)
+APPLY_FLAGS  = $(if $(call truthy,AUTO_APPROVE),-input=false -auto-approve,-input=true)
 TF_VARS      = -var project_id=$(P_PROJECT) -var region=$(P_REGION)
 BASE_TARGETS := -target=module.iam -target=module.artifact_registry -target=module.storage -target=module.secrets -target=module.identity_platform
 
@@ -137,14 +138,14 @@ cloud-up: guard-project guard-password guard-clean guard-tools
 
 bootstrap: guard-project guard-vars guard-tools
 	terraform -chdir=$(BOOT) init -input=false
-	terraform -chdir=$(BOOT) apply -input=false $(APPROVE) $(TF_VARS) -var state_bucket=$(P_STATE_BUCKET)
+	terraform -chdir=$(BOOT) apply $(APPLY_FLAGS) $(TF_VARS) -var state_bucket=$(P_STATE_BUCKET)
 
 # Partial backend config: the bucket name is only known per project.
 .demo-init: guard-project guard-vars
 	terraform -chdir=$(DEMO) init -input=false -reconfigure -backend-config=bucket=$(P_STATE_BUCKET)
 
 infra: guard-project guard-vars guard-password .demo-init
-	terraform -chdir=$(DEMO) apply -input=false $(APPROVE) $(TF_VARS) $(BASE_TARGETS)
+	terraform -chdir=$(DEMO) apply $(APPLY_FLAGS) $(TF_VARS) $(BASE_TARGETS)
 
 # galla-web needs the API URL at build time. Cloud Run URLs are deterministic
 # (https://SERVICE-PROJECTNUMBER.REGION.run.app), so it is known before galla-api exists.
@@ -164,7 +165,7 @@ images: guard-project guard-vars guard-tag guard-clean guard-tools .demo-init
 	@echo "$(P_TAG)" >$(LAST_TAG_FILE)
 
 deploy: guard-project guard-vars guard-password guard-deploy-tag guard-tools .demo-init venv
-	terraform -chdir=$(DEMO) apply -input=false $(APPROVE) $(TF_VARS) -var image_tag=$(P_DEPLOY_TAG) -var python=$(P_PYTHON)
+	terraform -chdir=$(DEMO) apply $(APPLY_FLAGS) $(TF_VARS) -var image_tag=$(P_DEPLOY_TAG) -var python=$(P_PYTHON)
 	@number="$$(gcloud projects describe $(P_PROJECT) --format='value(projectNumber)')"; \
 	expected="https://galla-api-$$number.$(P_REGION).run.app"; \
 	if ! terraform -chdir=$(DEMO) output -json api_urls | grep -qF "\"$$expected\""; then \
@@ -188,7 +189,7 @@ cloud-down: guard-project guard-vars guard-password .demo-init
 	@$(if $(call truthy,ALLOW_DATA_LOSS),:,if terraform -chdir=$(DEMO) state list | grep -qx 'module.storage.google_storage_bucket.data'; then \
 	  terraform -chdir=$(DEMO) state rm 'module.storage.google_storage_bucket.data' >/dev/null; \
 	  echo "Data bucket kept (no longer managed by Terraform); delete it by hand if it is not needed."; fi)
-	terraform -chdir=$(DEMO) destroy -input=false $(APPROVE) $(TF_VARS)
+	terraform -chdir=$(DEMO) destroy $(APPLY_FLAGS) $(TF_VARS)
 
 # Python with httpx for the registration step (agent/deploy/register_gemini_enterprise.py).
 venv: $(VENV)/bin/python

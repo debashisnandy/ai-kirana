@@ -55,17 +55,53 @@ run "google_provider_with_client" {
   }
 }
 
-# The key works only for identitytoolkit and only from the listed pages.
+# The browser key only works for Firebase Auth APIs and listed pages.
 run "api_key_is_restricted" {
   command = plan
 
   assert {
-    condition     = [for t in one(google_apikeys_key.web.restrictions).api_targets : t.service] == ["identitytoolkit.googleapis.com"]
-    error_message = "the API key may call identitytoolkit only"
+    condition     = toset([for t in one(google_apikeys_key.web.restrictions).api_targets : t.service]) == toset(["identitytoolkit.googleapis.com", "securetoken.googleapis.com"])
+    error_message = "the browser key is limited to sign-in and token refresh APIs"
   }
   assert {
     condition     = one(one(google_apikeys_key.web.restrictions).browser_key_restrictions).allowed_referrers == tolist(["https://galla-web-123456789.asia-south1.run.app/*", "http://localhost/*"])
     error_message = "the API key is limited to the web hosts"
+  }
+}
+
+run "judge_sign_in_disabled_by_default" {
+  command = plan
+
+  assert {
+    condition     = !one(one(google_identity_platform_config.this.sign_in).email).enabled && length(google_apikeys_key.native) == 0
+    error_message = "no password provider or native API key by default"
+  }
+}
+
+run "judge_sign_in_requires_password" {
+  command = apply
+
+  variables {
+    judge_password_enabled     = true
+    google_oauth_client_id     = "1234-abc.apps.googleusercontent.com"
+    google_oauth_client_secret = "test-client-secret"
+  }
+
+  assert {
+    condition     = one(one(google_identity_platform_config.this.sign_in).email).enabled && one(one(google_identity_platform_config.this.sign_in).email).password_required
+    error_message = "the email provider accepts passwords and requires them"
+  }
+  assert {
+    condition     = output.google_sign_in_enabled && output.native_api_key != null
+    error_message = "Google sign-in stays enabled and native builds get a key"
+  }
+  assert {
+    condition     = toset([for t in one(google_apikeys_key.native[0].restrictions).api_targets : t.service]) == toset(["identitytoolkit.googleapis.com", "securetoken.googleapis.com"])
+    error_message = "the native key is limited to sign-in and token refresh APIs"
+  }
+  assert {
+    condition     = length(one(google_apikeys_key.native[0].restrictions).browser_key_restrictions) == 0
+    error_message = "the native key does not require a browser referrer"
   }
 }
 

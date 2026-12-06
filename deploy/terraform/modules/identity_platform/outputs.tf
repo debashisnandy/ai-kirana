@@ -1,6 +1,11 @@
 output "api_key" {
-  description = "Browser API key for the Firebase Auth SDK (VITE_FIREBASE_API_KEY). Public: it ships in every page and is restricted to identitytoolkit and the web hosts."
+  description = "Public Firebase Auth API key for the allowed browser hosts (VITE_FIREBASE_API_KEY)."
   value       = nonsensitive(google_apikeys_key.web.key_string)
+}
+
+output "native_api_key" {
+  description = "Public Firebase Auth key for Expo native builds (EXPO_PUBLIC_FIREBASE_NATIVE_API_KEY), or null when judge sign-in is disabled."
+  value       = var.judge_password_enabled ? nonsensitive(google_apikeys_key.native[0].key_string) : null
 }
 
 output "auth_domain" {

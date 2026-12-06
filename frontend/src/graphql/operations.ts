@@ -9,9 +9,9 @@ export const OPS = {
   // One report for the shop's own day: `reports` has no date, so the server would use UTC.
   reports: `query GetReport($shopId:ID!,$period:Period!,$date:Date!){report(shopId:$shopId,period:$period,date:$date){id period periodStart periodEnd improvementScore scoreBreakdown{key label weight value} payload}}`,
   chat: `query GetChatHistory($shopId:ID!){chatHistory(shopId:$shopId){id role content citedSessionIds createdAt}}`,
-  // Owner sign-in (execution-plan v3 §3.5): the same text as contract examples 14 and 15.
-  // The password `login` is the agent's only; the dashboard has no password form.
+  // Owner sign-in exchanges an Identity Platform token for an app session.
   signInWithGoogle: `mutation SignInWithGoogle($idToken: String!) { signInWithGoogle(idToken: $idToken) { status email displayName auth { token expiresAt shop { id name ownerName preferredLanguage timezone } } } }`,
+  signInWithPassword: `mutation SignInWithPassword($idToken: String!) { signInWithPassword(idToken: $idToken) { token expiresAt shop { id name ownerName preferredLanguage timezone } } }`,
   registerShop: `mutation RegisterShop($idToken: String!, $input: RegisterShopInput!) { registerShop(idToken: $idToken, input: $input) { token expiresAt shop { id name ownerName preferredLanguage timezone } } }`,
   trigger: `mutation TriggerProcessing($shopId:ID!,$date:Date!){triggerProcessing(shopId:$shopId,date:$date){id state stage message}}`,
   // Variable MUST be named $khataEntryId: the backend binds variables by name (QA P0-1).
@@ -36,6 +36,7 @@ export const OPERATION_NAMES = [
   "GetReport",
   "GetChatHistory",
   "SignInWithGoogle",
+  "SignInWithPassword",
   "RegisterShop",
   "TriggerProcessing",
   "MarkKhataPaid",

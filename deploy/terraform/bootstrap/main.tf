@@ -14,9 +14,10 @@ locals {
     "cloudresourcemanager.googleapis.com", # project IAM bindings
     "discoveryengine.googleapis.com",      # Gemini Enterprise agent registration
     "iam.googleapis.com",                  # service accounts
-    "identitytoolkit.googleapis.com",      # Identity Platform: owners' Google sign-in (v3 §3.5)
+    "identitytoolkit.googleapis.com",      # Identity Platform sign-in
     "run.googleapis.com",                  # galla-api, galla-web
     "secretmanager.googleapis.com",        # JWT secret, agent password
+    "securetoken.googleapis.com",          # Firebase Auth token refresh
     "storage.googleapis.com",              # data bucket, state bucket
   ])
 }

@@ -56,6 +56,10 @@ export class FakeApiClient implements ApiClient {
     };
   }
 
+  async signInWithPassword(): Promise<LoginResult> {
+    return this.loginResult;
+  }
+
   /** registerShop stub returning loginResult. Side effects: none. */
   async registerShop(): Promise<LoginResult> {
     return this.loginResult;

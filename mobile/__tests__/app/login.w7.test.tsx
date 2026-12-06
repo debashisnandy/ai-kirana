@@ -1,6 +1,6 @@
 /**
  * Login screen tests (execution-plan v3 P8, BUG-B3-8). Responsibility: pin
- * "Continue with Google" as the only way in, the "Set up your shop" step,
+ * Google and password sign-in, the Google "Set up your shop" step,
  * and shop persistence after sign-in.
  * Must never: hit the network or a real Google SDK (client and identity are fakes).
  */
@@ -41,6 +41,7 @@ jest.mock("../../src/lib/client", () => ({
       gemini: "live",
     })),
     signInWithGoogle: jest.fn(),
+    signInWithPassword: jest.fn(),
     registerShop: jest.fn(),
     gql: jest.fn(),
     uploadChunk: jest.fn(async () => ({ ok: true, status: 201 })),
@@ -53,6 +54,7 @@ jest.mock("../../src/lib/client", () => ({
 }));
 
 const signInMock = api.signInWithGoogle as jest.Mock;
+const passwordSignInMock = api.signInWithPassword as jest.Mock;
 const registerMock = api.registerShop as jest.Mock;
 
 const SHOP = {
@@ -77,10 +79,12 @@ const NEEDS = {
 
 function fakeIdentity(): IdentitySignIn & {
   signIn: jest.Mock;
+  signInWithPassword: jest.Mock;
   signOut: jest.Mock;
 } {
   return {
     signIn: jest.fn(async () => ({ idToken: "google-id-token-1" })),
+    signInWithPassword: jest.fn(async () => ({ idToken: "firebase-id-token" })),
     signOut: jest.fn(async () => undefined),
   };
 }
@@ -122,13 +126,14 @@ beforeEach(async () => {
 });
 
 describe("Continue with Google", () => {
-  // Protects: no password form and no default account on the login screen (v3 §1.3-4).
-  it("offers only Continue with Google", async () => {
+  it("offers both sign-in methods with blank credential fields", async () => {
     await open();
     expect(screen.getByTestId("login-google")).toBeTruthy();
-    expect(screen.queryByTestId("login-email")).toBeNull();
-    expect(screen.queryByTestId("login-password")).toBeNull();
-    expect(screen.queryByText(/demo1234|owner@mondal|Password/)).toBeNull();
+    expect(screen.getByTestId("login-email").props.value).toBe("");
+    expect(screen.getByTestId("login-password").props.value).toBe("");
+    expect(screen.getByTestId("login-password").props.secureTextEntry).toBe(
+      true,
+    );
   });
 
   // Protects: Google's token goes to signInWithGoogle; SIGNED_IN opens the shop (BUG-B3-8).
@@ -213,6 +218,50 @@ describe("Continue with Google", () => {
     const identity = await open();
     await press("logout");
     await waitFor(() => expect(identity.signOut).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("Sign in with email and password", () => {
+  async function enterCredentials(): Promise<void> {
+    await fireEvent.changeText(
+      screen.getByTestId("login-email"),
+      " judge@example.test ",
+    );
+    await fireEvent.changeText(
+      screen.getByTestId("login-password"),
+      " test fixture ",
+    );
+    await press("login-password-submit");
+  }
+
+  it("exchanges only the Identity Platform token and opens the existing shop", async () => {
+    passwordSignInMock.mockResolvedValue(SESSION);
+    const identity = await open();
+    await enterCredentials();
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/(shop)"));
+    expect(identity.signInWithPassword).toHaveBeenCalledWith(
+      "judge@example.test",
+      " test fixture ",
+    );
+    expect(passwordSignInMock).toHaveBeenCalledWith("firebase-id-token");
+    expect(registerMock).not.toHaveBeenCalled();
+    await expect(createShopStore(asyncStorage).loadShop()).resolves.toEqual(
+      SHOP,
+    );
+  });
+
+  it("ends the Identity Platform session if the backend refuses the sign-in", async () => {
+    passwordSignInMock.mockRejectedValue(
+      new ApiError("Unlinked identity", "UNAUTHENTICATED"),
+    );
+    const identity = await open();
+    await enterCredentials();
+    await screen.findByText(
+      "This account could not sign in. Check your access and try again.",
+    );
+    expect(identity.signOut).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.queryByText("Set up your shop")).toBeNull();
   });
 });
 

@@ -84,12 +84,13 @@ type Chat struct {
 
 // User is a person or service that can sign in.
 //
-// Owners sign in with Google: GoogleUID is their Identity Platform uid and PassHash is empty.
-// The agent service account has a PassHash and no GoogleUID. Role is "OWNER" or "AGENT";
+// Owners use an Identity Platform UID bound to their sign-in provider. The agent service
+// account has a PassHash. Role is "OWNER" or "AGENT";
 // empty means owner (stores written before v3).
 type User struct {
 	ID, Email, ShopID, PassHash string
 	GoogleUID                   string `json:",omitempty"`
+	PasswordUID                 string `json:",omitempty"`
 	Role                        string `json:",omitempty"`
 }
 
@@ -139,6 +140,19 @@ func (m *MemStore) UserByGoogleUID(uid string) *User {
 	}
 	for _, u := range m.Users {
 		if u.GoogleUID == uid {
+			return u
+		}
+	}
+	return nil
+}
+
+// UserByPasswordUID returns the provisioned owner with this Identity Platform uid. Caller holds Mu.
+func (m *MemStore) UserByPasswordUID(uid string) *User {
+	if uid == "" {
+		return nil
+	}
+	for _, u := range m.Users {
+		if u.PasswordUID == uid {
 			return u
 		}
 	}

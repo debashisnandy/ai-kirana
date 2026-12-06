@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { IdentityError } from "@/lib/identity/identity";
 import { readShop } from "@/lib/session/stored-shop";
 import {
   failingIdentity,
@@ -41,6 +42,8 @@ const google = () =>
   screen.getByRole<HTMLButtonElement>("button", {
     name: /Continue with Google/,
   });
+const emailSignIn = () =>
+  screen.getByRole<HTMLButtonElement>("button", { name: "Sign in with email" });
 const fill = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 async function toRegister(
@@ -55,14 +58,19 @@ const create = () =>
   fireEvent.click(screen.getByRole("button", { name: "Create my shop" }));
 
 describe("LoginRoute: Continue with Google", () => {
-  it("offers only Google: no password form, no shop, no demo login", () => {
+  it("offers Google beside empty email and password fields", () => {
     mockGql({});
     open();
     expect(google()).toBeTruthy();
-    expect(screen.queryAllByRole("textbox")).toEqual([]);
-    expect(document.querySelector("input[type=password]")).toBeNull();
+    const email = screen.getByLabelText<HTMLInputElement>("Email");
+    const password = screen.getByLabelText<HTMLInputElement>("Password");
+    expect(email.value).toBe("");
+    expect(password.value).toBe("");
+    expect(email.autocomplete).toBe("username");
+    expect(password.autocomplete).toBe("current-password");
+    expect(password.type).toBe("password");
     expect(document.body.textContent).not.toMatch(
-      /demo1234|owner@mondal|Mondal Store|Password/,
+      /demo1234|owner@mondal|Mondal Store/,
     );
   });
   it("sends Google's token to signInWithGoogle and stores the session", async () => {
@@ -148,6 +156,104 @@ describe("LoginRoute: Continue with Google", () => {
     await screen.findByText(/Cannot reach the server/);
     expect(screen.queryByText(/not accepted/)).toBeNull();
   });
+});
+
+describe("LoginRoute: Sign in with email", () => {
+  const email = "judge@example.test";
+  const password = " fixture-password ";
+  function submit() {
+    fill("Email", email);
+    fill("Password", password);
+    fireEvent.click(emailSignIn());
+  }
+
+  it("lets users check an entered password without submitting", () => {
+    const identity = open();
+    fill("Password", password);
+    const input = screen.getByLabelText<HTMLInputElement>("Password");
+    const toggle = screen.getByRole("button", { name: "Show password" });
+    fireEvent.click(toggle);
+    expect(input.type).toBe("text");
+    expect(input.value).toBe(password);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(toggle);
+    expect(input.type).toBe("password");
+    expect(identity.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it("sends only the Identity Platform token to the API and stores the session", async () => {
+    const calls = mockGql({
+      signInWithPassword: { token: "judge-session-token", shop: TEST_SHOP },
+    });
+    const identity = open(fakeIdentity("password-id-token"));
+    submit();
+    await waitFor(() =>
+      expect(localStorage.getItem("vbk_token")).toBe("judge-session-token"),
+    );
+    expect(identity.signInWithPassword).toHaveBeenCalledExactlyOnceWith(
+      email,
+      password,
+    );
+    expect(calls).toEqual([
+      {
+        field: "signInWithPassword",
+        variables: { idToken: "password-id-token" },
+      },
+    ]);
+    expect(readShop()).toEqual(TEST_SHOP);
+  });
+
+  it("does not start a competing Google or password sign-in while pending", async () => {
+    let finish = (_: unknown) => {};
+    const calls = mockGql({
+      signInWithPassword: () => new Promise((r) => (finish = r)),
+    });
+    const identity = open();
+    submit();
+    fireEvent.click(google());
+    fireEvent.click(emailSignIn());
+    expect(identity.signIn).not.toHaveBeenCalled();
+    expect(identity.signInWithPassword).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    finish({ token: "judge-session-token", shop: TEST_SHOP });
+    await waitFor(() =>
+      expect(localStorage.getItem("vbk_token")).toBe("judge-session-token"),
+    );
+  });
+
+  it("shows one message for invalid credentials and makes no API call", async () => {
+    const calls = mockGql({});
+    const identity = open();
+    identity.signInWithPassword.mockRejectedValue(
+      new IdentityError("INVALID_CREDENTIALS"),
+    );
+    submit();
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /check your email and password/i,
+    );
+    expect(calls).toEqual([]);
+    expect(localStorage.getItem("vbk_token")).toBeNull();
+  });
+
+  it.each([
+    ["access denied", gqlError("refused", "UNAUTHENTICATED")],
+    ["no shop", { token: "token-without-shop" }],
+  ])(
+    "rejects %s, clears Firebase and never offers shop registration",
+    async (_, reply) => {
+      mockGql({ signInWithPassword: reply });
+      const identity = open();
+      submit();
+      expect((await screen.findByRole("alert")).textContent).toMatch(
+        /account could not sign in/i,
+      );
+      expect(identity.signOut).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem("vbk_token")).toBeNull();
+      expect(
+        screen.queryByRole("heading", { name: "Set up your shop" }),
+      ).toBeNull();
+    },
+  );
 });
 
 describe("LoginRoute: Set up your shop", () => {

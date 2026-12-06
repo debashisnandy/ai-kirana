@@ -13,6 +13,7 @@ export function signInErrorKey(e: unknown): string {
       POPUP_BLOCKED: "login.popupBlocked",
       PLAY_SERVICES: "login.playServices",
       NOT_CONFIGURED: "login.notConfigured",
+      INVALID_CREDENTIALS: "login.invalidCredentials",
       NETWORK: "login.network",
       FAILED: "login.failed",
     }[e.code];
@@ -20,6 +21,18 @@ export function signInErrorKey(e: unknown): string {
   if (e instanceof ApiError && e.code === "UNAUTHENTICATED")
     return "login.refused";
   return "login.failed";
+}
+
+/** Localized password errors with the same response for invalid account credentials. */
+export function passwordSignInErrorKey(e: unknown): string {
+  if (e instanceof IdentityError && e.code === "NOT_CONFIGURED")
+    return "login.emailNotConfigured";
+  if (
+    e instanceof ApiError &&
+    (e.code === "UNAUTHENTICATED" || e.code === "FORBIDDEN")
+  )
+    return "login.emailRefused";
+  return signInErrorKey(e) || "login.failed";
 }
 
 /** i18n key for a failed registerShop; BAD_USER_INPUT/INTERNAL append the server text. */

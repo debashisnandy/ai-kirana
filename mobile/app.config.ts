@@ -12,13 +12,15 @@ export interface GallaExtra {
   apiUrl: string;
   deviceId: string;
   chunkSeconds: number;
-  /** Google sign-in (execution-plan v3 §3.5); public values, never secrets. */
+  /** Identity Platform sign-in settings; public values, never secrets. */
   identity: IdentityExtra;
 }
 
-/** Identity Platform / Google Sign-In settings ("" = not set). */
+/** Identity Platform settings ("" = not set). */
 export interface IdentityExtra {
   firebaseApiKey: string;
+  /** Optional API key for native Firebase SDK requests. */
+  firebaseNativeApiKey?: string;
   firebaseAuthDomain: string;
   firebaseProjectId: string;
   /** Local stack only: Firebase Auth emulator, e.g. http://localhost:9099. */
@@ -40,6 +42,7 @@ const extra: GallaExtra = {
   chunkSeconds: Number(process.env.EXPO_PUBLIC_CHUNK_SECONDS ?? 30),
   identity: {
     firebaseApiKey: env("EXPO_PUBLIC_FIREBASE_API_KEY"),
+    firebaseNativeApiKey: env("EXPO_PUBLIC_FIREBASE_NATIVE_API_KEY"),
     firebaseAuthDomain: env("EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN"),
     firebaseProjectId: env("EXPO_PUBLIC_FIREBASE_PROJECT_ID"),
     emulatorUrl: env("EXPO_PUBLIC_IDENTITY_EMULATOR_URL"),

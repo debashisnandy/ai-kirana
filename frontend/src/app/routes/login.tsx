@@ -7,11 +7,7 @@ import { SignInPanel } from "@/features/auth/components/sign-in-panel";
 import { useIdentity } from "@/lib/identity/identity-context";
 import s from "./login.module.scss";
 
-/**
- * Signed-out page (execution-plan v3 §3.5): "Continue with Google" only. A Google account
- * without a shop gets "Set up your shop" here, then lands in its new shop. No password form,
- * and no shop is shown before sign-in (there is no default account).
- */
+/** New Google users can set up a shop. Email sign-in opens an assigned shop. */
 export function LoginRoute() {
   const identity = useIdentity();
   const [registration, setRegistration] = useState<Registration | null>(null);

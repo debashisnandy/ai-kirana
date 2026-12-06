@@ -63,6 +63,11 @@ output "firebase_api_key" {
   value       = module.identity_platform.api_key
 }
 
+output "firebase_native_api_key" {
+  description = "Public native Firebase Auth key (EXPO_PUBLIC_FIREBASE_NATIVE_API_KEY), or null when judge sign-in is disabled."
+  value       = module.identity_platform.native_api_key
+}
+
 output "firebase_auth_domain" {
   description = "Auth domain of the sign-in SDK (web build VITE_FIREBASE_AUTH_DOMAIN)."
   value       = module.identity_platform.auth_domain
