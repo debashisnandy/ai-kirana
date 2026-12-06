@@ -14,9 +14,19 @@ describe("GraphQL operations (QA P0-1 regression)", () => {
       expect(OPERATION_NAMES).toContain(m![1] as never);
     }
   });
-  it("login/trigger variables keep backend-expected names", () => {
-    expect(OPS.login).toContain("$email:String!");
-    expect(OPS.login).toContain("$password:String!");
+  it("sign-in/confirm variables keep backend-expected names", () => {
+    expect(OPS.signInWithGoogle).toContain("$idToken: String!");
+    expect(OPS.signInWithGoogle).toContain(
+      "signInWithGoogle(idToken: $idToken)",
+    );
+    expect(OPS.registerShop).toContain("$input: RegisterShopInput!");
+    expect(OPS.registerShop).toContain(
+      "registerShop(idToken: $idToken, input: $input)",
+    );
     expect(OPS.confirm).toContain("confirmExtraction(id:$id,kind:$kind)");
+  });
+  it("has no password login: owners sign in with Google (v3 §3.4)", () => {
+    expect(Object.keys(OPS)).not.toContain("login");
+    expect(Object.values(OPS).join(" ")).not.toMatch(/\blogin\(|\$password/);
   });
 });

@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/lib/api";
 import { MOCK_SHOP } from "@/lib/mock";
 import { TEST_SHOP } from "@/testing/render-page";
 import { TestProvider } from "@/testing/test-provider";
@@ -155,5 +156,70 @@ describe("session", () => {
     });
     act(() => result.current.actions.login("t", TEST_SHOP));
     expect(result.current.session.shop).toEqual(TEST_SHOP);
+  });
+});
+
+// Protects: a session the server refuses (account, shop or agent access removed) ends here
+// too, from any query or mutation; other errors and refused sign-ins do not sign anybody out.
+describe("refused session", () => {
+  const refused = new ApiError("unauthenticated", "UNAUTHENTICATED", 200);
+  const failQuery = (
+    client: ReturnType<typeof setup>["current"]["client"],
+    e: Error,
+  ) =>
+    act(() =>
+      client
+        .fetchQuery({
+          queryKey: ["x", e.message],
+          queryFn: () => Promise.reject(e),
+        })
+        .catch(() => undefined),
+    );
+  const signedInSetup = () => {
+    localStorage.setItem("vbk_token", "t");
+    writeShop(TEST_SHOP);
+    return setup();
+  };
+
+  it("a query refused as UNAUTHENTICATED signs out", async () => {
+    const result = signedInSetup();
+    await failQuery(result.current.client, refused);
+    expect(result.current.session.isAuthed).toBe(false);
+    expect(localStorage.getItem("vbk_token")).toBeNull();
+    expect(localStorage.getItem("vbk_shop")).toBeNull();
+  });
+
+  it("an HTTP 401 from a mutation signs out", async () => {
+    const result = signedInSetup();
+    const { client } = result.current;
+    await act(() =>
+      client
+        .getMutationCache()
+        .build(client, {
+          mutationFn: () =>
+            Promise.reject(new ApiError("login required", "INTERNAL", 401)),
+        })
+        .execute(undefined)
+        .catch(() => undefined),
+    );
+    expect(result.current.session.isAuthed).toBe(false);
+  });
+
+  it.each(["FORBIDDEN", "NETWORK", "NOT_FOUND", "BAD_USER_INPUT"])(
+    "%s keeps the session",
+    async (code) => {
+      const result = signedInSetup();
+      await failQuery(result.current.client, new ApiError(code, code));
+      expect(result.current.session.isAuthed).toBe(true);
+      expect(localStorage.getItem("vbk_token")).toBe("t");
+    },
+  );
+
+  it("a refused sign-in while signed out changes nothing", async () => {
+    writeShop(TEST_SHOP);
+    const result = setup();
+    await failQuery(result.current.client, refused);
+    expect(result.current.session.isAuthed).toBe(false);
+    expect(readShop()).toEqual(TEST_SHOP);
   });
 });

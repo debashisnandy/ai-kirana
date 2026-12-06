@@ -10,24 +10,8 @@ import { useUpdateSettings } from "@/features/settings/api/update-settings";
 import { errorMessage } from "@/lib/errors";
 import { UI_LANGUAGES, useLanguage } from "@/lib/i18n";
 import { useSession } from "@/lib/session/session-context";
+import { checkedZone } from "@/lib/timezone";
 import s from "./settings.module.scss";
-
-/**
- * The zone as typed, trimmed, if Intl can use it; otherwise null. Every date in
- * the app is computed in it. Stray spaces from a phone keyboard are not an error.
- * It is not rewritten to a "canonical" name: ICU builds disagree on it
- * (Asia/Kolkata vs Asia/Calcutta).
- */
-function checkedZone(zone: string): string | null {
-  const trimmed = zone.trim();
-  if (!trimmed) return null;
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: trimmed });
-    return trimmed;
-  } catch {
-    return null;
-  }
-}
 
 export function SettingsRoute() {
   const { t, lang, setLang } = useLanguage();
@@ -45,7 +29,22 @@ export function SettingsRoute() {
   }, [lang]);
   const [checked, setChecked] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const ids = { name: useId(), owner: useId(), lang: useId(), tz: useId() };
+  const ids = {
+    shopId: useId(),
+    name: useId(),
+    owner: useId(),
+    lang: useId(),
+    tz: useId(),
+  };
+  // The shop id is what the Gemini Enterprise agent is set up with (execution-plan U7).
+  async function copyShopId() {
+    try {
+      await navigator.clipboard.writeText(shop.id);
+      toast.success(t("settings.shopIdCopied"));
+    } catch {
+      toast.error(t("settings.shopIdCopyFailed"));
+    }
+  }
   const { mutate, isPending } = useUpdateSettings({
     onSaved: () => toast.success(t("settings.saved")),
     // Inline, beside Save: a toast that stays until dismissed could cover it.
@@ -72,6 +71,28 @@ export function SettingsRoute() {
           <legend className={s.settings__legend}>
             {t("settings.shopGroup")}
           </legend>
+          <Field
+            label={t("settings.shopId")}
+            htmlFor={ids.shopId}
+            hint={t("settings.shopIdHint")}
+          >
+            <span className={s.settings__copy}>
+              <Input
+                id={ids.shopId}
+                value={shop.id}
+                readOnly
+                spellCheck={false}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                icon="copy"
+                onClick={() => void copyShopId()}
+              >
+                {t("settings.copy")}
+              </Button>
+            </span>
+          </Field>
           <Field
             label={t("settings.shopName")}
             htmlFor={ids.name}

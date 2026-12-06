@@ -1,134 +1,285 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { readShop } from "@/lib/session/stored-shop";
-import { mockGql } from "@/testing/mock-gql";
-import { useMutation } from "@tanstack/react-query";
-import { renderPage, TEST_SHOP } from "@/testing/render-page";
+import {
+  failingIdentity,
+  fakeIdentity,
+  setTestIdentity,
+} from "@/testing/fake-identity";
+import { gqlError, mockGql } from "@/testing/mock-gql";
+import { TEST_SHOP } from "@/testing/render-page";
+import { TestProvider } from "@/testing/test-provider";
 import { LoginRoute } from "./login";
 
-const fill = (label: RegExp, value: string) =>
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
-/** Opens the page with both fields typed in (the page itself starts blank). */
-const open = () => {
-  const view = renderPage(<LoginRoute />);
-  localStorage.removeItem("vbk_token");
-  fill(/Email/, "owner@shop");
-  fill(/Password/, "pw");
-  return view;
+const NEW_SHOP = {
+  id: "shop-84ca420b4596",
+  name: "Das Store",
+  ownerName: "Asha Das",
+  preferredLanguage: "bn-IN",
+  timezone: "Asia/Kolkata",
 };
-const button = () =>
-  screen.getByRole<HTMLButtonElement>("button", { name: /Login|Logging in/ });
-const WRONG = /Wrong email or password/;
+const SIGNED_IN = {
+  status: "SIGNED_IN",
+  email: "rina@example.test",
+  displayName: "Rina Das",
+  auth: { token: "tok-9", shop: TEST_SHOP },
+};
+const NEEDS_REGISTRATION = {
+  status: "NEEDS_REGISTRATION",
+  email: "asha@example.test",
+  displayName: "Asha Das",
+  auth: null,
+};
 
-describe("LoginRoute", () => {
-  it("sends what was typed and stores the session", async () => {
-    const shop = { ...TEST_SHOP, id: "shop-2" };
-    const calls = mockGql({ login: { token: "tok", shop } });
+/** The signed-out page, with `identity` as Google sign-in. */
+function open(identity = fakeIdentity()) {
+  setTestIdentity(identity);
+  render(<LoginRoute />, { wrapper: TestProvider });
+  return identity;
+}
+const google = () =>
+  screen.getByRole<HTMLButtonElement>("button", {
+    name: /Continue with Google/,
+  });
+const fill = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+async function toRegister(
+  calls = mockGql({ signInWithGoogle: NEEDS_REGISTRATION }),
+) {
+  const identity = open();
+  fireEvent.click(google());
+  await screen.findByRole("heading", { name: "Set up your shop" });
+  return { identity, calls };
+}
+const create = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Create my shop" }));
+
+describe("LoginRoute: Continue with Google", () => {
+  it("offers only Google: no password form, no shop, no demo login", () => {
+    mockGql({});
     open();
-    fill(/Email/, "rina@store");
-    fill(/Password/, "secret");
-    fireEvent.click(button());
-    await waitFor(() => expect(localStorage.getItem("vbk_token")).toBe("tok"));
+    expect(google()).toBeTruthy();
+    expect(screen.queryAllByRole("textbox")).toEqual([]);
+    expect(document.querySelector("input[type=password]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(
+      /demo1234|owner@mondal|Mondal Store|Password/,
+    );
+  });
+  it("sends Google's token to signInWithGoogle and stores the session", async () => {
+    const calls = mockGql({ signInWithGoogle: SIGNED_IN });
+    const identity = open(fakeIdentity("id-tok-A"));
+    fireEvent.click(google());
+    await waitFor(() =>
+      expect(localStorage.getItem("vbk_token")).toBe("tok-9"),
+    );
+    expect(identity.signIn).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([
-      {
-        field: "login",
-        variables: { email: "rina@store", password: "secret" },
-      },
+      { field: "signInWithGoogle", variables: { idToken: "id-tok-A" } },
     ]);
-    expect(readShop()).toEqual(shop);
-  });
-  it.each([
-    ["wrong password", { login: new Error("invalid credentials") }],
-    ["no token", { login: { token: "", shop: TEST_SHOP } }],
-    ["null login", { login: null }],
-    ["no data", { "*": null }],
-  ])("refuses on %s", async (_, replies) => {
-    mockGql(replies);
-    open();
-    fireEvent.click(button());
-    await screen.findByText(WRONG);
-    expect(localStorage.getItem("vbk_token")).toBeNull();
-    expect(button().getAttribute("aria-busy")).toBeNull();
-  });
-  it("tells an unreachable server from a wrong password", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("down")));
-    open();
-    fireEvent.click(button());
-    await screen.findByText(/Cannot reach the server/);
-    expect(screen.queryByText(WRONG)).toBeNull();
+    expect(readShop()).toEqual(TEST_SHOP);
   });
   it("sends one request for a double tap and shows that it is busy", async () => {
     let finish = (_: unknown) => {};
-    const calls = mockGql({ login: () => new Promise((r) => (finish = r)) });
-    open();
-    fireEvent.click(button());
-    fireEvent.click(button());
-    // Busy, not disabled: the button keeps focus.
+    const calls = mockGql({
+      signInWithGoogle: () => new Promise((r) => (finish = r)),
+    });
+    const identity = open();
+    fireEvent.click(google());
+    fireEvent.click(google());
     await waitFor(() =>
-      expect(button().getAttribute("aria-busy")).toBe("true"),
+      expect(google().getAttribute("aria-busy")).toBe("true"),
     );
-    expect(button().textContent).toBe("Logging in…");
+    expect(identity.signIn).toHaveBeenCalledTimes(1);
     expect(calls).toHaveLength(1);
-    finish({ token: "tok", shop: TEST_SHOP });
-    await waitFor(() => expect(localStorage.getItem("vbk_token")).toBe("tok"));
-  });
-  it("clears the last error when trying again", async () => {
-    const replies: Record<string, unknown> = { login: new Error("no") };
-    mockGql(replies);
-    open();
-    fireEvent.click(button());
-    await screen.findByText(WRONG);
-    replies.login = () => new Promise(() => {});
-    fireEvent.click(button());
-    await waitFor(() => expect(screen.queryByText(WRONG)).toBeNull());
-  });
-  it("doesn't reload the page", () => {
-    mockGql({ login: null });
-    open();
-    const form = button().closest("form");
-    expect(form && fireEvent.submit(form)).toBe(false);
-  });
-  it("isn't held up by some other request", async () => {
-    const calls = mockGql({ login: { token: "tok", shop: TEST_SHOP } });
-    function Other() {
-      const { mutate } = useMutation({
-        mutationFn: () => new Promise(() => {}),
-      });
-      return (
-        <button type="button" onClick={() => mutate()}>
-          Other
-        </button>
-      );
-    }
-    renderPage(
-      <>
-        <LoginRoute />
-        <Other />
-      </>,
+    finish(SIGNED_IN);
+    await waitFor(() =>
+      expect(localStorage.getItem("vbk_token")).toBe("tok-9"),
     );
-    fill(/Email/, "owner@shop");
-    fill(/Password/, "pw");
-    fireEvent.click(screen.getByRole("button", { name: "Other" }));
-    fireEvent.click(screen.getByRole("button", { name: "Login" }));
-    await waitFor(() => expect(calls).toHaveLength(1));
   });
-  it("starts blank: no demo credentials are filled in or shown", () => {
-    mockGql({});
-    renderPage(<LoginRoute />);
-    expect(screen.getByLabelText<HTMLInputElement>(/Email/).value).toBe("");
-    expect(screen.getByLabelText<HTMLInputElement>("Password").value).toBe("");
-    expect(document.body.textContent).not.toMatch(/demo1234|owner@mondal/);
-  });
-  it("asks for blank fields in the app's own words, and sends nothing", async () => {
+  it("shows nothing when the owner closes the Google window", async () => {
     const calls = mockGql({});
-    renderPage(<LoginRoute />);
-    fireEvent.click(button());
-    expect(screen.getByText("Enter your email or phone.")).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByLabelText(/Email/));
-    fill(/Email/, "owner@shop");
-    fireEvent.click(button());
-    expect(screen.getByText("Enter your password.")).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByLabelText("Password"));
-    expect(calls).toHaveLength(0);
+    const identity = open(failingIdentity("CANCELLED"));
+    fireEvent.click(google());
+    await waitFor(() => expect(identity.signIn).toHaveBeenCalled());
+    await waitFor(() => expect(google().getAttribute("aria-busy")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/failed|blocked|not/i);
+    expect(calls).toEqual([]);
+  });
+  it.each([
+    ["POPUP_BLOCKED", /blocked the Google window/],
+    ["NOT_CONFIGURED", /not set up for this site/],
+    ["NETWORK", /Cannot reach the server/],
+    ["FAILED", /Sign-in failed/],
+  ] as const)("explains %s from Google", async (code, text) => {
+    mockGql({});
+    open(failingIdentity(code));
+    fireEvent.click(google());
+    await screen.findByText(text);
+  });
+  it.each([
+    [
+      "refused token",
+      gqlError("invalid ID token", "UNAUTHENTICATED"),
+      /not accepted/,
+    ],
+    ["server error", gqlError("boom", "INTERNAL"), /Sign-in failed/],
+    [
+      "no token",
+      { ...SIGNED_IN, auth: { token: "", shop: TEST_SHOP } },
+      /not accepted/,
+    ],
+    ["null reply", null, /not accepted/],
+  ])(
+    "refuses on %s, stores nothing and ends the Google session",
+    async (_, reply, text) => {
+      mockGql({ signInWithGoogle: reply });
+      const identity = open();
+      fireEvent.click(google());
+      await screen.findByText(text);
+      expect(localStorage.getItem("vbk_token")).toBeNull();
+      expect(identity.signOut).toHaveBeenCalled();
+    },
+  );
+  it("tells an unreachable server from a refused sign-in", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("down")));
+    open();
+    fireEvent.click(google());
+    await screen.findByText(/Cannot reach the server/);
+    expect(screen.queryByText(/not accepted/)).toBeNull();
+  });
+});
+
+describe("LoginRoute: Set up your shop", () => {
+  it("asks a new Google account for its shop, owner name prefilled, nothing stored", async () => {
+    await toRegister();
+    expect(screen.getByText(/asha@example\.test/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("Owner Name").value).toBe(
+      "Asha Das",
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Shop Name").value).toBe("");
+    expect(screen.getByLabelText<HTMLInputElement>("Timezone").value).toBe(
+      "Asia/Kolkata",
+    );
+    const langs = [
+      ...screen.getByLabelText<HTMLSelectElement>("Preferred Language").options,
+    ].map((o) => o.value);
+    expect(langs).toEqual(["bn-IN", "hi-IN", "en-IN"]);
+    expect(localStorage.getItem("vbk_token")).toBeNull();
+  });
+  it("sends registerShop with trimmed values and opens the new shop", async () => {
+    const calls = mockGql({
+      signInWithGoogle: NEEDS_REGISTRATION,
+      registerShop: { token: "tok-new", shop: NEW_SHOP },
+    });
+    await toRegister(calls);
+    fill("Shop Name", "  Das Store  ");
+    fill("Owner Name", " Asha Das ");
+    fireEvent.change(screen.getByLabelText("Preferred Language"), {
+      target: { value: "bn-IN" },
+    });
+    fill("Timezone", " Asia/Kolkata ");
+    create();
+    await waitFor(() =>
+      expect(localStorage.getItem("vbk_token")).toBe("tok-new"),
+    );
+    expect(calls[1]).toEqual({
+      field: "registerShop",
+      variables: {
+        idToken: "google-id-token-1",
+        input: {
+          shopName: "Das Store",
+          ownerName: "Asha Das",
+          preferredLanguage: "bn-IN",
+          timezone: "Asia/Kolkata",
+        },
+      },
+    });
+    expect(readShop()).toEqual(NEW_SHOP);
+    expect(localStorage.getItem("vbk_lang")).toBe("bn-IN");
+  });
+  it.each([
+    ["an empty shop name", "Shop Name", "   ", "Fill this in."],
+    ["an empty owner name", "Owner Name", "", "Fill this in."],
+    [
+      "a long shop name",
+      "Shop Name",
+      "ক".repeat(81),
+      "Use at most 80 characters.",
+    ],
+    [
+      "an unknown timezone",
+      "Timezone",
+      "Mars/Olympus",
+      /does not know this time zone/,
+    ],
+  ])("shows %s and sends nothing", async (_, label, value, message) => {
+    const { calls } = await toRegister();
+    fill("Shop Name", "Das Store");
+    fill(label, value);
+    create();
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText(label));
+    expect(calls.map((c) => c.field)).toEqual(["signInWithGoogle"]);
+  });
+  it("accepts 80 characters (counted as letters, like the server)", async () => {
+    const calls = mockGql({
+      signInWithGoogle: NEEDS_REGISTRATION,
+      registerShop: () => new Promise(() => {}),
+    });
+    await toRegister(calls);
+    fill("Shop Name", "ক".repeat(80));
+    create();
+    await waitFor(() => expect(calls).toHaveLength(2));
+  });
+  it.each([
+    [
+      "BAD_USER_INPUT",
+      gqlError("shopName: required", "BAD_USER_INPUT"),
+      /Check the shop details\. shopName: required/,
+    ],
+    [
+      "UNAUTHENTICATED",
+      gqlError("invalid ID token", "UNAUTHENTICATED"),
+      /sign-in has expired/,
+    ],
+    [
+      "INTERNAL",
+      gqlError("disk full", "INTERNAL"),
+      /The shop was NOT created\. disk full/,
+    ],
+  ])(
+    "shows a %s error from registerShop and keeps the form",
+    async (_, reply, text) => {
+      const calls = mockGql({
+        signInWithGoogle: NEEDS_REGISTRATION,
+        registerShop: reply,
+      });
+      await toRegister(calls);
+      fill("Shop Name", "Das Store");
+      create();
+      await screen.findByText(text);
+      expect(localStorage.getItem("vbk_token")).toBeNull();
+      expect(screen.getByLabelText<HTMLInputElement>("Shop Name").value).toBe(
+        "Das Store",
+      );
+    },
+  );
+  it("goes back to Google sign-in and ends that Google session", async () => {
+    const { identity } = await toRegister();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use another Google account" }),
+    );
+    expect(google()).toBeTruthy();
+    expect(identity.signOut).toHaveBeenCalledTimes(1);
+  });
+  it("is translated (Bengali)", async () => {
+    localStorage.setItem("vbk_lang", "bn-IN");
+    mockGql({ signInWithGoogle: NEEDS_REGISTRATION });
+    open();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Google দিয়ে চালিয়ে যান" }),
+    );
+    await screen.findByRole("heading", { name: "আপনার দোকান তৈরি করুন" });
   });
 });

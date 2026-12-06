@@ -25,9 +25,17 @@ export function mockGql(replies: Record<string, Reply>) {
       const reply = replies[field];
       const value: unknown =
         typeof reply === "function" ? await reply(body.variables) : reply;
+      const code = (value as { code?: unknown } | null)?.code;
       const json =
         value instanceof Error
-          ? { errors: [{ message: value.message }] }
+          ? {
+              errors: [
+                {
+                  message: value.message,
+                  ...(typeof code === "string" ? { extensions: { code } } : {}),
+                },
+              ],
+            }
           : { data: replies["*"] === null ? null : { [field]: value } };
       return new Response(JSON.stringify(json), {
         status: 200,
@@ -44,4 +52,9 @@ export function deferred(by: string) {
   const reply = (variables: Record<string, unknown>) =>
     new Promise((resolve) => (pending[String(variables[by])] = resolve));
   return { pending, reply };
+}
+
+/** A GraphQL error reply with an extensions.code, e.g. gqlError("bad", "BAD_USER_INPUT"). */
+export function gqlError(message: string, code: string): Error {
+  return Object.assign(new Error(message), { code });
 }

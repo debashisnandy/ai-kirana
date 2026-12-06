@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readShop, writeShop } from "@/lib/session/stored-shop";
 import { useSessionActions } from "@/lib/session/session-context";
 import { deferred, mockGql } from "@/testing/mock-gql";
@@ -25,6 +25,31 @@ const save = () =>
 const page = () => document.body.textContent ?? "";
 
 describe("SettingsRoute", () => {
+  it("shows the signed-in shop's id and copies it", async () => {
+    mockGql({});
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    view();
+    expect(screen.getByLabelText<HTMLInputElement>("Shop ID").value).toBe(
+      "shop-9",
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Shop ID").readOnly).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(page()).toContain("Shop ID copied"));
+    expect(writeText).toHaveBeenCalledWith("shop-9");
+  });
+  it("says so when the browser refuses to copy", async () => {
+    mockGql({});
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(page()).toContain("Could not copy"));
+  });
   it("saves the edited shop and keeps it", async () => {
     const calls = mockGql({ updateShopSettings: {} });
     view();
