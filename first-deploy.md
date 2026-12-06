@@ -8,7 +8,7 @@
 - The current Cloud ADC account passed all ten checked rollout permissions, including enabling APIs, creating the state bucket, and provisioning Identity Platform users.
 - Parallel work covers the dashboard, mobile, and Terraform. The API verifies the password-provider ID token, checks the configured judge UID and email, and issues a session for the persisted demo shop.
 
-## Deployment log
+## Initial deployment status
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
@@ -32,3 +32,55 @@
 - The Google OAuth web client ID is needed under U4. The existing client secret is available under `galla-oauth-client-secret` in Keychain. The OAuth web client needs the callback `https://build-with-gemini-516904.firebaseapp.com/__/auth/handler` as an authorized redirect URI. [Google callback setup](https://docs.cloud.google.com/iap/docs/authenticate-users-external-identities)
 - The existing agent password is available under `galla-agent-password` in Keychain. P10 deploys the API and dashboard. The agent stays disabled until P12 supplies a shop ID.
 - The judge account will be created in Identity Platform through the administrator API. Only its UID and email are used as Terraform inputs. The password is generated for the live rollout and may be held in the operator's Keychain for handoff. [Identity Platform account creation](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v1/projects/accounts)
+
+## 6 Dec 2026 — P10a bootstrap paused
+
+- Reconciled P9 against its handoff. Its offline acceptance checks were complete. Live API enablement, Identity Platform configuration, and sign-in verification carry into P10.
+- Before the apply, the live project listed Cloud Storage, Vertex AI, and Discovery Engine as enabled. Cloud Run, Identity Platform, and API Keys were absent. Reviewed the saved bootstrap plan for `build-with-gemini-516904` in `asia-south1`. It showed 13 additions, zero changes, and zero deletions.
+- Started the approved bootstrap apply and interrupted it gracefully when the user requested a pause. Terraform reported three completed service resources for Cloud Storage, Vertex AI, and Discovery Engine. Other enablement requests were interrupted, so their live status needs a fresh check. Terraform did not report creating the state bucket.
+- On resume, reconcile the local bootstrap state with the live enabled APIs and bucket status, then generate a fresh plan for U6 approval. Base infrastructure, image builds, Cloud Run deployment, smoke tests, and independent verification remain pending.
+
+## 6 Dec 2026 — P10a bootstrap completed
+
+- Rechecked live API enablement and Terraform state. The three completed service resources were present in both, and the bucket was absent. Compared the fresh plan with the approved bootstrap plan and confirmed that it contained only the remaining nine API enablements and the state bucket. Applied that subset with zero changes and zero deletions.
+- Verified all 12 required APIs live and confirmed that `build-with-gemini-516904-galla-tfstate` is in `asia-south1` with versioning, uniform bucket-level access, and public access prevention enforced. Bootstrap state lists all 13 resources.
+- Re-ran `make -C deploy check` on main at `6227fb0a1029`. All 235 mocked tests passed along with formatting, validation, TFLint, ShellCheck, and Cloud Build configuration checks.
+- Prepared the ignored demo configuration with an empty agent shop ID and the proposed judge identity `galla-demo-judge` / `judge@demo.galla.app`. Google sign-in still needs the U4 web client ID. The OAuth redirect URI and approved test user must be set on that client. [Cloud Run and Identity Platform setup](https://docs.cloud.google.com/run/docs/tutorials/identity-platform)
+- Initialized the demo backend against the new state bucket. The base plan proposed 23 additions, zero changes, and zero deletions. It covers IAM, Artifact Registry, private build and data buckets, Secret Manager, Identity Platform email/password, and the web and native Auth keys. This plan leaves the Google provider pending U4 and awaits U6 approval.
+- Prepared a clean Cloud Build source snapshot from `6227fb0a1029`. The upload manifest contained 550 files and excluded local credentials, Terraform state, and dependencies. Build submission follows the base apply.
+
+## 6 Dec 2026 — P10a base apply and OAuth preflight
+
+- The independent verifier confirmed the bootstrap state, all 12 live APIs, the bucket's privacy and retention controls, and a byte-for-byte match between the build snapshot and `6227fb0a1029`.
+- The operator supplied the OAuth web client ID and confirmed the callback and test account. A preflight with that client and callback reached the Google sign-in page. The Google provider is planned for the Cloud Run apply, outside the approved 23-resource base plan.
+- The initial base apply created 20 resources. Identity Platform and the two Auth keys returned `SERVICE_DISABLED` for the ADC credential's consumer project. The retry plan was limited to the three unfinished resources and explicitly used `USER_PROJECT_OVERRIDE=true` and `GOOGLE_BILLING_PROJECT=build-with-gemini-516904`. These settings are local to the Terraform invocation. [Google provider quota settings](https://github.com/hashicorp/terraform-provider-google/blob/main/website/docs/guides/provider_reference.html.markdown#quota-management-configuration)
+- The retry created the three remaining resources. All 23 approved base resources are in Terraform state. The live Identity Platform judge account was created with UID `galla-demo-judge`. Its password is stored in Keychain under `galla-judge-password`. A live password sign-in passed using the browser key and the expected Cloud Run dashboard referrer.
+- Submitted Cloud Build `c750e117-e757-4ef9-8364-4e06c05f9f9f` in `asia-south1` for image tag `6227fb0a1029`. The targeted base apply omitted the `firebase_auth_domain` output, so the build used the same repository Cloud Build configuration and supplied `build-with-gemini-516904.firebaseapp.com` directly.
+- Reviewed the first service deployment plan. It adds `galla-api`, `galla-web`, and the Google provider. The one in-place change removes an empty, disabled phone sign-in block returned by Identity Platform. The plan deletes zero resources and keeps the agent disabled while the shop ID is empty.
+- Cloud Build `c750e117-e757-4ef9-8364-4e06c05f9f9f` stopped before publishing images when `TestQA_P2_GEM_N14_OversizedBody` hit its five-second watchdog. The same race-enabled test passed three local runs in 2.81–3.68 seconds. Submitted retry `99d5429e-d297-4c27-ac6a-dc757de03400` on an `e2-highcpu-8` worker with the same source, tag, and tests.
+- The retry passed the dashboard and agent tests. The backend hit the same oversized-body watchdog, so Cloud Build again published neither image. The fixture produces its 64 MiB payload with a byte-by-byte loop under the race detector. A fixture-only fix to generate the same payload in chunks is awaiting agreement under P10's source-change rule.
+
+## 6 Dec 2026 — P10b build with the approved fixture fix
+
+- After approval, committed the fixture fix as `d1b0ac7b03f5` on local branch `fix/p10-cloud-build-fixture`. The test still supplies the same oversized JSON response. The five-second watchdog, assertions, and production code are unchanged. Three race-enabled candidate runs took 1.99–2.07 seconds. The full backend race-and-coverage suite passed on the committed fixture.
+- Submitted Cloud Build `47fe04a2-5216-4594-a589-697ffb7b38bf` from a clean archive of the new commit. The service deployment plan still has three additions, one in-place change, and zero deletions. Its two image references now use `d1b0ac7b03f5`.
+- Cloud Build passed the backend, dashboard, and agent suites and published both images. API digest `sha256:1520c44f3ffa8a3b95563749318676b075463417a213f90baef878e1761236fa`. Dashboard digest `sha256:b407e9ba3320a72dcb37bd179c905332aa3cf7d6a6cde1e6131b005ca0584d3b`. [Successful Cloud Build run](https://console.cloud.google.com/cloud-build/builds;region=asia-south1/47fe04a2-5216-4594-a589-697ffb7b38bf?project=745541647796)
+- The approved service apply created `galla-api` and the Google Identity Platform provider. Cloud Run rejected `galla-web` because 256 MiB is invalid with always-allocated CPU. The base module already defaults to 512 MiB. Requested approval for the Terraform-only correction. The built dashboard image is ready to reuse.
+
+## 6 Dec 2026 — Cloud Run services and public health fix
+
+- Committed the approved memory fix as `76903f1`. The validated retry plan used 512 MiB for the dashboard and reused the `d1b0ac7b03f5` image. All 75 mocked demo tests passed from a clean source archive. The approved retry created `galla-web`. Both services and the Google provider are live.
+- Cloud Run accepted its internal `/healthz` startup probe. Public `/healthz` returned a Google Frontend 404 on both API hostnames, while `/graphql` reached the service. The approved fix `0fe08f50d9be` adds `/health` to both containers, switches the smoke script to the public route, and retains `/healthz` for existing callers and startup probes. The backend route tests, shell syntax, and ShellCheck passed. [Cloud Run reserved paths](https://docs.cloud.google.com/run/docs/known-issues#reserved-url-paths)
+- Submitted Cloud Build `78782072-0dcd-4d82-a0d5-8f1b454b9971` for `0fe08f50d9be`. The next Terraform plan has three in-place changes and zero additions or deletions. It rolls both services to the new images and reconciles the empty, disabled phone sign-in block.
+- The judge's first live app exchange failed because its Identity Platform token had `email_verified=false`. Set the verified flag for the pre-provisioned synthetic judge account through the Identity Platform admin API. Browser checks now accept the correct password and refuse a wrong one on the deployed dashboard and on an Expo web build pointed at the deployed API. Both open `shop-c57d64faaf61`. The dashboard's Google popup reached the Google account sign-in screen.
+- Build `78782072-0dcd-4d82-a0d5-8f1b454b9971` hit the oversized-body watchdog after the initial image build had passed it. Retry `78958aba-2bf8-4606-93cd-7a97a44f92c6` uses the same release archive, test commands, and timeout with serial Go package execution and `GOGC=300` in the backend test container. The scheduling change applies only to this Cloud Build invocation.
+
+## 6 Dec 2026 — P10 release verification
+
+- Build `78958aba-2bf8-4606-93cd-7a97a44f92c6` passed every test and published the `0fe08f50d9be` images. API digest `sha256:fd5b0c0a0ee11e6def170aabe0eb81d9dfb5ec8a94e338865259bc374309ba20`. Dashboard digest `sha256:047320eca27e17339b906122c5d28a73c4c35b6ee4286451cac2795b2821e181`. [Successful Cloud Build run](https://console.cloud.google.com/cloud-build/builds;region=asia-south1/78958aba-2bf8-4606-93cd-7a97a44f92c6?project=745541647796)
+- The approved rollout made three in-place changes and created serving revisions `galla-api-00002-g75` and `galla-web-00002-pgs` in Mumbai. [API health](https://galla-api-745541647796.asia-south1.run.app/health) · [Dashboard](https://galla-web-745541647796.asia-south1.run.app/)
+- `deploy/smoke.sh` passed against both public Cloud Run URLs. API `/health` reported `status:ok`, `mock:false`, and `gemini:google`. Unauthorized GraphQL, invalid Identity Platform tokens, and the retired demo login were rejected. Agent checks skipped as planned while Terraform's agent shop ID is empty.
+- Browser checks on the new release accepted the judge password, rejected a wrong password, and opened `shop-c57d64faaf61` on both the dashboard and the Expo web build. The judge session read its own shop and received `FORBIDDEN` for a different shop ID. The dashboard reached Google's account sign-in page.
+- The judge shop survived the rollout from `galla-api-00001-fbz` to `galla-api-00002-g75`. The Cloud Storage record kept shop ID `shop-c57d64faaf61` and creation timestamp `2026-12-06T10:09:40.419679791Z`, and judge sign-in reopened that shop on the new revision.
+- U7 owner onboarding was requested in the dashboard. The operator's Google sign-up and owner shop ID are the remaining P10 acceptance items.
+- An independent verification agent reran all eight public smoke checks, matched the two serving image digests to the successful Cloud Build, and verified the persisted judge shop and timestamp. It found zero Google owner shops in Cloud Storage. The three rollout fixes are local commits on `fix/p10-cloud-build-fixture`.
