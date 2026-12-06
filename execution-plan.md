@@ -64,7 +64,7 @@ is removed. The target layout is in the GKE track introduction (§6, after P10).
 | P10 Provision and deploy | ✅ Done — `galla-api-00002-g75` / `galla-web-00002-pgs` live in `asia-south1`; smoke green, `/health` → `mock:false, gemini:google`; judge shop `shop-c57d64faaf61` survives a new revision; fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** (no Google owner has signed up yet; P12 needs it) | [first-deploy.md](first-deploy.md) |
 | P11 Live Gemini validation | ✅ Done — ≥ 3/4 real clips pass in every deployed run (4/4, 3/4, verifier 4/4); native-script transcripts; audio model → `gemini-3.5-flash`, tuned prompts (`3a9367d`), live on `galla-api-00003-dpf` | [docs/accuracy.md](docs/accuracy.md), [p11-dev.md](p11-dev.md) |
 | P15 Contract v4, SQL schema, shared packages | ✅ Done — packages, schema with forced RLS, 40 contract examples; backend race suite and Postgres/Pub/Sub/GCS integration green. **Open: your review of the v4 contract** (freezes it) | [p15-dev.md](p15-dev.md) |
-| P16 Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy | 🟡 Built and checked: `make -C deploy check` green (all Terraform tests, kubeconform 98/98, conftest 19/19). **Open: U9 key, U10 apply** (then KEDA Ready, SQL reach, DLQ test) | [p16-dev.md](p16-dev.md) |
+| P16 Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy | ✅ Done — applied live in `asia-south1` under U10 (270 added, 2 Identity Platform updates, 0 Cloud Run changes); U9 Decisions key version 1 in Secret Manager; real `sslip.io` hosts written; KEDA Ready (3/3), `record-service` IAM auth `SELECT 1` to `galla-pg`, Pub/Sub 5-attempt DLQ verified, `deploy/check.sh` green | [p16-dev.md](p16-dev.md), [first-deploy.md](first-deploy.md) |
 | P17 record-service, Cloud SQL data, migration, DLQ | ⏳ Not started | — |
 | P18 voice-service + transcript-service (cleanup, Decisions API) | ⏳ Not started; live part needs U9 | — |
 | P19 analysis-service | ⏳ Not started | — |
@@ -423,7 +423,7 @@ the Decisions API on masked text, the day-close schedule, demo data from the rea
 | U6 | Approve each `terraform apply` | P10, P12, P16, P22 |
 | U7 | Sign up the demo owner with Google on the cloud dashboard; give the shop id shown in Settings | P12 |
 | U8 | ✅ 4 real recordings in `audio-sample/`; ✅ `audio-sample/expected.md` locked (6 Dec) | done |
-| U9 | **Gemini Decisions API key.** Create it in Google AI Studio for project `build-with-gemini-516904` and restrict it to the Generative Language API. Store it in the Keychain, never in a file: `security add-generic-password -a "$USER" -s galla-decisions-api-key -w` (it prompts for the value). `make -C deploy decisions-key` copies it straight from the Keychain into Secret Manager `galla-gemini-decisions-api-key` (never into Terraform state, a file or a command line). Only transcript-service can read it | P16 apply, P18 live tests |
+| U9 | ✅ **Gemini Decisions API key.** Created in Google AI Studio for `build-with-gemini-516904`, restricted to `generativelanguage.googleapis.com` (Console title: `Gemini API`), stored in Keychain (`galla-decisions-api-key`) and added to Secret Manager `galla-gemini-decisions-api-key` version 1 via `make -C deploy decisions-key` (6 Dec) | done (used by P18 live tests) |
 | U10 | Approve the GKE infrastructure plan (P16) and each Cloud Deploy production promotion (P22) | P16, P22 |
 | U11 | Approve the production data import (`migrate import-store`, after its dry-run counts) and the Cloud Run removal plan | P22 |
 
@@ -840,16 +840,17 @@ starts all dependencies.
 
 ### P16 — Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy (Terraform)
 
-**Status: 🟡 Built and checked (6 Dec 2026), not applied.** Branch `p16-gke-infra`.
+**Status: ✅ Done (6 Dec 2026) — applied and verified live.** Built on `p16-gke-infra` (merged to `main`), applied and verified on `p16-gke-apply`.
 - **Built:** Terraform modules `network`, `gke`, `cloudsql`, `pubsub`, `scheduler`, `gke_iam`, `gke_secrets`, `ingress_ip` and `clouddeploy`. They are wired into `envs/demo` behind `gke_enabled` (off: the plan is unchanged). KEDA is in a new root, `envs/demo-k8s`.
 - **Kubernetes:** `deploy/k8s` (base, `settings` component, `prod` and `staging` overlays, policy), `deploy/skaffold.yaml`, `deploy/cloudbuild-gke.yaml`, and the Makefile targets.
-- **Checks:** `make -C deploy check` is green.
-  - envs/demo: 78 tests;
-  - every new module has its own tests;
-  - kubeconform: 98/98;
-  - conftest: 19/19, and it caught faults planted on purpose;
-  - Skaffold diagnose: both profiles.
-- **Open:** U9 (`make decisions-key`) and U10 (`make gke-plan`, review, `make gke-infra`). After the apply: KEDA Ready, a pod reaching Cloud SQL, and a DLQ message after 5 attempts. Hand-off: [p16-dev.md](p16-dev.md).
+- **Applied & verified live:**
+  - U10 plan (`270 to add, 2 Identity Platform updates, 0 to destroy`, Cloud Run untouched) approved and applied (`envs/demo` + KEDA 2.21.1 in `envs/demo-k8s`).
+  - U9 Decisions API key stored in Keychain and pushed to Secret Manager `galla-gemini-decisions-api-key` version 1 via `make -C deploy decisions-key`.
+  - Real `sslip.io` hosts (`136.81.130.241` prod, `136.68.87.10` staging) written to overlays and `deploy/skaffold.yaml` via `make -C deploy k8s-hosts`.
+  - KEDA Ready (3/3 deployments Available in namespace `keda`), debug pod as `record-service` ran `SELECT 1` against `galla-pg` (`galla_staging`) via Auth Proxy + IAM auth, and Pub/Sub `stg-voice` dead-lettered a 5× nacked message to `stg-dlq.voice` (`stg-dlq-voice`).
+  - Cloud Run `galla-api` (`/health` → `ok`, `mock:false`, `gemini:google`) and `galla-web` (200) stayed untouched.
+  - `deploy/check.sh` and `make -C deploy k8s-check` green (kubeconform 98/98, conftest 19/19).
+- Hand-off: [p16-dev.md](p16-dev.md), [first-deploy.md](first-deploy.md).
 
 
 **Lane D · Depends on:** P15 (names in §3.8) · **Blocks:** P22 · **Effort:** about 8 agent-hours (+ apply time) · **Branch:** `p16-gke-infra`

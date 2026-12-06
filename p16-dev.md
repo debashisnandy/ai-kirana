@@ -1,8 +1,7 @@
 # P16 — GKE infrastructure (Terraform, Kubernetes, Cloud Deploy): hand-off
 
-**Status: 🟡 Built and checked (6 Dec 2026), not applied.** Branch `p16-gke-infra` (on main `38831a3`), pushed as `ce51433`.
-`make -C deploy check` is green. Two items are open: **U9**, the Decisions API key, and **U10**, your review and apply of the plan.
-After the apply, the remaining "Done when" checks are: KEDA Ready, a pod reaching Cloud SQL, and a message reaching its DLQ after 5 attempts.
+**Status: ✅ Done (6 Dec 2026) — applied and verified live.** Built on `p16-gke-infra` (merged to `main`), applied and verified on `p16-gke-apply`.
+U9 (`galla-gemini-decisions-api-key` version 1), U10 (`envs/demo` + KEDA 2.21.1 in `envs/demo-k8s`), `k8s-hosts`, `gke-creds`, and all three post-apply checks (KEDA Ready, Cloud SQL IAM auth `SELECT 1`, Pub/Sub 5-attempt DLQ) passed. Cloud Run stayed untouched. See [first-deploy.md](first-deploy.md) for the live rollout log.
 
 ## What was built
 
@@ -51,22 +50,24 @@ make -C deploy gke-creds PROJECT=build-with-gemini-516904
 
 The only expected in-place updates are on Identity Platform: the two app hosts join the authorized domains and the browser key's referrers. Everything else is an add.
 
-Still to verify after the apply (the P16 "Done when" items):
-1. `kubectl -n keda get pods` shows them Ready.
-2. A debug pod with the proxy sidecar, running as `record-service`, can run `SELECT 1`.
-3. A message published to a subscription and nacked 5 times shows up on `dlq.<sub>` (`gcloud pubsub` commands).
+Post-apply checks verified (6 Dec 2026):
+1. **KEDA Ready:** `kubectl -n keda get pods` showed all 3 pods (`keda-operator`, `keda-operator-metrics-apiserver`, `keda-admission-webhooks`) `1/1 Running` and all 3 Deployments `Available`.
+2. **Cloud SQL IAM auth:** a temporary debug pod `p16-sql-check` in `galla-staging` running as `record-service` (`galla-record@build-with-gemini-516904.iam.gserviceaccount.com`) with Cloud SQL Auth Proxy 2.28.2 (`--auto-iam-authn --private-ip`) executed `SELECT 1 AS ok, current_user, current_database()` against `galla_staging` and returned `1 | galla-record@build-with-gemini-516904.iam | galla_staging`, then was deleted.
+3. **Pub/Sub DLQ:** a synthetic message published to `stg-audio.uploaded` and nacked 5 times (`deliveryAttempt` 1 → 5) on `stg-voice` was delivered to `stg-dlq.voice` and read/acknowledged from `stg-dlq-voice` (`CloudPubSubDeadLetterSourceDeliveryCount=5`).
+4. **Live outputs & hosts:** DNS endpoint `gke-f40dc6022e1e41a3b093d98c51bb82672ea9-745541647796.asia-south1.gke.goog`; prod IP `136.81.130.241` (`api.136.81.130.241.sslip.io`, `app.136.81.130.241.sslip.io`); staging IP `136.68.87.10` (`api-staging.136.68.87.10.sslip.io`, `app-staging.136.68.87.10.sslip.io`).
+5. **Cloud Run untouched:** `galla-api` `/health` still returned `{"gemini":"google","mock":false,"status":"ok"}` and `galla-web` returned `200`.
 
 ## Resources and names
 
 | Kind | Name |
 |---|---|
-| Cluster | `galla` (asia-south1, Autopilot); namespaces `galla`, `galla-staging`, `keda` |
+| Cluster | `galla` (asia-south1, Autopilot; DNS endpoint `gke-f40dc6022e1e41a3b093d98c51bb82672ea9-745541647796.asia-south1.gke.goog`); namespaces `galla`, `galla-staging`, `keda` |
 | Cloud SQL | `galla-pg`; databases `galla`, `galla_staging`; connection `PROJECT:asia-south1:galla-pg` |
 | Accounts | `galla-gw`, `galla-voice`, `galla-transcript`, `galla-analysis`, `galla-record`, `galla-dlq`, `galla-migrate`, `galla-keda`, `galla-deploy`, `galla-gke-node` |
 | Topics | `audio.uploaded`, `transcript.ready`, `transcript.cleaned`, `day.close`, `day.ready`, `analysis.ready`, plus `dlq.<sub>`; staging adds the `stg-` prefix |
 | Subscriptions | `voice`, `transcript`, `record-status`, `record-status-cleaned`, `record-day`, `analysis`, `record`; DLQ readers `dlq-<sub>` |
 | Secrets | `galla-gemini-decisions-api-key`, `galla-internal-api-token`, `galla-db-migrator-password` (plus the existing `galla-jwt-secret`, `galla-agent-password`) |
-| IPs and hosts | `galla-ingress-prod` → `api.<ip>.sslip.io`, `app.<ip>.sslip.io`; `galla-ingress-staging` → `api-staging.<ip2>…`, `app-staging.<ip2>…` |
+| IPs and hosts | `galla-ingress-prod` (`136.81.130.241`) → `api.136.81.130.241.sslip.io`, `app.136.81.130.241.sslip.io`; `galla-ingress-staging` (`136.68.87.10`) → `api-staging.136.68.87.10.sslip.io`, `app-staging.136.68.87.10.sslip.io` |
 | Pipeline | `galla` with targets `galla-staging`, `galla-prod`; bucket `PROJECT-galla-deploy-artifacts` |
 | Schedules | `galla-day-close`, `galla-stg-day-close` |
 
@@ -125,6 +126,8 @@ Still to verify after the apply (the P16 "Done when" items):
 
 ## Open items
 
-- U9 (key in the Keychain, then `make decisions-key`) and U10 (review `make gke-plan`, then `make gke-infra`), followed by the three post-apply checks above.
+- None for P16 (all U9, U10, host wiring, and live verification gates passed on `p16-gke-apply`).
+- Note for future fresh-project applies: `module.gke_iam` Workload Identity bindings depend on the project's `<project>.svc.id.goog` pool created by the first GKE cluster, so a brand-new project either needs a second apply after cluster creation or an explicit dependency on cluster creation for the Workload Identity bindings.
+- Note for workloads using Cloud SQL Auth Proxy 2.28.2: the proxy logs a benign permission warning for built-in metrics export (`roles/monitoring.metricWriter` intentionally not granted); add `--enable-builtin-metrics=false` if cleaner logs are desired.
+- Local operator note: `gke-gcloud-auth-plugin` is not installed on the deployment Mac yet (used direct bearer token against the cluster's publicly trusted DNS endpoint for `kubectl`).
 - The old `cloudbuild.yaml` structure check is skipped on this Mac because PyYAML is not installed. `cloudbuild-gke.yaml` was checked in a container.
-- Pushed on `p16-gke-infra` (`ce51433`), not merged to main.
