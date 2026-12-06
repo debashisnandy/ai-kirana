@@ -63,11 +63,11 @@ is removed. The target layout is in the GKE track introduction (§6, after P10).
 | P9 Identity Platform and deploy configuration | ✅ Done — merged (`234cc1c`); applied live in P10 (Identity Platform, Google provider, Auth keys, agent secret wiring) | [p9-dev.md](p9-dev.md), [first-deploy.md](first-deploy.md) |
 | P10 Provision and deploy | ✅ Done — `galla-api-00002-g75` / `galla-web-00002-pgs` live in `asia-south1`; smoke green, `/health` → `mock:false, gemini:google`; judge shop `shop-c57d64faaf61` survives a new revision; fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** (no Google owner has signed up yet; P12 needs it) | [first-deploy.md](first-deploy.md) |
 | P11 Live Gemini validation | ✅ Done — ≥ 3/4 real clips pass in every deployed run (4/4, 3/4, verifier 4/4); native-script transcripts; audio model → `gemini-3.5-flash`, tuned prompts (`3a9367d`), live on `galla-api-00003-dpf` | [docs/accuracy.md](docs/accuracy.md), [p11-dev.md](p11-dev.md) |
-| P15 Contract v4, SQL schema, shared packages | ✅ Done — packages, schema with forced RLS, 40 contract examples; backend race suite and Postgres/Pub/Sub/GCS integration green. **Open: your review of the v4 contract** (freezes it) | [p15-dev.md](p15-dev.md) |
+| P15 Contract v4, SQL schema, shared packages | ✅ Done — packages, schema with forced RLS, 40 contract examples; backend race suite and Postgres/Pub/Sub/GCS integration green. Re-tested 6 Dec 2026 at the start of P19: 9/9 P15 packages pass (`contract`, `contract/v4`, `events`, `pubsub`, `gcs`, `db`, `decisions`, `config`, `fakegemini`). **Open: your review of the v4 contract** (freezes it) | [p15-dev.md](p15-dev.md) |
 | P16 Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy | ✅ Done — applied live in `asia-south1` under U10 (270 added, 2 Identity Platform updates, 0 Cloud Run changes); U9 Decisions key version 1 in Secret Manager; real `sslip.io` hosts written; KEDA Ready (3/3), `record-service` IAM auth `SELECT 1` to `galla-pg`, Pub/Sub 5-attempt DLQ verified, `deploy/check.sh` green | [p16-dev.md](p16-dev.md), [first-deploy.md](first-deploy.md) |
 | P17 record-service, Cloud SQL data, migration, DLQ | ✅ Done — `internal/evidence`, `internal/match`, `cmd/record-service`, `cmd/migrate`, `cmd/dlq-handler`; Go 1.22 race suite (24/24) + Postgres/Pub/Sub/GCS integration + all 10 P15 internal contract examples (`i01`–`i10`) + distroless builds green; live `store.json` dry-run: `shops=1 users=1 shop_members=1 devices=2` | [p17-dev.md](p17-dev.md), [first-deploy.md](first-deploy.md) |
 | P18 voice-service + transcript-service (cleanup, line labelling) | ✅ Done — `internal/audio`, `internal/mask`, `internal/stt/timed.go`, `cmd/voice-service`, `cmd/transcript-service` (Vertex AI `gemini-3.5-flash-lite` in `asia-south1`, Decisions API dropped per operator decision); Go 1.22 race suite (28/28), `service-media` builds, and live 4-clip gate ×2 (0/36 false redactions) green | [p18-dev.md](p18-dev.md), [docs/accuracy.md](docs/accuracy.md) |
-| P19 analysis-service | ⏳ Not started | — |
+| P19 analysis-service | ✅ Done — `internal/llm/day.go`, `internal/evidence` multi-chunk line qualification, `cmd/analysis-service` (`day.ready` → `analysis.ready`, read-only `galla_analysis`, `/internal/v1/chat`, `/internal/v1/report-text`); Go 1.22 race suite (29/29) + Postgres/Pub/Sub/GCS integration (`i11-chat`, `i12-report-text`, read-only & RLS checks) + distroless build + live 4/4 golden fixtures (v3 & v4) green | [p19-dev.md](p19-dev.md), [first-deploy.md](first-deploy.md) |
 | P20 api-gateway | ⏳ Not started | — |
 | P21 Clients: dashboard, mobile, agent, scripts | ⏳ Not started | — |
 | P22 Release on GKE, demo data, judge test cases, Cloud Run retired | ⏳ Not started; needs U10, U11 | — |
@@ -773,7 +773,7 @@ monolith and the GKE services therefore run the same evidence, matching and prom
 
 ### P15 — Contract v4, database schema and shared packages
 
-**Status: ✅ Done (6 Dec 2026)** — events, Pub/Sub, Cloud Storage (V4 signing matches 18 Google conformance vectors), Decisions API client and fake, Cloud SQL schema with forced RLS and per-service roles, per-service config, v4 contract (18 schemas, 40 examples), local v4 stack. The full backend race suite and the integration suite (Postgres 16, Pub/Sub emulator, fake-gcs-server) pass. **Open: your review of the v4 contract**, which freezes it. On main as `38831a3` (branch `p15-contract-v4`, `0ad2e19`). Hand-off: [p15-dev.md](p15-dev.md).
+**Status: ✅ Done (6 Dec 2026)** — events, Pub/Sub, Cloud Storage (V4 signing matches 18 Google conformance vectors), Decisions API client and fake, Cloud SQL schema with forced RLS and per-service roles, per-service config, v4 contract (18 schemas, 40 examples), local v4 stack. The full backend race suite and the integration suite (Postgres 16, Pub/Sub emulator, fake-gcs-server) pass. **Re-tested 6 Dec 2026 (start of P19):** `go test -count=1` on the 9 P15 packages passes 9/9. **Open: your review of the v4 contract**, which freezes it. On main as `38831a3` (branch `p15-contract-v4`, `0ad2e19`). Hand-off: [p15-dev.md](p15-dev.md).
 
 **Lane A · Depends on:** P11 (done) · **Blocks:** P16–P21 · **Effort:** about 6 agent-hours · **Branch:** `p15-contract-v4`
 
@@ -1102,7 +1102,9 @@ documentation for the Decisions API (`gemini-decision-1`): endpoint, request and
 
 ### P19 — analysis-service (extraction, daily summary, report text, assistant)
 
-**Status: ⏳ Not started.**
+**Status: ✅ Done (6 Dec 2026).** Branch `p19-analysis-service` (from `main` `3f40f86`).
+- **Built:** multi-chunk `QualifiedLineID` in `internal/evidence`, v4 day extraction/summary/report-text/grounded-chat in `internal/llm/day.go`, and `cmd/analysis-service` (`day.ready` consumer writing `analysis/<shop>/<date>/<run>.json` + publishing `analysis.ready`, plus `/health`, `/healthz`, `POST /internal/v1/chat`, `POST /internal/v1/report-text`).
+- **Verified:** Go 1.22 Docker `backend-test` (29/29 packages, `-race`) and `backend-integration` (Postgres 16 `galla_analysis` read-only + RLS + `i11-chat`/`i12-report-text` contract schemas) green; `service-static` distroless image builds cleanly; live Vertex AI `gemini-3.5-flash` (`asia-south1`) golden fixtures pass 4/4 for both v3 `Extract` and v4 `ExtractDay`. Hand-off: [p19-dev.md](p19-dev.md), [first-deploy.md](first-deploy.md).
 
 **Lane C · Depends on:** P15 · **Blocks:** P22 · **Effort:** about 8 agent-hours · **Branch:** `p19-analysis-service`
 

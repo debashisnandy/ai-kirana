@@ -3,6 +3,11 @@
 **Status: ✅ Done (6 Dec 2026). Open: your review of the v4 contract**, which freezes it (P15 exit gate). Branch
 `p15-contract-v4` (`0ad2e19`), on main as `38831a3`.
 
+**Re-tested 6 Dec 2026 (start of P19, on `main` `3f40f86`):** `go test -count=1` on `internal/contract`, `contract/v4`,
+`events`, `pubsub`, `gcs`, `db`, `decisions`, `config` and `fakegemini` passes 9/9. (These tests open loopback
+`httptest` servers, so they fail with `connect: operation not permitted` inside a network sandbox; that is the sandbox,
+not the code.)
+
 ## What was built
 
 | Part | Files | Tests |
