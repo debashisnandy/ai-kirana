@@ -128,3 +128,8 @@
 - Files: mobile/src/lib/uploadQueue.ts, chunker.ts (+tests), mobile/src/lib/qa-b2.test.ts (QA stale update)
 - Docker command + result: targeted PASS 3 suites 69/69; full gate PASS 335/335
 - Commit hash: 6733da9
+
+## DONE W56 — Process Now + Today card (guide §4 W5/W6, BUG-B3-3)
+- Files: mobile/src/features/processing/processNow.ts, mobile/app/(shop)/_layout.tsx, index.tsx, mobile/src/lib/i18n.tsx (process.pendingUpload x3), today.test.tsx, processNow.test.ts
+- Docker command + result: targeted PASS 2 suites 15/15; full gate PASS 335/335. Open P3 BUG-B5-5 visual disable needs AppShell prop.
+- Commit hash: eae6369
