@@ -1,8 +1,11 @@
-# Galla AI backend — Go build (stdlib only, no external deps).
-# Targets: test (go test -race), fake-gemini (local Gemini stand-in, never deployed), default = API server.
+# Galla AI backend — Go build (standard library plus pgx; execution-plan v4 dependency policy).
+# Targets: test (go test -race), fake-gemini (local Gemini stand-in, never deployed),
+# service-static / service-media (one GKE service per build, --build-arg SERVICE=<cmd name>),
+# default = Cloud Run API server (until P22 retires it).
 FROM golang:1.22-alpine AS build
 WORKDIR /src
-COPY go.mod ./
+COPY go.mod go.sum ./
+RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/server ./cmd/server \
@@ -13,7 +16,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/server ./cmd/server \
 # mounted read-only at /repo by compose so the .env.example and contract parity tests run too.
 FROM golang:1.22-bookworm AS test
 WORKDIR /src
-COPY go.mod ./
+COPY go.mod go.sum ./
+RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 ENV CGO_ENABLED=1
@@ -28,6 +32,32 @@ ENV FAKE_GEMINI_PORT=8090
 EXPOSE 8090
 HEALTHCHECK --interval=5s --timeout=3s --retries=5 CMD wget -qO- http://127.0.0.1:8090/healthz || exit 1
 CMD ["fake-gemini"]
+
+# ---- GKE services (P15 layout; each cmd is added by P17–P20) ----
+# Build one service: docker build --target service-static --build-arg SERVICE=record-service backend
+FROM build AS service-build
+ARG SERVICE
+RUN test -n "$SERVICE" && test -d "./cmd/$SERVICE" || { echo "cmd/$SERVICE does not exist yet"; exit 1; }
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/service "./cmd/$SERVICE"
+
+# api-gateway, analysis-service, record-service, dlq-handler: no shell, non-root.
+FROM gcr.io/distroless/static-debian12:nonroot AS service-static
+COPY --from=service-build /out/service /service
+USER nonroot:nonroot
+EXPOSE 8080
+ENTRYPOINT ["/service"]
+
+# voice-service, transcript-service: FFmpeg (decode, RNNoise via arnndn, span cutting). P18 adds
+# ONNX Runtime and the pinned Silero VAD and RNNoise model files (checked by SHA-256) here.
+FROM debian:bookworm-slim AS service-media
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 10001 --no-create-home app
+COPY --from=service-build /out/service /service
+USER 10001
+EXPOSE 8080
+ENTRYPOINT ["/service"]
 
 # API server (default target; the image deployed to Cloud Run).
 FROM alpine:3.20

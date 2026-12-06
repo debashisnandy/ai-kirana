@@ -1,0 +1,32 @@
+{
+  "name": "i05-add-customer",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/decisions/add-customer",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "api-gateway → record-service. Owner adds a customer with a label (demo setup in P22).",
+  "consumers": [
+    "api-gateway",
+    "record-service"
+  ],
+  "requestSchema": "internal/decision.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "actor": {
+      "userId": "usr-owner01",
+      "role": "OWNER"
+    },
+    "name": "শ্যাম",
+    "label": "Building 4"
+  },
+  "responseSchema": "internal/decision.response.json",
+  "response": {
+    "ok": true,
+    "affected": 1,
+    "auditId": 105
+  }
+}

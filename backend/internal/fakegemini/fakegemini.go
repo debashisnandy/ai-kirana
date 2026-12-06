@@ -26,6 +26,8 @@
 //	POST /__admin/reset                                           clear failures and request log
 //	GET  /__admin/requests                                        request log (model, kind, status)
 //	GET  /healthz
+//
+// POST /v1beta/decisions is a fixed stand-in for the Gemini Decisions API (decisions.go).
 package fakegemini
 
 import (
@@ -99,6 +101,7 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("/__admin/reset", s.adminReset)
 	s.mux.HandleFunc("/__admin/requests", s.adminRequests)
 	s.mux.HandleFunc("/v1/", s.generate)
+	s.mux.HandleFunc("/v1beta/decisions", s.decide)
 	// Any other path (e.g. /v1beta/...) answers like Google does: JSON error, not Go's text 404 (D-51).
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		apiError(w, 404, "NOT_FOUND", "unknown path "+r.URL.Path)

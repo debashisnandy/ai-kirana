@@ -1,0 +1,85 @@
+{
+  "name": "g03-needs-review",
+  "kind": "graphql",
+  "operation": "needsReview",
+  "readOnly": true,
+  "description": "Review reasons, \"Which customer?\" candidates with balances, evidence with a 10-minute signed audio URL (own shop, BUSINESS or NOT_SURE lines only).",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "agent"
+  ],
+  "request": {
+    "query": "query($shopId: ID!) { needsReview(shopId: $shopId) { id type amount reviewReasons candidates { customer { id name labels } balance reason } evidence { sessionId lineIds words startSec endSec audioUrl } } }",
+    "variables": {
+      "shopId": "shop-demo01"
+    }
+  },
+  "response": {
+    "data": {
+      "needsReview": [
+        {
+          "id": "kh-gupta-unclear",
+          "type": "CREDIT",
+          "amount": null,
+          "reviewReasons": [
+            "UNCLEAR_AMOUNT"
+          ],
+          "candidates": [],
+          "evidence": {
+            "sessionId": "ses-20261130",
+            "lineIds": [
+              "L0001"
+            ],
+            "words": "गुप्ता जी का 50 पैसा pending है",
+            "startSec": 0.4,
+            "endSec": 3.1,
+            "audioUrl": "https://storage.googleapis.com/galla-data/audio/clean/shop-demo01/2026-11-30/ch-0001.mp3?X-Goog-Signature=ab12"
+          }
+        },
+        {
+          "id": "kh-shyam-300",
+          "type": "CREDIT",
+          "amount": 300,
+          "reviewReasons": [
+            "SAME_NAME"
+          ],
+          "candidates": [
+            {
+              "customer": {
+                "id": "cus-shyam-b4",
+                "name": "শ্যাম",
+                "labels": [
+                  "Building 4"
+                ]
+              },
+              "balance": 0,
+              "reason": "name"
+            },
+            {
+              "customer": {
+                "id": "cus-shyam-milk",
+                "name": "শ্যাম",
+                "labels": [
+                  "Doodhwala"
+                ]
+              },
+              "balance": 0,
+              "reason": "name"
+            }
+          ],
+          "evidence": {
+            "sessionId": "ses-20261205",
+            "lineIds": [
+              "L0006"
+            ],
+            "words": "শ্যামবাবু বলেছে 300 টাকা দুদিন পর দেবে",
+            "startSec": 21.0,
+            "endSec": 24.6,
+            "audioUrl": null
+          }
+        }
+      ]
+    }
+  }
+}

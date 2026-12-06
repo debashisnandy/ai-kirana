@@ -1,0 +1,32 @@
+{
+  "name": "i01-approve",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/decisions/approve",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "api-gateway → record-service. confirmExtraction for KHATA. An entry with an open review reason is refused (409).",
+  "consumers": [
+    "api-gateway",
+    "record-service"
+  ],
+  "requestSchema": "internal/decision.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "actor": {
+      "userId": "usr-owner01",
+      "role": "OWNER"
+    },
+    "recordId": "kh-ramesh-500",
+    "kind": "KHATA"
+  },
+  "responseSchema": "internal/decision.response.json",
+  "response": {
+    "ok": true,
+    "affected": 1,
+    "auditId": 101
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "message_id",
+    "shop_id",
+    "occurred_at",
+    "kind"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "message_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "shop_id": {
+      "type": "string",
+      "pattern": "^\\*$|^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+      "description": "\"*\" (every shop) for kind scheduled"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "kind": {
+      "enum": [
+        "scheduled",
+        "owner"
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    }
+  },
+  "title": "day.close"
+}

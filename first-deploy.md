@@ -105,3 +105,56 @@
 - The saved plan had 0 additions, 3 in-place changes, and 0 deletions. The changes were the `galla-api` image plus `GEMINI_AUDIO_MODEL` (`flash-lite` → `flash`), the `galla-web` image, and the recurring empty phone sign-in block. The operator approved it under U6 and it applied cleanly. `galla-api-00003-dpf` and `galla-web-00003-7cv` now serve 100% of traffic. `deploy/smoke.sh` passed 8 checks and skipped the agent check.
 - Reran the four clips on the deployed API. **Run 2 passed four of four clips and run 3 passed three of four.** Run 3 missed only the shopkeeper-spoken methi feedback in `hindi-sample-00`. All transcripts are in Devanagari or Bengali script, with English loanwords in Latin. Results, excerpts, and raw JSON are in [docs/accuracy.md](docs/accuracy.md) and `docs/accuracy-runs/`.
 - An independent verification agent reviewed the diff and found no loosened tests and no secrets. `audio-sample/expected.md` was unchanged. It confirmed that the three new prompt tests and the new Terraform test fail without their changes. It reran the backend suite and the 236 Terraform tests and matched the serving digests to the build. It also confirmed that the build source is byte-identical to `3a9367d` and that the Terraform state matches the live services. **Its own clip run, with its own scorer, passed four of four clips.** Its documentation findings were fixed: mixed run tables, unsaved pre-deploy evidence, ADR-003 wording, the script's date check, and the missing hand-off. P11 is marked done. U7 remains open for P12.
+
+## 6 Dec 2026 — P15 started: contract v4, SQL schema and shared packages
+
+- Committed and pushed plan v4 to `main` as `04a4dca`. Started P15 on branch `p15-contract-v4`.
+- Checked the Gemini Decisions API before writing its client. Google announced `gemini-decision-1` on 11 Nov 2026. The reference at aistudio.google.com/api-reference/decisions gives the following shape:
+  - Call `POST https://generativelanguage.googleapis.com/v1beta/decisions` with the header `x-goog-api-key`.
+  - The body has `model`, a shared `input` (a string or content blocks) and `questions`, which is keyed by caller IDs. Question types are `choice` (2–255 `criteria`), `noul` (yes or no) and `score`.
+  - Answers are keyed by question ID and carry `choice`, `probabilities` and `confidence`. A set `prompt_feedback.block_reason` means nothing was evaluated.
+  - The page states no input-size limit and no language list, so P18 must still measure both on Hindi and Bengali. [Launch post](https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/)
+- Added the `pgx` PostgreSQL driver, pinned to v5.7.4. v5.7.5 and later need Go 1.23, but the build images use Go 1.22. `go.mod` still says `go 1.22`.
+- Added three shared packages, all with offline tests that pass:
+  - `internal/events`: the six event types. They carry IDs and object paths only, unknown fields are refused, and object paths must sit under the message's shop.
+  - `internal/pubsub`: a REST client (it also talks to the emulator) and a fake. The fake redelivers on a nack and dead-letters after the 5th attempt.
+  - `internal/gcs`: a JSON API client, a fake, and V4 signed URLs signed through IAM `signBlob`.
+- The signed-URL code reproduces 18 of Google's V4 conformance vectors exactly: the path-style `https` cases from googleapis/conformance-tests. The vectors are stored without the conformance private key. Each case's published signature is replayed through a fake signer, so the full URL is compared.
+- Added `internal/decisions`: a client in the documented shape, with limits and error classes (blocked, incomplete answers, temporary). The API key travels only in the `x-goog-api-key` header. `fake-gemini` now answers `POST /v1beta/decisions` with fixed, labelled answers and supports the same failure injection as the other endpoints.
+- Added the Cloud SQL schema (`internal/db/migrations/0001_init.sql`) and `internal/db`.
+  - The schema has every table from architecture.md §4, plus `processing_runs` and `upload_intents`. Money is stored in paise.
+  - Row-level security is forced on every shop table. `WithShop` sets `app.shop_id` with `SET LOCAL`.
+  - Each service has a group role. Only `galla_record` writes records, `galla_analysis` is read-only, and `audit_log` is append-only.
+  - Cross-shop reads are possible only through two policies tied to a role: the record-service day close and the dead-letter handler.
+- The integration tests pass on a local `postgres:16-alpine` container. They cover:
+  - migrations apply once;
+  - a query without a shop filter sees only its own shop;
+  - a cross-shop insert is refused and a cross-shop update matches nothing;
+  - only record-service can write records, and the audit log cannot be updated;
+  - an approved entry needs a customer and an amount;
+  - the all-shops opt-in works only for its two roles;
+  - a failed transaction leaves no rows.
+- Added `config.LoadService`, one configuration per GKE service. It refuses:
+  - the Decisions API key outside transcript-service;
+  - database settings for services without a database;
+  - database passwords, emulators and fake endpoints in staging and production;
+  - Gemini outside `asia-south1`;
+  - an internal token shorter than 32 characters.
+- Froze the v4 contract in `internal/contract/v4`: 18 JSON Schemas and 40 examples (7 events, 9 REST upload outcomes, 12 internal calls, 12 GraphQL operations). `schema.graphqls` gained the v4 types and operations.
+  - The validator uses only the standard library and refuses any JSON Schema keyword it does not check.
+  - Every event example passes both the JSON Schema and the Go validator.
+  - Breaking two examples on purpose made the tests fail, as they should.
+- Added the local GKE stack to `docker-compose.yml`, in the `v4` and `test` profiles: `postgres:16-alpine`, the Pub/Sub emulator and `fake-gcs-server`. `docker compose --profile test run --rm backend-integration` passes against all three:
+  - Pub/Sub: publish, pull, nack, redelivery and ack;
+  - Cloud Storage: put, stat, open, delete, and a second delete;
+  - every database test.
+- The first Pub/Sub run took 90 s because the final empty pull long-polls. The test now ends that pull after 3 s.
+- `backend/Dockerfile` now downloads modules from `go.sum`. It has two new targets, `service-static` (distroless, non-root) and `service-media` (Debian with FFmpeg), built with `--build-arg SERVICE=<cmd>`. A service's target fails until its `cmd/` exists; P17–P20 add them. ONNX Runtime and the pinned model files are added in P18.
+- Added a v4 section to `docs/api-contract.md` (§12) and aligned plan §3.8 with two decisions: `KhataEntry.customer` becomes nullable while a "Which customer?" question is open, and object paths must sit under the message's shop.
+- **P15 checks.**
+  - `go vet` passes with and without the integration tag, and `gofmt` is clean.
+  - The standard Docker harness (`backend-test`: race detector, Go 1.22, repo-mounted parity tests) passes in all 19 backend packages.
+  - The integration suite passes against Postgres 16, the Pub/Sub emulator and fake-gcs-server.
+  - The Cloud Run API image and the `fake-gemini` image still build.
+  - Building a GKE service target fails with a clear message until that service's `cmd/` exists.
+- **P15 is marked done** in the plan, with one open item: the user's review of the v4 contract, which freezes it. Hand-off: [p15-dev.md](p15-dev.md). Nothing is committed or pushed. The test containers were stopped.

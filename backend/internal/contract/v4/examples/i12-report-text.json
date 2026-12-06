@@ -1,0 +1,34 @@
+{
+  "name": "i12-report-text",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/report-text",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "record-service → analysis-service: numbers in, explanation text out (ADR-025).",
+  "consumers": [
+    "record-service",
+    "analysis-service"
+  ],
+  "requestSchema": "internal/report-text.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "period": "WEEK",
+    "periodStart": "2026-11-30",
+    "language": "hi-IN",
+    "numbers": {
+      "creditGivenPaise": 98000,
+      "recoveredPaise": 70000,
+      "openDues": 5,
+      "topUnmetDemand": "Pepsodent"
+    }
+  },
+  "responseSchema": "internal/report-text.response.json",
+  "response": {
+    "text": "इस हफ्ते ₹980 उधार दिया गया और ₹700 वापस आए (अनुमान)।",
+    "model": "gemini-3.5-flash"
+  }
+}

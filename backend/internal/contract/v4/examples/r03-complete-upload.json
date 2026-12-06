@@ -1,0 +1,21 @@
+{
+  "name": "r03-complete-upload",
+  "kind": "rest",
+  "method": "POST",
+  "path": "/v1/uploads/upl-0001/complete",
+  "headers": {
+    "Authorization": "Bearer {{ownerToken}}"
+  },
+  "status": 201,
+  "description": "Gateway re-hashes the object, runs an ffprobe header check, stores audio_chunks and publishes audio.uploaded.",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "scripts"
+  ],
+  "responseSchema": "rest/complete-upload.response.json",
+  "response": {
+    "chunkId": "ch-0001",
+    "status": "RECEIVED"
+  }
+}

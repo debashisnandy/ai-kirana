@@ -1,0 +1,41 @@
+{
+  "name": "i11-chat",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/chat",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "api-gateway → analysis-service (sendChatMessage). Read-only, grounded, answers in the question's language.",
+  "consumers": [
+    "api-gateway",
+    "analysis-service"
+  ],
+  "requestSchema": "internal/chat.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "userId": "usr-owner01",
+    "message": "কার কাছে টাকা পাব?"
+  },
+  "responseSchema": "internal/chat.response.json",
+  "response": {
+    "content": "রমেশ ₹500, গুপ্তা জী ₹300, চৌধুরী বাবু ₹100।",
+    "language": "bn-IN",
+    "sources": [
+      {
+        "kind": "KHATA",
+        "id": "kh-ramesh-500"
+      },
+      {
+        "kind": "KHATA",
+        "id": "kh-gupta-300"
+      },
+      {
+        "kind": "KHATA",
+        "id": "kh-chaudhary-100"
+      }
+    ]
+  }
+}

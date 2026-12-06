@@ -670,3 +670,70 @@ The machine-readable contract is [`backend/internal/contract/examples/`](../back
 ### 11.3 Local test backend
 
 `docker compose up -d --build` starts `fake-gemini` (:8090), `backend` (:8080) and `frontend` (:5173). The backend runs the real Gemini code path against `fake-gemini`, which returns the golden fixtures in [`backend/internal/fixtures/data/`](../backend/internal/fixtures/data/). Upload a file whose bytes are `FIXTURE:<name>` to select a fixture (`hi-credit-suresh`, `bn-credit-ramesh`, `hi-unclear-amount`, `no-speech`). Failure injection for QA: `POST http://localhost:8090/__admin/failures {"mode":"503","count":1}` (modes: `429`, `500`, `503`, `400`, `empty`, `blocked`, `invalid_json`, `delay`).
+
+## 12. v4 contract — GKE track (frozen in P15, 6 Dec 2026)
+
+Machine-readable source: [`backend/internal/contract/v4/`](../backend/internal/contract/v4/), with 18 JSON Schemas and 40 examples. `go test ./internal/contract/v4/` checks every example against its schema. It also checks event examples against the Go validator (`internal/events`) and GraphQL examples against [`schema.graphqls`](../backend/internal/graph/schema.graphqls). The summary and the reasons are in execution-plan §3.8. Sections 4–11 stay valid for the Cloud Run monolith until P22.
+
+### 12.1 Events (Pub/Sub)
+
+Every message has `schema_version: 1`, `message_id`, `shop_id` and `occurred_at`. Messages carry IDs and object paths only; unknown fields are refused. Every object path sits under the message's shop:
+
+| Prefix | Example |
+|---|---|
+| `audio/raw/<shop>/<date>/` | uploaded audio |
+| `audio/clean/<shop>/<date>/` | audio after personal spans are cut |
+| `transcripts/raw/<shop>/<date>/` | voice-service output |
+| `transcripts/clean/<shop>/<date>/` | after labels and redaction |
+| `analysis/<shop>/<date>/<run>.json` | analysis-service proposals |
+| `quarantine/<shop>/` | corrupt audio, kept 30 days |
+
+| Topic | Example |
+|---|---|
+| `audio.uploaded` | e01 |
+| `transcript.ready` | e02 (`line_count: 0` = no speech, no Gemini call) |
+| `transcript.cleaned` | e03 (`labeler`: `decisions` or `fallback`) |
+| `day.close` | e04 (owner, one shop) · e05 (scheduled, `shop_id: "*"`) |
+| `day.ready` | e06 |
+| `analysis.ready` | e07 |
+
+Staging topics have the prefix `stg-`. Every subscription dead-letters to `dlq.<subscription>` after 5 attempts.
+
+### 12.2 Signed upload (replaces `POST /api/upload/chunk` in P22)
+
+The upload has three steps:
+1. `POST /v1/uploads` (r01). The answer is 201 with a signed `PUT` URL bound to the content type and exact length, valid 15 min, or 200 `{duplicate: true, chunkId}` (r02).
+2. The client sends `PUT` to the signed URL.
+3. `POST /v1/uploads/{id}/complete` (r03) answers 201 `{chunkId, status: "RECEIVED"}`. Only this answer, or a duplicate, lets the client delete its local copy.
+
+Errors use `{"error": {"code", "message"}}`:
+
+| Status | Code | Example |
+|---|---|---|
+| 403 | `FORBIDDEN` (the agent token) | r07 |
+| 409 | `CHECKSUM_MISMATCH` | r04 |
+| 410 | `EXPIRED` | r06 |
+| 413 | `PAYLOAD_TOO_LARGE` (over 50 MiB) | r09 |
+| 415 | `BAD_AUDIO` | r05 |
+| 415 | `UNSUPPORTED_CODEC` | r08 |
+
+### 12.3 GraphQL changes
+
+- **`triggerProcessing` (g01)** now returns the run at once. Clients poll `processingStatus` (g02), which adds `stageCounts`.
+- **`KhataEntry`** adds `spokenName`, `reviewReasons`, `candidates` and `evidence` (g03). `evidence.audioUrl` is a signed `GET`, valid 10 min, own shop only.
+- **`KhataEntry.customer` is now nullable.** It stays empty while a "Which customer?" (`SAME_NAME`) question is open. This is the one breaking change; the clients adapt in P21.
+- **`Session.lines`** (g04) holds each line with its Decisions API label. A `NOT_BUSINESS` line reads `[personal, removed]`.
+- **New queries:** `customers` (g05), `heatmap` (g06) and `dailySummaries` (g07). The agent may read them.
+- **New mutations:** `approveAllClear` (g08), `selectCustomer` (g09), `addCustomer` (g10) and `addCustomerLabel` (g11). The agent token gets `FORBIDDEN` on every one of them (g12).
+
+### 12.4 Internal HTTP (cluster only, `X-Internal-Token`)
+
+- **record-service** serves `POST /internal/v1/decisions/{approve|reject|approve-all-clear|select-customer|update-khata|mark-paid|set-demand-status|add-customer|add-customer-label}` (i01–i09).
+  - Each call carries the shop and the acting user, and each writes `audit_log`.
+  - Amounts are in paise.
+- **record-service** also serves `GET /internal/v1/shops/{id}/mask-terms` (i10). It returns customer names and labels for transcript-service to mask.
+- **analysis-service** serves `POST /internal/v1/chat` (i11) and `POST /internal/v1/report-text` (i12). For report text, the numbers come in from the caller and Gemini writes only the text.
+
+### 12.5 Local stack
+
+`docker compose --profile v4 up -d` adds `postgres:16-alpine` (:5432), the Pub/Sub emulator (:8085) and `fake-gcs-server` (:4443) to the default stack. `fake-gemini` also answers `POST /v1beta/decisions` with fixed, labelled answers: `BUSINESS` 0.95 when that option exists, otherwise the first option at 0.90. Failure injection works the same way, with model `gemini-decision-1`. Integration tests: `docker compose --profile test run --rm backend-integration`.

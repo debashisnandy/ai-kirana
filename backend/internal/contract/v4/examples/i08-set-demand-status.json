@@ -1,0 +1,32 @@
+{
+  "name": "i08-set-demand-status",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/decisions/set-demand-status",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "api-gateway → record-service. setDemandStatus.",
+  "consumers": [
+    "api-gateway",
+    "record-service"
+  ],
+  "requestSchema": "internal/decision.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "actor": {
+      "userId": "usr-owner01",
+      "role": "OWNER"
+    },
+    "recordId": "dm-pepsodent",
+    "status": "FULFILLED"
+  },
+  "responseSchema": "internal/decision.response.json",
+  "response": {
+    "ok": true,
+    "affected": 1,
+    "auditId": 108
+  }
+}

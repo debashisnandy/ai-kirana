@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "shopId",
+    "terms"
+  ],
+  "properties": {
+    "shopId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "terms": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "kind"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "kind": {
+            "enum": [
+              "CUSTOMER_NAME",
+              "CUSTOMER_LABEL"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "description": "Names to mask before the Decisions API call. Only transcript-service may call it.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mask-terms.response"
+}

@@ -1,0 +1,29 @@
+{
+  "name": "g01-trigger-processing",
+  "kind": "graphql",
+  "operation": "triggerProcessing",
+  "readOnly": false,
+  "description": "v4: returns at once; clients poll processingStatus.",
+  "consumers": [
+    "frontend",
+    "mobile"
+  ],
+  "request": {
+    "query": "mutation($shopId: ID!, $date: Date!) { triggerProcessing(shopId: $shopId, date: $date) { id state stage processedChunks totalChunks } }",
+    "variables": {
+      "shopId": "shop-demo01",
+      "date": "2026-12-05"
+    }
+  },
+  "response": {
+    "data": {
+      "triggerProcessing": {
+        "id": "run-0001",
+        "state": "RUNNING",
+        "stage": "UPLOADED",
+        "processedChunks": 0,
+        "totalChunks": 2
+      }
+    }
+  }
+}

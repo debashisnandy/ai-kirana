@@ -1,0 +1,38 @@
+{
+  "name": "g05-customers",
+  "kind": "graphql",
+  "operation": "customers",
+  "readOnly": true,
+  "description": "Customer list with balances computed from approved entries.",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "agent"
+  ],
+  "request": {
+    "query": "query($shopId: ID!) { customers(shopId: $shopId) { id name labels totalDue } }",
+    "variables": {
+      "shopId": "shop-demo01"
+    }
+  },
+  "response": {
+    "data": {
+      "customers": [
+        {
+          "id": "cus-ramesh",
+          "name": "রমেশ",
+          "labels": [],
+          "totalDue": 500
+        },
+        {
+          "id": "cus-shyam-b4",
+          "name": "শ্যাম",
+          "labels": [
+            "Building 4"
+          ],
+          "totalDue": 0
+        }
+      ]
+    }
+  }
+}

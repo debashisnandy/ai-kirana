@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "error"
+  ],
+  "properties": {
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "UNAUTHENTICATED",
+            "FORBIDDEN",
+            "BAD_REQUEST",
+            "PAYLOAD_TOO_LARGE",
+            "BAD_AUDIO",
+            "UNSUPPORTED_CODEC",
+            "CHECKSUM_MISMATCH",
+            "EXPIRED",
+            "NOT_FOUND",
+            "CONFLICT"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "error.response"
+}

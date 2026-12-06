@@ -1,0 +1,23 @@
+{
+  "name": "r05-complete-bad-audio",
+  "kind": "rest",
+  "method": "POST",
+  "path": "/v1/uploads/upl-0002/complete",
+  "headers": {
+    "Authorization": "Bearer {{ownerToken}}"
+  },
+  "status": 415,
+  "description": "ffprobe cannot read the header; the object moves to quarantine/.",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "scripts"
+  ],
+  "responseSchema": "rest/error.response.json",
+  "response": {
+    "error": {
+      "code": "BAD_AUDIO",
+      "message": "not a readable audio file"
+    }
+  }
+}

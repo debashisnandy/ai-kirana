@@ -1,0 +1,41 @@
+{
+  "name": "r01-create-upload",
+  "kind": "rest",
+  "method": "POST",
+  "path": "/v1/uploads",
+  "headers": {
+    "Authorization": "Bearer {{ownerToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 201,
+  "description": "Owner asks for a signed PUT URL (15 min, bound to content type and length).",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "scripts"
+  ],
+  "requestSchema": "rest/create-upload.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "deviceId": "dev-01",
+    "chunkSeq": 0,
+    "clientChunkId": "dev-01-0000",
+    "startedAt": "2026-12-05T04:40:00Z",
+    "durationSec": 42.5,
+    "sampleRate": 44100,
+    "codec": "audio/mpeg",
+    "checksum": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "sizeBytes": 680112
+  },
+  "responseSchema": "rest/create-upload.response.json",
+  "response": {
+    "uploadId": "upl-0001",
+    "url": "https://storage.googleapis.com/galla-data/audio/raw/shop-demo01/2026-12-05/ch-0001.mp3?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=galla-gw%40build-with-gemini-516904.iam.gserviceaccount.com%2F20261206%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261206T100000Z&X-Goog-Expires=900&X-Goog-SignedHeaders=content-type%3Bhost%3Bx-goog-content-length-range&X-Goog-Signature=0a1b2c",
+    "method": "PUT",
+    "headers": {
+      "Content-Type": "audio/mpeg",
+      "x-goog-content-length-range": "680112,680112"
+    },
+    "expiresAt": "2026-12-06T10:15:00Z"
+  }
+}

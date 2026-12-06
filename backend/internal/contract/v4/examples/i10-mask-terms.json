@@ -1,0 +1,33 @@
+{
+  "name": "i10-mask-terms",
+  "kind": "internal",
+  "method": "GET",
+  "path": "/internal/v1/shops/shop-demo01/mask-terms",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}"
+  },
+  "status": 200,
+  "description": "transcript-service → record-service before every Decisions API call.",
+  "consumers": [
+    "transcript-service",
+    "record-service"
+  ],
+  "responseSchema": "internal/mask-terms.response.json",
+  "response": {
+    "shopId": "shop-demo01",
+    "terms": [
+      {
+        "text": "রমেশ",
+        "kind": "CUSTOMER_NAME"
+      },
+      {
+        "text": "গুপ্তা জী",
+        "kind": "CUSTOMER_NAME"
+      },
+      {
+        "text": "Building 4",
+        "kind": "CUSTOMER_LABEL"
+      }
+    ]
+  }
+}

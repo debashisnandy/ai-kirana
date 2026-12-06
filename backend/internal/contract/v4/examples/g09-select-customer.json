@@ -1,0 +1,30 @@
+{
+  "name": "g09-select-customer",
+  "kind": "graphql",
+  "operation": "selectCustomer",
+  "readOnly": false,
+  "description": "Answers \"Which customer?\".",
+  "consumers": [
+    "frontend",
+    "mobile"
+  ],
+  "request": {
+    "query": "mutation($entryId: ID!, $customerId: ID!) { selectCustomer(entryId: $entryId, customerId: $customerId) { id reviewReasons customer { id name } } }",
+    "variables": {
+      "entryId": "kh-shyam-300",
+      "customerId": "cus-shyam-b4"
+    }
+  },
+  "response": {
+    "data": {
+      "selectCustomer": {
+        "id": "kh-shyam-300",
+        "reviewReasons": [],
+        "customer": {
+          "id": "cus-shyam-b4",
+          "name": "শ্যাম"
+        }
+      }
+    }
+  }
+}

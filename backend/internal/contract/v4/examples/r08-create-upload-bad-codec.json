@@ -1,0 +1,35 @@
+{
+  "name": "r08-create-upload-bad-codec",
+  "kind": "rest",
+  "method": "POST",
+  "path": "/v1/uploads",
+  "headers": {
+    "Authorization": "Bearer {{ownerToken}}"
+  },
+  "status": 415,
+  "description": "Only the audio codecs of the request schema.",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "scripts"
+  ],
+  "responseSchema": "rest/error.response.json",
+  "response": {
+    "error": {
+      "code": "UNSUPPORTED_CODEC",
+      "message": "codec video/mp4 is not accepted"
+    }
+  },
+  "request": {
+    "shopId": "shop-demo01",
+    "deviceId": "dev-01",
+    "chunkSeq": 0,
+    "clientChunkId": "dev-01-0000",
+    "startedAt": "2026-12-05T04:40:00Z",
+    "durationSec": 42.5,
+    "sampleRate": 44100,
+    "codec": "video/mp4",
+    "checksum": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "sizeBytes": 680112
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "r06-complete-expired",
+  "kind": "rest",
+  "method": "POST",
+  "path": "/v1/uploads/upl-0003/complete",
+  "headers": {
+    "Authorization": "Bearer {{ownerToken}}"
+  },
+  "status": 410,
+  "description": "The intent is older than its TTL.",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "scripts"
+  ],
+  "responseSchema": "rest/error.response.json",
+  "response": {
+    "error": {
+      "code": "EXPIRED",
+      "message": "upload expired; request a new one"
+    }
+  }
+}
