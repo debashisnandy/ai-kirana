@@ -79,13 +79,20 @@ The recorder passes its options only to the `AudioRecorder` constructor.
 JS shim re-reads options given there from nested `android`/`ios` keys and
 would drop the container and encoder.
 
-## Sign-in with Google (all platforms)
+## Sign-in on web, Android, and iOS
 
-The login screen has one **Continue with Google** button; there is no password form and no
-default account (execution-plan v3 §3.5). A Google account without a shop gets **Set up your
-shop** (shop name, owner name, language, timezone) and lands in its new shop. Logout ends the
-Google/Firebase session too. Code: `src/features/auth/identity/` (platform choice is by
-`Platform.OS`), `app/login.tsx`, `src/features/auth/RegisterShopForm.tsx`.
+The login screen offers **Sign in with email** and **Continue with Google**.
+Password sign-in uses an Identity Platform account provisioned for the judge shop and opens
+that shop directly. Google accounts can use **Set up your shop** when they sign in for the
+first time. Logout ends the app and Identity Platform sessions.
+
+For email and password on all platforms, set `EXPO_PUBLIC_FIREBASE_API_KEY`,
+`EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN`, and `EXPO_PUBLIC_FIREBASE_PROJECT_ID`. For a native
+build with an HTTP-referrer-restricted web key, set `EXPO_PUBLIC_FIREBASE_NATIVE_API_KEY`
+to the project's separate key for native requests. These are public SDK settings. The judge
+signs in with the account's credentials from Identity Platform.
+
+**Google-specific settings**
 
 | Platform | How                                                                           | Settings (`.env`, then restart Metro; native needs a new dev build)                                                                                                                              |
 | -------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

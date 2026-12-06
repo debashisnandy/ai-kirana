@@ -15,6 +15,7 @@ locals {
   # empty shop_id runs the API without an agent account and skips Agent Engine and registration.
   agent        = var.shop_id != ""
   deploy_agent = local.deploy && local.agent
+  judge        = var.judge_identity_uid != "" && var.judge_identity_email != ""
   # Cloud Run URLs are deterministic (https://SERVICE-PROJECTNUMBER.REGION.run.app), so the web
   # host is known before galla-web exists (same rule as make images).
   web_host     = "galla-web-${data.google_project.this.number}.${var.region}.run.app"
@@ -70,8 +71,8 @@ module "secrets" {
   )
 }
 
-# Identity Platform: owners sign in with Google (v3 §3.5). Part of the base infra (step 2): the web
-# image needs its API key at build time.
+# Identity Platform: Google sign-in and the prototype judge's password sign-in. Part of the base
+# infra (step 2), because the web image needs its API key at build time.
 module "identity_platform" {
   source     = "../../modules/identity_platform"
   project_id = var.project_id
@@ -87,6 +88,7 @@ module "identity_platform" {
   ]
   google_oauth_client_id     = var.google_oauth_client_id
   google_oauth_client_secret = var.google_oauth_client_secret
+  judge_password_enabled     = local.judge
 }
 
 # galla-api: Go backend calling Gemini in asia-south1 (ADR-002). One instance: file store.
@@ -117,6 +119,7 @@ module "api" {
       IDENTITY_PROJECT_ID  = var.project_id
     },
     local.agent ? { AGENT_EMAIL = var.agent_email, AGENT_SHOP_ID = var.shop_id } : {},
+    local.judge ? { JUDGE_IDENTITY_UID = var.judge_identity_uid, JUDGE_IDENTITY_EMAIL = var.judge_identity_email } : {},
   )
   secret_env = merge(
     { JWT_SECRET = { secret = module.secrets.jwt_secret_id } },

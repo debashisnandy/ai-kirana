@@ -5,14 +5,16 @@
  * Must never: contain an operation whose contract `consumers` do not
  * include "mobile" (06 transcripts, 09 ledger, 10 demand, 11 feedback
  * stay web/agent-only), or reword a string. Guard: §9.3 contract test.
- * Sources: 14-sign-in-with-google, 15-register-shop, 04-trigger, 05-needs-review, 07-confirm,
+ * Sources: 14-sign-in-with-google, 15-register-shop, 16-sign-in-with-password,
+ * 04-trigger, 05-needs-review, 07-confirm,
  * 08-customer-dues, 12-dashboard, 13-dismiss. 01-healthz and 03-upload
  * are REST (see api.ts), not GraphQL.
  */
 export const OPS = {
-  // Owners sign in with Google only (execution-plan v3 §3.4); `login` is the agent's.
   signInWithGoogle:
     "mutation SignInWithGoogle($idToken: String!) { signInWithGoogle(idToken: $idToken) { status email displayName auth { token expiresAt shop { id name ownerName preferredLanguage timezone } } } }",
+  signInWithPassword:
+    "mutation SignInWithPassword($idToken: String!) { signInWithPassword(idToken: $idToken) { token expiresAt shop { id name ownerName preferredLanguage timezone } } }",
   registerShop:
     "mutation RegisterShop($idToken: String!, $input: RegisterShopInput!) { registerShop(idToken: $idToken, input: $input) { token expiresAt shop { id name ownerName preferredLanguage timezone } } }",
   trigger:
@@ -31,6 +33,7 @@ export const OPS = {
 /** Operation display names present in OPS (contract-guard test input). */
 export const OPERATION_NAMES = [
   "SignInWithGoogle",
+  "SignInWithPassword",
   "RegisterShop",
   "Trigger",
   "NeedsReview",

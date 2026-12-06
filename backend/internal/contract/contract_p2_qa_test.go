@@ -23,7 +23,7 @@ func TestQA_P2_CT_D01_Placeholders(t *testing.T) {
 	// sign-in example, which the runners execute first (cmd/server prepareContractRun). The ID
 	// tokens are minted by the runner ("runner": no example produces them).
 	producedBy := map[string]string{"token": "14-sign-in-with-google", "pendingKhataId": "05-needs-review", "feedbackId": "11-feedback-board", "checksum": "03-upload-chunk",
-		"ownerIdToken": "runner", "newUserIdToken": "runner"}
+		"ownerIdToken": "runner", "newUserIdToken": "runner", "judgeIdToken": "runner"}
 	re := regexp.MustCompile(`\{\{([A-Za-z]+)\}\}`)
 	pos := map[string]int{"runner": -2}
 	for i, ex := range all {

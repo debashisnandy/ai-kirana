@@ -12,7 +12,7 @@ variables {
 run "boot_d01_defaults" {
   command = plan
   assert {
-    condition     = toset(keys(google_project_service.this)) == toset(["aiplatform.googleapis.com", "apikeys.googleapis.com", "artifactregistry.googleapis.com", "cloudbuild.googleapis.com", "cloudresourcemanager.googleapis.com", "discoveryengine.googleapis.com", "iam.googleapis.com", "identitytoolkit.googleapis.com", "run.googleapis.com", "secretmanager.googleapis.com", "storage.googleapis.com"])
+    condition     = toset(keys(google_project_service.this)) == toset(["aiplatform.googleapis.com", "apikeys.googleapis.com", "artifactregistry.googleapis.com", "cloudbuild.googleapis.com", "cloudresourcemanager.googleapis.com", "discoveryengine.googleapis.com", "iam.googleapis.com", "identitytoolkit.googleapis.com", "run.googleapis.com", "secretmanager.googleapis.com", "securetoken.googleapis.com", "storage.googleapis.com"])
     error_message = "exactly the 9 APIs"
   }
   assert {

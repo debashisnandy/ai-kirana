@@ -11,7 +11,7 @@ run "apis_and_state_bucket" {
   command = plan
 
   assert {
-    condition     = alltrue([for s in ["aiplatform.googleapis.com", "run.googleapis.com", "artifactregistry.googleapis.com", "cloudbuild.googleapis.com", "secretmanager.googleapis.com", "storage.googleapis.com", "discoveryengine.googleapis.com", "identitytoolkit.googleapis.com", "apikeys.googleapis.com"] : contains(keys(google_project_service.this), s)])
+    condition     = alltrue([for s in ["aiplatform.googleapis.com", "run.googleapis.com", "artifactregistry.googleapis.com", "cloudbuild.googleapis.com", "secretmanager.googleapis.com", "storage.googleapis.com", "discoveryengine.googleapis.com", "identitytoolkit.googleapis.com", "securetoken.googleapis.com", "apikeys.googleapis.com"] : contains(keys(google_project_service.this), s)])
     error_message = "every API of execution-plan P5 step 1 is enabled"
   }
   assert {

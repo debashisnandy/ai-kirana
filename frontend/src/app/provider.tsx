@@ -10,7 +10,7 @@ import { SessionProvider } from "@/lib/session/session-provider";
 
 /**
  * The one place providers are composed: Query → Language → Toast → Identity → Session.
- * `identity` replaces Google sign-in (tests); by default it is Firebase, set from the build's
+ * `identity` replaces Firebase sign-in in tests. The default is set from the build's
  * VITE_FIREBASE_* / VITE_IDENTITY_EMULATOR_URL.
  */
 export function AppProvider({

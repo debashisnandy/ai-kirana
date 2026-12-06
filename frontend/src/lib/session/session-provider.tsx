@@ -24,7 +24,7 @@ export const endsSession = (e: unknown): boolean =>
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  // Optional: logout also ends the Google session when sign-in is provided.
+  // Logout also ends the Firebase session when the identity provider is available.
   const identity = useContext(IdentityContext);
   const [session, setSession] = useState<Session>(() => ({
     isAuthed: !!getToken(),
@@ -51,7 +51,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         clearShop();
         // The next person to sign in must never see this shop's cached data.
         queryClient.clear();
-        // Never awaited: signing out of our app must not wait on Google.
+        // Clear the app session immediately while Firebase signs out.
         void identity?.signOut();
         set({ isAuthed: false, shop: readShop() });
       },

@@ -12,8 +12,8 @@
 #   1. API /healthz answers ok, with the expected Gemini mode (google in the cloud, ADR-036:
 #      never the offline mock).
 #   2. Web /healthz and / answer (skipped when WEB_URL is empty).
-#   3. GraphQL without a token is refused (UNAUTHENTICATED); a bad Google ID token is refused;
-#      the pre-v3 published demo login is refused (no default account).
+#   3. GraphQL without a token is refused (UNAUTHENTICATED); bad Identity Platform tokens and the
+#      pre-v3 published demo login are refused (no default account).
 #   4. The agent's login works, its shop's dues can be read, another shop is FORBIDDEN and a
 #      mutation (triggerProcessing) is FORBIDDEN (read-only account). Skipped with a notice
 #      when SMOKE_EMAIL, SMOKE_SHOP or SMOKE_PASSWORD is empty (no agent account yet).
@@ -150,6 +150,15 @@ if [[ "$(err_code)" == UNAUTHENTICATED ]]; then
   pass "signInWithGoogle with a bad ID token is refused"
 else
   fail "signInWithGoogle with a bad ID token was not refused (HTTP $code, '$(err_code)')"
+fi
+
+# shellcheck disable=SC2016  # $idToken is a GraphQL variable
+printf '{"query":"mutation S($idToken: String!) { signInWithPassword(idToken: $idToken) { token } }","variables":{"idToken":"bad"}}' >"$TMP/password.json"
+code="$(gql "$TMP/password.json")"
+if [[ "$(err_code)" == UNAUTHENTICATED ]]; then
+  pass "signInWithPassword with a bad ID token is refused"
+else
+  fail "signInWithPassword with a bad ID token was not refused (HTTP $code, '$(err_code)')"
 fi
 
 # The pre-v3 demo login was published, so it must never work again (no default account).

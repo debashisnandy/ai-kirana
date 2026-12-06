@@ -47,7 +47,7 @@ type Gemini struct {
 // providers (offline tests only, ADR-036).
 func (g Gemini) Enabled() bool { return g.Project != "" || g.APIKey != "" }
 
-// Identity configures Google sign-in through Identity Platform (execution-plan v3 §3.7).
+// Identity configures Identity Platform sign-in.
 type Identity struct {
 	// ProjectID is the project whose ID tokens are accepted (IDENTITY_PROJECT_ID, default
 	// GOOGLE_CLOUD_PROJECT). Empty: Google sign-in is off and its mutations answer UNAVAILABLE.
@@ -56,6 +56,13 @@ type Identity struct {
 	// unsigned tokens. Local stack only: refused on Cloud Run.
 	EmulatorHost string
 }
+
+// Judge identifies the administrator-provisioned Identity Platform user for the prototype shop.
+type Judge struct {
+	UID, Email string
+}
+
+func (j Judge) Enabled() bool { return j.UID != "" && j.Email != "" }
 
 // Agent is the Gemini Enterprise agent's service account (read-only, one shop). It is the only
 // account with a password; there is no default account (execution-plan v3 §3.2).
@@ -79,6 +86,7 @@ type Config struct {
 	DevSecret bool
 	Gemini    Gemini
 	Identity  Identity
+	Judge     Judge
 	Agent     Agent
 	// OnCloudRun is true when K_SERVICE is set (Cloud Run sets it on every revision).
 	OnCloudRun bool
@@ -115,6 +123,10 @@ func Load(lookup Lookup) (Config, error) {
 			Email:    get("AGENT_EMAIL", ""),
 			Password: get("AGENT_PASSWORD", ""),
 			ShopID:   get("AGENT_SHOP_ID", ""),
+		},
+		Judge: Judge{
+			UID:   get("JUDGE_IDENTITY_UID", ""),
+			Email: strings.ToLower(get("JUDGE_IDENTITY_EMAIL", "")),
 		},
 		OnCloudRun: get("K_SERVICE", "") != "",
 	}
@@ -236,6 +248,22 @@ func (c Config) validateAccounts() []error {
 	}
 	if p := c.Identity.ProjectID; p != "" && !projectRe.MatchString(p) {
 		errs = append(errs, errors.New("IDENTITY_PROJECT_ID: not a project id (lower-case letters, digits, hyphens)"))
+	}
+	j := c.Judge
+	if (j.UID != "") != (j.Email != "") {
+		errs = append(errs, errors.New("set both JUDGE_IDENTITY_UID and JUDGE_IDENTITY_EMAIL or neither"))
+	}
+	if len(j.UID) > 128 {
+		errs = append(errs, errors.New("JUDGE_IDENTITY_UID: at most 128 bytes"))
+	}
+	if j.Email != "" && !emailRe.MatchString(j.Email) {
+		errs = append(errs, errors.New("JUDGE_IDENTITY_EMAIL: not an email address"))
+	}
+	if j.Enabled() && c.Identity.ProjectID == "" {
+		errs = append(errs, errors.New("judge account needs IDENTITY_PROJECT_ID"))
+	}
+	if j.Enabled() && strings.EqualFold(j.Email, a.Email) {
+		errs = append(errs, errors.New("JUDGE_IDENTITY_EMAIL and AGENT_EMAIL must be different"))
 	}
 	if h := c.Identity.EmulatorHost; h != "" {
 		if !hostPortRe.MatchString(h) {

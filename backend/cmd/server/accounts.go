@@ -26,7 +26,7 @@ import (
 )
 
 // publicFields are the operations that need no session token.
-var publicFields = map[string]bool{"login": true, "signInWithGoogle": true, "registerShop": true}
+var publicFields = map[string]bool{"login": true, "signInWithGoogle": true, "signInWithPassword": true, "registerShop": true}
 
 // mutationFields are the root fields that change data. The agent role may call none of them
 // (login is its auth bootstrap and is public anyway).
@@ -34,7 +34,7 @@ var mutationFields = map[string]bool{
 	"registerDevice": true, "createUploadSession": true, "markKhataPaid": true, "confirmExtraction": true,
 	"dismissExtraction": true, "updateKhataEntry": true, "setDemandStatus": true, "triggerProcessing": true,
 	"sendChatMessage": true, "updateShopSettings": true, "deleteSession": true,
-	"signInWithGoogle": true, "registerShop": true, "login": true,
+	"signInWithGoogle": true, "signInWithPassword": true, "registerShop": true, "login": true,
 }
 
 // legacyDefaultHash is the pre-v3 hash of the default owner password that every empty store
@@ -208,13 +208,13 @@ func (a *App) googleOp(w http.ResponseWriter, r *http.Request, field string, arg
 		return
 	}
 	if u == nil || a.S.Shops[u.ShopID] == nil { // idempotent: one shop per uid
-		if a.S.UserByEmail(c.Email) != nil && u == nil {
+		if u == nil && (a.S.UserByEmail(c.Email) != nil || a.S.UserByPasswordUID(c.UID) != nil) {
 			// The agent account or an older owner already uses this email: refuse rather than
 			// create a second identity for it.
 			gqlErr(w, "this email already has an account", "BAD_USER_INPUT")
 			return
 		}
-		u = a.createShop(c, in)
+		u = a.createShop(&store.User{Email: c.Email, GoogleUID: c.UID}, in)
 		defer a.persist()
 		log.Printf("registered shop %s", u.ShopID)
 	}
@@ -222,14 +222,14 @@ func (a *App) googleOp(w http.ResponseWriter, r *http.Request, field string, arg
 }
 
 // createShop adds a shop, its owner and the default device "Counter". Caller holds a.S.Mu.
-func (a *App) createShop(c identity.Claims, in RegisterInput) *store.User {
+func (a *App) createShop(u *store.User, in RegisterInput) *store.User {
 	shopID := randomID("shop-")
 	for a.S.Shops[shopID] != nil {
 		shopID = randomID("shop-")
 	}
 	a.S.Shops[shopID] = &store.Shop{ID: shopID, Name: in.ShopName, OwnerName: in.OwnerName,
 		PreferredLanguage: in.Language, Timezone: in.Timezone, CreatedAt: time.Now()}
-	u := &store.User{ID: randomID("user-"), Email: c.Email, ShopID: shopID, GoogleUID: c.UID, Role: auth.RoleOwner}
+	u.ID, u.ShopID, u.Role = randomID("user-"), shopID, auth.RoleOwner
 	a.S.Users[u.ID] = u
 	dev := randomID("device-")
 	a.S.Devices[dev] = &store.Device{ID: dev, ShopID: shopID, Label: "Counter"}

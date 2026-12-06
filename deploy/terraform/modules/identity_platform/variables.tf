@@ -56,3 +56,9 @@ variable "google_oauth_client_secret" {
     error_message = "google_oauth_client_secret: no leading or trailing spaces."
   }
 }
+
+variable "judge_password_enabled" {
+  description = "Enable the email/password provider for the configured prototype judge and create a native Firebase Auth API key."
+  type        = bool
+  default     = false
+}

@@ -7,6 +7,9 @@ import {
 
 export type FakeIdentity = IdentitySignIn & {
   signIn: Mock<() => Promise<{ idToken: string }>>;
+  signInWithPassword: Mock<
+    (email: string, password: string) => Promise<{ idToken: string }>
+  >;
   signOut: Mock<() => Promise<void>>;
 };
 
@@ -14,6 +17,7 @@ export type FakeIdentity = IdentitySignIn & {
 export function fakeIdentity(idToken = "google-id-token-1"): FakeIdentity {
   return {
     signIn: vi.fn(async () => ({ idToken })),
+    signInWithPassword: vi.fn(async (_email, _password) => ({ idToken })),
     signOut: vi.fn(async () => {}),
   };
 }

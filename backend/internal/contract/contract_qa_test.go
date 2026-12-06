@@ -36,6 +36,7 @@ func TestQA_Contract_RootFieldAndOperationType(t *testing.T) {
 		"12-dashboard": "dashboard", "13-dismiss-extraction": "dismissExtraction",
 		// v3 P6: Google sign-in and shop registration (public mutations).
 		"14-sign-in-with-google": "signInWithGoogle", "15-register-shop": "registerShop",
+		"16-sign-in-with-password": "signInWithPassword",
 	}
 	all, err := All()
 	if err != nil {

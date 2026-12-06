@@ -257,9 +257,9 @@ func TestQA_P2_CT_N04_TwoAppsOneProcess(t *testing.T) {
 	}
 	var runs [2]map[string]any
 	for i := range runs {
-		_, api, _ := newFakeBackedApp(t)
+		app, api, _ := newFakeBackedApp(t)
 		runs[i] = map[string]any{}
-		vals := prepareContractRun(t, api.URL, examples) // owner session via Google sign-in (v3)
+		vals := prepareContractRun(t, app, api.URL, examples)
 		for _, ex := range examples {
 			got := call(t, api.URL, ex, vals)
 			switch ex.Name {

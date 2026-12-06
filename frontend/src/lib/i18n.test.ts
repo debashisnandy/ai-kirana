@@ -29,10 +29,10 @@ describe("i18n dictionaries", () => {
       expect(d["login.google"], code).toBeTruthy();
     }
   });
-  it("has no password-login text left (v3: Google sign-in only)", () => {
-    for (const d of Object.values(DICTS))
-      for (const key of ["login.email", "login.password", "login.button"])
-        expect(d[key]).toBeUndefined();
+  it("has labeled email sign-in in every language", () => {
+    for (const [code, d] of Object.entries(DICTS))
+      for (const key of ["login.email", "login.password", "login.emailSignIn"])
+        expect(d[key], code).toBeTruthy();
   });
   it("translates every sign-in and set-up string to Bengali and Hindi", () => {
     const keys = Object.keys(DICTS["en-IN"]).filter(

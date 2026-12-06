@@ -7,11 +7,12 @@ npm install
 npm run dev    # http://localhost:5173
 npm run build  # production build
 ```
-Sign-in (execution-plan v3 §3.5): the login page has one **Continue with Google** button (no
-password form, no demo account). It gets an Identity Platform ID token from Firebase Auth
-(`src/lib/identity`) and calls `signInWithGoogle`; a Google account without a shop fills
-**Set up your shop** → `registerShop` and lands in its new shop. Settings shows the shop id
-(copy button) for the Gemini Enterprise agent set-up. Logout ends both sessions.
+The login page offers **Continue with Google** and **Sign in with email**. Both exchange an
+Identity Platform ID token for an app session. A new Google user can use **Set up your shop**.
+Email sign-in requires an account provisioned in Identity Platform and linked to a shop in the
+backend. Enter the credentials directly in the form. The dashboard sends only the Identity
+Platform token to its GraphQL API. Settings shows the shop ID for Gemini Enterprise agent setup.
+Logout ends both sessions.
 
 - Local: `docker compose up -d --build` builds the dashboard with
   `VITE_IDENTITY_EMULATOR_URL=http://localhost:9099`; the Firebase Auth emulator then shows a

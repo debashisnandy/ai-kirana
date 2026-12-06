@@ -140,13 +140,17 @@ func dig(v any, path ...string) any {
 // service login) cannot provide it.
 const ownerSignInExample = "14-sign-in-with-google"
 
-// prepareContractRun returns the runner-provided placeholder values: Google ID tokens minted
-// for the seeded owner and for a new person, and the owner session from the sign-in example.
-func prepareContractRun(t *testing.T, base string, examples []contract.Example) map[string]string {
+// prepareContractRun provisions the judge fixture and returns the runner's ID and session tokens.
+func prepareContractRun(t *testing.T, app *App, base string, examples []contract.Example) map[string]string {
 	t.Helper()
+	app.Judge = testJudge()
+	if _, err := app.ensureJudge(); err != nil {
+		t.Fatal(err)
+	}
 	vals := map[string]string{
 		"ownerIdToken":   testSigner.IDToken(testOwnerUID, testOwnerEmail, "Mondal"),
 		"newUserIdToken": testSigner.IDToken("google-uid-new-owner", "new.owner@example.test", "Asha Das"),
+		"judgeIdToken":   testSigner.Token(judgeClaims(testJudge())),
 	}
 	for _, ex := range examples {
 		if ex.Name == ownerSignInExample {
@@ -161,12 +165,12 @@ func prepareContractRun(t *testing.T, base string, examples []contract.Example) 
 }
 
 func TestContract_ExamplesMatchServer_EndToEndWithFakeGemini(t *testing.T) {
-	_, api, fg := newFakeBackedApp(t)
+	app, api, fg := newFakeBackedApp(t)
 	examples, err := contract.All()
 	if err != nil {
 		t.Fatal(err)
 	}
-	vals := prepareContractRun(t, api.URL, examples)
+	vals := prepareContractRun(t, app, api.URL, examples)
 	for _, ex := range examples {
 		got := call(t, api.URL, ex, vals)
 
@@ -190,6 +194,11 @@ func TestContract_ExamplesMatchServer_EndToEndWithFakeGemini(t *testing.T) {
 			id, _ := dig(got, "data", "registerShop", "shop", "id").(string)
 			if !strings.HasPrefix(id, "shop-") || id == "shop-1" || dig(got, "data", "registerShop", "shop", "name") != "Das Store" {
 				t.Fatalf("registerShop must create a new shop: %v", got)
+			}
+		case "16-sign-in-with-password":
+			id, _ := dig(got, "data", "signInWithPassword", "shop", "id").(string)
+			if !strings.HasPrefix(id, "shop-") || id == "shop-1" || dig(got, "data", "signInWithPassword", "shop", "name") != "Galla Demo Shop" {
+				t.Fatalf("judge sign-in must open the dedicated shop: %v", got)
 			}
 		case "04-trigger-processing":
 			if s := dig(got, "data", "triggerProcessing", "state"); s != "DONE" {

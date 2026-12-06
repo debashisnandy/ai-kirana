@@ -82,14 +82,14 @@ export function useGoogleSignIn(
         ? session.login(outcome.token, outcome.shop)
         : onNeedsRegistration(outcome.registration),
     onError: (e) => {
-      if (!(e instanceof IdentityError)) void identity.signOut();
+      if (!(e instanceof IdentityError)) return identity.signOut();
     },
   });
   function start() {
     // Asked directly: `isPending` is one render behind a fast double tap.
     if (!queryClient.isMutating(GOOGLE)) mutate();
   }
-  return { ...state, start };
+  return { ...state, start, isRunning: () => !!queryClient.isMutating(GOOGLE) };
 }
 
 /** registerShop → the new shop's session. Sets the UI to the chosen language. */

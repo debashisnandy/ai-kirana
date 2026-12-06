@@ -1,6 +1,6 @@
 // Package identity verifies Identity Platform (Firebase Auth compatible) ID tokens.
 //
-// Responsibility: turn the ID token a client got from "Continue with Google" into trusted
+// Responsibility: turn the ID token a client got from Identity Platform into trusted
 // claims (uid, email, name), or refuse it (execution-plan v3 §3.3). The API then issues its own
 // session token (package auth); the Identity Platform token is never stored.
 //
@@ -95,6 +95,15 @@ func reject(reason string) error { return fmt.Errorf("%w: %s", ErrInvalidToken, 
 // and auth_time not in the future (Skew tolerance); sub 1–128 chars; email verified; signed in
 // with google.com. Errors: ErrInvalidToken (permanent) or ErrKeysUnavailable (temporary).
 func (v *Verifier) Verify(ctx context.Context, token string) (Claims, error) {
+	return v.verify(ctx, token, "google.com")
+}
+
+// VerifyPassword applies the same signature and verified email rules to password sign-in.
+func (v *Verifier) VerifyPassword(ctx context.Context, token string) (Claims, error) {
+	return v.verify(ctx, token, "password")
+}
+
+func (v *Verifier) verify(ctx context.Context, token, provider string) (Claims, error) {
 	if v == nil || v.ProjectID == "" {
 		return Claims{}, reject("verifier not configured")
 	}
@@ -142,8 +151,8 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Claims, error) {
 		return Claims{}, reject("bad subject")
 	case p.Email == "" || !p.EmailVerified:
 		return Claims{}, reject("email not verified")
-	case p.Firebase.SignInProvider != "google.com":
-		return Claims{}, reject("not a Google sign-in")
+	case p.Firebase.SignInProvider != provider:
+		return Claims{}, reject("unexpected sign-in provider")
 	}
 	return Claims{UID: p.Sub, Email: p.Email, Name: strings.TrimSpace(p.Name)}, nil
 }

@@ -55,6 +55,7 @@ input UpdateShopInput { name: String ownerName: String preferredLanguage: String
 type Mutation {
   login(email: String!, password: String!): AuthPayload!
   signInWithGoogle(idToken: String!): GoogleSignInResult!
+  signInWithPassword(idToken: String!): AuthPayload!
   registerShop(idToken: String!, input: RegisterShopInput!): AuthPayload!
   registerDevice(shopId: ID!, label: String!): Device!
   createUploadSession(deviceId: ID!): ID!

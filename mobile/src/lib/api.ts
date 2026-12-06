@@ -94,7 +94,7 @@ export interface UploadResult {
 /**
  * The data-layer transport (guide §7.1).
  * Contract: gql/sign-in throw ApiError on failure; uploadChunk never
- * throws; healthz and the two sign-in calls send no Authorization header; every other call
+ * throws; healthz and the account mutations send no Authorization header; every other call
  * sends `Bearer <token>` when a token exists. UNAUTHENTICATED anywhere
  * clears the token, fires onUnauthenticated, and keeps the upload queue.
  */
@@ -102,6 +102,8 @@ export interface ApiClient {
   healthz(): Promise<HealthzResult>;
   /** Google ID token → session (stored) or NEEDS_REGISTRATION (nothing stored). */
   signInWithGoogle(idToken: string): Promise<GoogleSignInResult>;
+  /** Exchanges an Identity Platform password sign-in ID token for an app session. */
+  signInWithPassword(idToken: string): Promise<LoginResult>;
   /** Creates the shop for a new Google account; stores and returns its session. */
   registerShop(idToken: string, input: RegisterShopInput): Promise<LoginResult>;
   gql<T>(query: string, variables?: Record<string, unknown>): Promise<T>;
@@ -253,6 +255,19 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
         throw new ApiError("Server returned no token", "UNAUTHENTICATED");
       await deps.tokenStore.setToken(r.auth.token);
       return r;
+    },
+
+    async signInWithPassword(idToken: string): Promise<LoginResult> {
+      const data = await gql<{ signInWithPassword: LoginResult | null }>(
+        OPS.signInWithPassword,
+        { idToken },
+        false,
+      );
+      const session = data?.signInWithPassword;
+      if (!session?.token || !session.shop?.id)
+        throw new ApiError("Server returned no session", "UNAUTHENTICATED");
+      await deps.tokenStore.setToken(session.token);
+      return session;
     },
 
     /** registerShop; no auth header. Stores the new shop's token. */

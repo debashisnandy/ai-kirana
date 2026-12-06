@@ -44,7 +44,7 @@ async function seeded(
 
 // Protects: auth header on gql/upload, absent on healthz and sign-in (§7.1).
 describe("auth header rules", () => {
-  it("sends Bearer on gql, omits it on healthz and the Google sign-in calls", async () => {
+  it("sends Bearer on authenticated gql and omits it on public operations", async () => {
     const seen: { url: string; auth: string | null }[] = [];
     const fetchFn = (async (url: string, init?: RequestInit) => {
       const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -65,6 +65,7 @@ describe("auth header rules", () => {
             auth,
           },
           registerShop: auth,
+          signInWithPassword: auth,
         },
       });
     }) as typeof fetch;
@@ -78,10 +79,32 @@ describe("auth header rules", () => {
       preferredLanguage: "en-IN",
       timezone: "Asia/Kolkata",
     });
+    await client.signInWithPassword("password-id-token");
     expect(seen[0]).toEqual({ url: `${BASE}/healthz`, auth: null });
     expect(seen[1]?.auth).toBe("Bearer tok-1");
     expect(seen[2]?.auth).toBeNull();
     expect(seen[3]?.auth).toBeNull();
+    expect(seen[4]?.auth).toBeNull();
+  });
+
+  it("stores the app token returned by a password ID token exchange", async () => {
+    const session = {
+      token: "app-token",
+      expiresAt: "x",
+      shop: { id: "shop-1", name: "S", preferredLanguage: "en-IN" },
+    };
+    const fetchFn = jest.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse({ data: { signInWithPassword: session } }),
+    );
+    const { client, tokenStore } = makeClient(fetchFn as typeof fetch, null);
+    await expect(
+      client.signInWithPassword("password-id-token"),
+    ).resolves.toEqual(session);
+    expect(JSON.parse(String(fetchFn.mock.calls[0]?.[1]?.body))).toEqual({
+      query: OPS.signInWithPassword,
+      variables: { idToken: "password-id-token" },
+    });
+    await expect(tokenStore.getToken()).resolves.toBe("app-token");
   });
 
   // Protects: a Google sign-in stores the returned token in the SecureStore-backed store.

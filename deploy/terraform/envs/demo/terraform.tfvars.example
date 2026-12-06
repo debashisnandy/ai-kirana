@@ -25,6 +25,9 @@ shop_id             = ""                   # owner's shop id from Settings after
 google_oauth_client_id = "" # OAuth web client id (execution-plan §5 U4); empty = no Google provider yet
 # google_oauth_client_secret = (secret)     # export TF_VAR_google_oauth_client_secret=...
 
+judge_identity_uid   = "" # pre-provisioned Identity Platform judge UID; set with judge_identity_email
+judge_identity_email = "" # email for that UID; leave both empty to disable judge sign-in
+
 gemini_enterprise_app_id   = ""        # app id from the Gemini Enterprise console, e.g. "build-with-gemini_1796533046641"; empty = no registration
 gemini_enterprise_location = "global"  # global, us or eu (the demo app is global)
 python                     = "python3" # python with httpx, for the registration step

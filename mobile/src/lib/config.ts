@@ -20,7 +20,7 @@ export interface AppConfig {
    */
   deviceIdFixed: boolean;
   chunkSeconds: number;
-  /** Google sign-in settings (empty strings when not set). */
+  /** Identity Platform sign-in settings (empty strings when not set). */
   identity: IdentityExtra;
 }
 
@@ -29,6 +29,7 @@ export const EMULATOR_PROJECT = "demo-galla";
 
 const NO_IDENTITY: IdentityExtra = {
   firebaseApiKey: "",
+  firebaseNativeApiKey: "",
   firebaseAuthDomain: "",
   firebaseProjectId: "",
   emulatorUrl: "",

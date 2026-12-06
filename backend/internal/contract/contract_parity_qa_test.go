@@ -78,9 +78,8 @@ func TestQA_Contract_DocTableParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// v3 P6 added 14 (signInWithGoogle) and 15 (registerShop).
-	if len(rows) != 15 || len(all) != 15 {
-		t.Fatalf("doc rows %d, examples %d, want 15/15", len(rows), len(all))
+	if len(rows) != 16 || len(all) != 16 {
+		t.Fatalf("doc rows %d, examples %d, want 16/16", len(rows), len(all))
 	}
 	for i, r := range rows {
 		ex := all[i]

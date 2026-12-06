@@ -14,6 +14,7 @@ export type FirebaseModules = Pick<AppModule, "initializeApp" | "getApps"> &
     | "getAuth"
     | "GoogleAuthProvider"
     | "signInWithPopup"
+    | "signInWithEmailAndPassword"
     | "connectAuthEmulator"
     | "signOut"
   >;
@@ -30,6 +31,7 @@ export async function loadFirebase(): Promise<FirebaseModules> {
     getAuth: auth.getAuth,
     GoogleAuthProvider: auth.GoogleAuthProvider,
     signInWithPopup: auth.signInWithPopup,
+    signInWithEmailAndPassword: auth.signInWithEmailAndPassword,
     connectAuthEmulator: auth.connectAuthEmulator,
     signOut: auth.signOut,
   };
@@ -38,7 +40,7 @@ export async function loadFirebase(): Promise<FirebaseModules> {
 const APP_NAME = "galla";
 
 /**
- * Google sign-in with a popup (Identity Platform). `config` null → every sign-in fails with
+ * `config` null → every sign-in fails with
  * NOT_CONFIGURED and the SDK is never loaded. The SDK is set up once; a failed load is retried
  * on the next attempt.
  */
@@ -87,14 +89,27 @@ export function createFirebaseIdentity(
         throw toIdentityError(e);
       }
     },
+    async signInWithPassword(email, password) {
+      if (!config) throw new IdentityError("NOT_CONFIGURED");
+      try {
+        const { m, auth } = await setUp(config);
+        const result = await m.signInWithEmailAndPassword(
+          auth,
+          email,
+          password,
+        );
+        return { idToken: await result.user.getIdToken() };
+      } catch (e) {
+        throw toIdentityError(e);
+      }
+    },
     async signOut() {
       if (!ready) return;
       try {
         const { m, auth } = await ready;
         await m.signOut(auth);
       } catch {
-        // Our own session is already gone; a stale Google session only means the
-        // account picker shows this account first next time.
+        // The app has already cleared or refused its own session.
       }
     },
   };

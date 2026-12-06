@@ -63,6 +63,14 @@ const en: Dict = {
   "common.asks": "asks",
   "login.subtitle": "Your shop's voice khata assistant",
   "login.google": "Continue with Google",
+  "login.email": "Email",
+  "login.password": "Password",
+  "login.showPassword": "Show password",
+  "login.emailSignIn": "Sign in with email",
+  "login.emailNotConfigured": "Email sign-in is not set up for this site yet.",
+  "login.invalidCredentials": "Check your email and password and try again.",
+  "login.emailRefused":
+    "This account could not sign in. Check your access and try again.",
   "login.newShopNote": "New here? Continuing with Google sets up your shop.",
   "login.popupBlocked":
     "Your browser blocked the Google window. Allow pop-ups for this site and try again.",
@@ -334,6 +342,14 @@ const bn: Dict = {
   "common.asks": "বার চেয়েছে",
   "login.subtitle": "আপনার দোকানের ভয়েস খাতা সহকারী",
   "login.google": "Google দিয়ে চালিয়ে যান",
+  "login.email": "ইমেল",
+  "login.password": "পাসওয়ার্ড",
+  "login.showPassword": "পাসওয়ার্ড দেখান",
+  "login.emailSignIn": "ইমেল দিয়ে ঢুকুন",
+  "login.emailNotConfigured": "এই সাইটে ইমেল দিয়ে ঢোকা এখনও চালু হয়নি।",
+  "login.invalidCredentials": "ইমেল ও পাসওয়ার্ড দেখে আবার চেষ্টা করুন।",
+  "login.emailRefused":
+    "এই অ্যাকাউন্ট দিয়ে ঢোকা গেল না। অ্যাক্সেস আছে কিনা দেখে আবার চেষ্টা করুন।",
   "login.newShopNote": "নতুন? Google দিয়ে চালিয়ে গেলেই আপনার দোকান তৈরি হবে।",
   "login.popupBlocked":
     "ব্রাউজার Google-এর উইন্ডো আটকে দিয়েছে। এই সাইটের পপ-আপ চালু করে আবার চেষ্টা করুন।",
@@ -588,6 +604,14 @@ const hi: Dict = {
   "common.markPaid": "भुगतान किया",
   "login.subtitle": "आपकी दुकान का वॉइस खाता सहायक",
   "login.google": "Google के साथ जारी रखें",
+  "login.email": "ईमेल",
+  "login.password": "पासवर्ड",
+  "login.showPassword": "पासवर्ड दिखाएँ",
+  "login.emailSignIn": "ईमेल से साइन इन करें",
+  "login.emailNotConfigured": "इस साइट पर ईमेल से साइन इन अभी चालू नहीं है।",
+  "login.invalidCredentials": "अपना ईमेल और पासवर्ड जाँचें और फिर कोशिश करें।",
+  "login.emailRefused":
+    "इस खाते से साइन इन नहीं हो सका। अपनी पहुँच जाँचें और फिर कोशिश करें।",
   "login.newShopNote": "नए हैं? Google के साथ जारी रखते ही आपकी दुकान बन जाएगी।",
   "login.popupBlocked":
     "ब्राउज़र ने Google की विंडो रोक दी। इस साइट के पॉप-अप चालू करके फिर कोशिश करें।",

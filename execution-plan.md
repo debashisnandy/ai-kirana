@@ -55,7 +55,8 @@ Enterprise "Who owes me money?" in Hindi/Bengali and gets a grounded answer.
 | P7 Dashboard: Continue with Google + Set up your shop | ✅ Done — merged to main (`0825ffc`); 790 frontend tests pass; signs out on a refused session; Google popup not driven by automation | [p7-dev.md](p7-dev.md) |
 | P8 Mobile: Continue with Google (web, Android, iOS) + start-up splash | ✅ Done — merged to main (`ee38d76`); 439 mobile tests pass; no default shop; native sign-in not yet run on a device (needs U4/U5 + P10b) | [p8-dev.md](p8-dev.md) |
 | P6 follow-up: sessions end with the account | ✅ Done — merged to main (`fabea65`): a token works only while its user, shop and role are live; all backend tests pass | [p6-dev.md](p6-dev.md) "Follow-up" |
-| P9–P14 | ⏳ This plan (§6) | — |
+| P9 Identity Platform and deploy configuration | ✅ Terraform implemented and tested offline | [p9-dev.md](p9-dev.md) |
+| P10–P14 | ⏳ This plan (§6) | [first-deploy.md](first-deploy.md) tracks P10 |
 
 ### 1.3 Facts every phase must know (found 6 Dec)
 
@@ -472,6 +473,8 @@ error; Play-services-missing error shown translated.
 
 ### P9 — Terraform: Identity Platform, agent account, no default login
 
+**Status: ✅ Offline work done** — merged in `234cc1c`. Apply and live verification are part of P10.
+
 **Lane D · Depends on:** nothing (offline `make -C deploy check`) · **Blocks:** P10a, P10b · **Time box:** 60 min · **Branch:** `p9-infra-identity`
 
 **Goal.** Terraform configures Identity Platform with Google sign-in, passes the agent account to
@@ -535,6 +538,12 @@ forbid broad roles.
 **Goal.** Everything except the agent runs on Cloud Run in `build-with-gemini-516904` with live
 Gemini and Google sign-in.
 
+**Judge prototype.** Both clients show the existing Google option and an email/password form.
+An administrator creates the judge identity in Identity Platform. The API provisions the
+dedicated shop from the configured UID and email. The judge signs directly into that shop.
+Use the same shared demo shop for this account across the dashboard and mobile.
+Record the rollout and verification in [first-deploy.md](first-deploy.md).
+
 **You need to know.** `deploy/Makefile` targets (`bootstrap`, `infra`, `images`, `deploy`,
 `smoke`, `cloud-up`); `gcloud` path `~/google-cloud-sdk/bin/gcloud`; secrets come from the
 Keychain (§5); every apply waits for the user's approval (U6). `terraform.tfvars` (git-ignored)
@@ -548,7 +557,7 @@ Google OAuth web client id from U4.
   state bucket, service accounts, repository, buckets, secrets, Identity Platform.
 - **P10b:** `make -C deploy images deploy smoke PROJECT=…` with the merged commit.
 - Record first-apply problems and fixes (API propagation, IAM delays, Agent Engine service agent
-  permissions) in `p10-dev.md`.
+  permissions) in [first-deploy.md](first-deploy.md).
 
 **Do not.** Use `AUTO_APPROVE`; reuse any local password; change source except agreed fixes.
 
