@@ -110,10 +110,31 @@ export function chunkFileName(
   return `chunk-${chunkSeq}.${recorderOptionsFor(platform).extension}`;
 }
 
+/** One finished chunk handed to the upload path (W3). */
+export interface FinishedChunk {
+  /** Temp file URI (native file:// or web blob: URL). */
+  uri: string;
+  /** Suggested temp file name from chunkFileName (queue seq is authoritative). */
+  fileName: string;
+  /** Recorded seconds in this chunk, pause time excluded. */
+  durationSec: number;
+  /** When this chunk's recording started. */
+  startedAt: Date;
+  sampleRate: number;
+  codec: RecorderOptions["codec"];
+}
+
+/** Callback receiving each finished chunk (rotation or Stop). */
+export type ChunkHandler = (chunk: FinishedChunk) => void | Promise<void>;
+
 /**
  * Hardware seam (execution-plan §2.1): expo-audio implements this on
  * device; tests use the fake in src/testing. Methods mirror the state
  * machine events. Errors (mic denied) surface as rejections.
+ * Optional W1 members: finishChunk() finishes the current file without
+ * stopping the session conceptually (implementations rotate or stop);
+ * setChunkHandler registers the rotation/Stop sink. Optional so the
+ * existing FakeRecorder still satisfies this interface unchanged.
  */
 export interface AudioRecorder {
   readonly state: RecorderState;
@@ -121,4 +142,8 @@ export interface AudioRecorder {
   pause(): Promise<void>;
   resume(): Promise<void>;
   stop(): Promise<void>;
+  /** Finish current file and return it, or null when nothing is recording. Errors reject with a clear message. */
+  finishChunk?(): Promise<FinishedChunk | null>;
+  /** Register (or clear with null) the finished-chunk sink. Side effect: replaces any previous handler. */
+  setChunkHandler?(handler: ChunkHandler | null): void;
 }
