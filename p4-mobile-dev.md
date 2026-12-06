@@ -118,3 +118,8 @@
 - Files: mobile/src/features/recorder/expoAudioRecorder.ts, webAudioRecorder.ts (+tests), mobile/src/lib/recorder.ts
 - Docker command + result: targeted PASS 3 suites 29/29; full gate PASS 29 suites 335/335
 - Commit hash: e848818
+
+## DONE W2 — Real chunk file store (guide §4 W2)
+- Files: mobile/src/features/recorder/expoChunkFileStore.ts, webChunkFileStore.ts, chunkFileStore.test.ts
+- Docker command + result: targeted PASS 1 suite 17/17; full gate PASS 335/335
+- Commit hash: 2115b61
