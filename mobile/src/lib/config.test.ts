@@ -9,7 +9,8 @@ describe("B1 app config defaults (B1-D6)", () => {
   // Protects: absent extra falls back to the documented emulator defaults.
   it("config falls back to documented defaults", () => {
     expect(config.apiUrl).toBe(defaultApiUrl(Platform.OS));
-    expect(config.shopId).toBe("shop-1");
+    // v3: no default shop; the shop is always the signed-in one.
+    expect(config).not.toHaveProperty("shopId");
     expect(config.deviceId).toBe("mobile-1");
     // No env id: each install derives its own id from "mobile-1".
     expect(config.deviceIdFixed).toBe(false);

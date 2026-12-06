@@ -5,13 +5,12 @@
  */
 import Constants from "expo-constants";
 import { Platform } from "react-native";
-import type { GallaExtra } from "../../app.config";
+import type { GallaExtra, IdentityExtra } from "../../app.config";
 import { clampChunkSec } from "./helpers";
 
 /** Immutable runtime config for the data layer. */
 export interface AppConfig {
   apiUrl: string;
-  shopId: string;
   /** Base device id (EXPO_PUBLIC_GALLA_DEVICE_ID, default "mobile-1"). */
   deviceId: string;
   /**
@@ -21,7 +20,22 @@ export interface AppConfig {
    */
   deviceIdFixed: boolean;
   chunkSeconds: number;
+  /** Google sign-in settings (empty strings when not set). */
+  identity: IdentityExtra;
 }
+
+/** Emulator project of the local stack (docker-compose identity-emulator). */
+export const EMULATOR_PROJECT = "demo-galla";
+
+const NO_IDENTITY: IdentityExtra = {
+  firebaseApiKey: "",
+  firebaseAuthDomain: "",
+  firebaseProjectId: "",
+  emulatorUrl: "",
+  googleWebClientId: "",
+  googleIosUrlScheme: "",
+  devGoogleEmail: "",
+};
 
 const extra = (Constants.expoConfig?.extra ?? {}) as Partial<GallaExtra>;
 
@@ -62,8 +76,8 @@ export const config: AppConfig = {
       Platform.OS,
       Platform.OS === "web" ? webHostname() : undefined,
     ),
-  shopId: extra.shopId ?? "shop-1",
   deviceId: extra.deviceId || "mobile-1",
   deviceIdFixed: !!extra.deviceId,
   chunkSeconds: clampChunkSec(extra.chunkSeconds ?? 30),
+  identity: { ...NO_IDENTITY, ...(extra.identity ?? {}) },
 };

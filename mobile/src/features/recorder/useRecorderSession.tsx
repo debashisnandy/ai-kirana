@@ -94,8 +94,6 @@ export interface RecorderSessionDeps {
    * the stored per-install id; see lib/deviceId). Loaded once.
    */
   deviceId: string | (() => Promise<string>);
-  /** Used only until the session knows the logged-in shop. */
-  fallbackShopId: string;
   /** Already clamped 30-60 (config.chunkSeconds). */
   chunkSeconds: number;
   /** Current logged-in shop, or null before login / after logout. */
@@ -231,6 +229,8 @@ export class RecorderSession {
     seq: ChunkSequencer;
   } | null = null;
   private deviceIdPromise: Promise<string> | null = null;
+  /** Last signed-in shop seen; chunks finished after a sign-out keep it. */
+  private lastShop: RecorderShop | null = null;
   private readonly sizes = new Map<string, number>();
   private readonly listeners = new Set<Listener>();
   private drainChain: Promise<void> = Promise.resolve();
@@ -534,12 +534,16 @@ export class RecorderSession {
     this.deps.recorder.setErrorHandler?.(null);
   }
 
+  /**
+   * The shop a chunk belongs to: the signed-in shop, or the last one seen (audio recorded
+   * before a sign-out still belongs to that shop). Never a default shop: with no shop ever
+   * signed in, it throws and nothing is queued.
+   */
   private shop(): { id: string; timezone: string } {
-    const shop = this.deps.getShop();
-    return {
-      id: shop?.id ?? this.deps.fallbackShopId,
-      timezone: shop?.timezone ?? "Asia/Kolkata",
-    };
+    const shop = this.deps.getShop() ?? this.lastShop;
+    if (!shop) throw new Error("No signed-in shop for this recording");
+    this.lastShop = shop;
+    return { id: shop.id, timezone: shop.timezone ?? "Asia/Kolkata" };
   }
 
   /** This install's deviceId, loaded once (a failed load is retried). */
@@ -653,7 +657,6 @@ export function buildProductionDeps(ctx: {
         fixed: config.deviceIdFixed,
         platform,
       }),
-    fallbackShopId: config.shopId,
     chunkSeconds: config.chunkSeconds,
     getShop: ctx.getShop,
     onPaused: ctx.onPaused,

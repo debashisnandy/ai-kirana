@@ -27,7 +27,6 @@ import {
   type KhataEntry,
 } from "../../src/features/review/KhataLine";
 import { api } from "../../src/lib/client";
-import { config } from "../../src/lib/config";
 import { shopDayMonth } from "../../src/lib/dates";
 import { useLanguage } from "../../src/lib/i18n";
 import { OPS } from "../../src/lib/operations";
@@ -42,7 +41,7 @@ export default function Review(): React.JSX.Element {
   const { shop } = useSession();
   const toast = useToast();
   const qc = useQueryClient();
-  const shopId = shop?.id ?? config.shopId;
+  const shopId = shop?.id ?? "";
   const tz = shop?.timezone ?? "Asia/Kolkata";
   const [dismissId, setDismissId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -53,6 +52,7 @@ export default function Review(): React.JSX.Element {
   const q = useQuery({
     queryKey: ["review", shopId],
     queryFn: () => api.gql<ReviewData>(OPS.needsReview, { shopId }),
+    enabled: shopId !== "",
   });
   const confirm = useMutation({
     mutationFn: (id: string) => confirmExtraction(api, id),

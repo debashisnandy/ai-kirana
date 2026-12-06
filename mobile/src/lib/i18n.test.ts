@@ -40,7 +40,7 @@ describe("web wording parity (spot)", () => {
     ["en-IN", "device.chunk.failed", "Not stored"],
     ["en-IN", "common.confirm", "Confirm"],
     ["bn-IN", "khata.reviewTitle", "যাচাই দরকার"],
-    ["en-IN", "login.button", "Login"],
+    ["en-IN", "login.google", "Continue with Google"],
   ])("translate(%s, %s) → %s", (lang, key, want) => {
     expect(translate(lang, key)).toBe(want);
   });

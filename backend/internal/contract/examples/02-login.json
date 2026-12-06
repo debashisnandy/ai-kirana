@@ -1,8 +1,6 @@
 {
   "auth": false,
   "consumers": [
-    "dashboard",
-    "mobile",
     "agent"
   ],
   "description": "Service-account login (email + password). Since v3 only the agent's read-only service account has a password; shop owners sign in with Google (14, 15). Returns a bearer token for the read calls.",

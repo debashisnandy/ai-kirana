@@ -21,7 +21,6 @@ import { useSession } from "../../src/features/auth/session";
 import { FailedJobNotice } from "../../src/features/dashboard/FailedJobNotice";
 import { runProcessNow } from "../../src/features/processing/processNow";
 import { api } from "../../src/lib/client";
-import { config } from "../../src/lib/config";
 import { shopDate } from "../../src/lib/dates";
 import { formatINR } from "../../src/lib/helpers";
 import { useLanguage } from "../../src/lib/i18n";
@@ -62,7 +61,7 @@ export default function Today(): React.JSX.Element {
   const toast = useToast();
   const qc = useQueryClient();
   const [retryBusy, setRetryBusy] = useState(false);
-  const shopId = shop?.id ?? config.shopId;
+  const shopId = shop?.id ?? "";
   const tz = shop?.timezone ?? "Asia/Kolkata";
   const date = shopDate(tz).iso;
   // FAILED-job Retry runs Process Now (guide §8.2), not a refetch: only
@@ -96,6 +95,7 @@ export default function Today(): React.JSX.Element {
   const q = useQuery({
     queryKey: ["dashboard", shopId, date],
     queryFn: () => api.gql<DashData>(OPS.dashboard, { shopId, date }),
+    enabled: shopId !== "",
   });
   const d = q.data?.dashboard;
   return (

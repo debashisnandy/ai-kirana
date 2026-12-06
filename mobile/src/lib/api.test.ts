@@ -42,54 +42,156 @@ async function seeded(
   return ctx;
 }
 
-// Protects: auth header on gql/upload, absent on healthz/login (§7.1).
+// Protects: auth header on gql/upload, absent on healthz and sign-in (§7.1).
 describe("auth header rules", () => {
-  it("sends Bearer on gql, omits it on healthz and login", async () => {
+  it("sends Bearer on gql, omits it on healthz and the Google sign-in calls", async () => {
     const seen: { url: string; auth: string | null }[] = [];
     const fetchFn = (async (url: string, init?: RequestInit) => {
       const headers = (init?.headers ?? {}) as Record<string, string>;
       seen.push({ url: String(url), auth: headers.Authorization ?? null });
       if (String(url).endsWith("/healthz"))
         return jsonResponse({ status: "ok", mock: false, gemini: "fake" });
+      const auth = {
+        token: "tok-2",
+        expiresAt: "x",
+        shop: { id: "shop-1", name: "S", preferredLanguage: "en-IN" },
+      };
       return jsonResponse({
         data: {
-          login: {
-            token: "tok-2",
-            expiresAt: "x",
-            shop: { id: "shop-1", name: "S", preferredLanguage: "en-IN" },
+          signInWithGoogle: {
+            status: "SIGNED_IN",
+            email: "a@b.c",
+            displayName: null,
+            auth,
           },
+          registerShop: auth,
         },
       });
     }) as typeof fetch;
     const { client } = await seeded(fetchFn);
     await client.healthz();
     await client.gql(OPS.dashboard, { shopId: "shop-1", date: "2026-12-04" });
-    await client.login("owner@mondal.store", "demo1234");
+    await client.signInWithGoogle("google-id-token");
+    await client.registerShop("google-id-token", {
+      shopName: "S",
+      ownerName: "O",
+      preferredLanguage: "en-IN",
+      timezone: "Asia/Kolkata",
+    });
     expect(seen[0]).toEqual({ url: `${BASE}/healthz`, auth: null });
     expect(seen[1]?.auth).toBe("Bearer tok-1");
     expect(seen[2]?.auth).toBeNull();
+    expect(seen[3]?.auth).toBeNull();
   });
 
-  // Protects: login stores the returned token in SecureStore-backed store.
-  it("stores the token on login and returns the shop", async () => {
+  // Protects: a Google sign-in stores the returned token in the SecureStore-backed store.
+  it("stores the token on SIGNED_IN and returns the shop", async () => {
+    const bodies: unknown[] = [];
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({
+        data: {
+          signInWithGoogle: {
+            status: "SIGNED_IN",
+            email: "rina@example.test",
+            displayName: "Rina",
+            auth: {
+              token: "tok-9",
+              expiresAt: "2026-12-11T16:18:23Z",
+              shop: {
+                id: "shop-9",
+                name: "Rina Store",
+                preferredLanguage: "bn-IN",
+              },
+            },
+          },
+        },
+      });
+    }) as typeof fetch;
+    const { client, tokenStore } = makeClient(fetchFn, null);
+    const result = await client.signInWithGoogle("google-id-token");
+    expect(result.auth?.shop.name).toBe("Rina Store");
+    await expect(tokenStore.getToken()).resolves.toBe("tok-9");
+    expect(bodies[0]).toEqual({
+      query: OPS.signInWithGoogle,
+      variables: { idToken: "google-id-token" },
+    });
+  });
+
+  // Protects: NEEDS_REGISTRATION stores nothing (v3 §3.3: sign-in creates nothing).
+  it("stores nothing for NEEDS_REGISTRATION", async () => {
     const fetchFn = (async () =>
       jsonResponse({
         data: {
-          login: {
-            token: "tok-9",
-            expiresAt: "2026-12-11T16:18:23Z",
-            shop: {
-              id: "shop-1",
-              name: "Mondal Store",
-              preferredLanguage: "bn-IN",
-            },
+          signInWithGoogle: {
+            status: "NEEDS_REGISTRATION",
+            email: "new@example.test",
+            displayName: "New",
+            auth: null,
           },
         },
       })) as typeof fetch;
     const { client, tokenStore } = makeClient(fetchFn, null);
-    const result = await client.login("owner@mondal.store", "demo1234");
-    expect(result.shop.name).toBe("Mondal Store");
-    await expect(tokenStore.getToken()).resolves.toBe("tok-9");
+    const result = await client.signInWithGoogle("google-id-token");
+    expect(result).toMatchObject({ status: "NEEDS_REGISTRATION", auth: null });
+    await expect(tokenStore.getToken()).resolves.toBeNull();
+  });
+
+  // Protects: a reply without a token is refused, never a half session.
+  it.each([
+    [{ signInWithGoogle: null }],
+    [
+      {
+        signInWithGoogle: {
+          status: "SIGNED_IN",
+          email: "",
+          displayName: null,
+          auth: null,
+        },
+      },
+    ],
+  ])("refuses a sign-in reply without a token %j", async (data) => {
+    const fetchFn = (async () => jsonResponse({ data })) as typeof fetch;
+    const { client, tokenStore } = makeClient(fetchFn, null);
+    await expect(client.signInWithGoogle("t")).rejects.toMatchObject({
+      code: "UNAUTHENTICATED",
+    });
+    await expect(tokenStore.getToken()).resolves.toBeNull();
+  });
+
+  // Protects: registerShop sends the input as typed and stores the new shop's token.
+  it("registerShop sends idToken + input and stores the token", async () => {
+    const bodies: unknown[] = [];
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({
+        data: {
+          registerShop: {
+            token: "tok-new",
+            expiresAt: "x",
+            shop: {
+              id: "shop-abc",
+              name: "Das Store",
+              preferredLanguage: "bn-IN",
+            },
+          },
+        },
+      });
+    }) as typeof fetch;
+    const { client, tokenStore } = makeClient(fetchFn, null);
+    const input = {
+      shopName: "Das Store",
+      ownerName: "Asha Das",
+      preferredLanguage: "bn-IN",
+      timezone: "Asia/Kolkata",
+    };
+    const r = await client.registerShop("google-id-token", input);
+    expect(r.shop.id).toBe("shop-abc");
+    expect(bodies[0]).toEqual({
+      query: OPS.registerShop,
+      variables: { idToken: "google-id-token", input },
+    });
+    await expect(tokenStore.getToken()).resolves.toBe("tok-new");
   });
 });
 

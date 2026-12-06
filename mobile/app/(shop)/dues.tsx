@@ -15,7 +15,6 @@ import { Skeleton } from "../../src/components/ui/Skeleton";
 import { hardShadow } from "../../src/design/shadow";
 import { useSession } from "../../src/features/auth/session";
 import { api } from "../../src/lib/client";
-import { config } from "../../src/lib/config";
 import { formatINR } from "../../src/lib/helpers";
 import { useLanguage } from "../../src/lib/i18n";
 import { OPS } from "../../src/lib/operations";
@@ -33,7 +32,7 @@ interface DuesData {
 export default function Dues(): React.JSX.Element {
   const { t } = useLanguage();
   const { shop } = useSession();
-  const shopId = shop?.id ?? config.shopId;
+  const shopId = shop?.id ?? "";
   const health = useQuery({
     queryKey: ["healthz"],
     queryFn: () => api.healthz(),
@@ -41,6 +40,7 @@ export default function Dues(): React.JSX.Element {
   const q = useQuery({
     queryKey: ["dues", shopId],
     queryFn: () => api.gql<DuesData>(OPS.dues, { shopId }),
+    enabled: shopId !== "",
   });
   const items = q.data?.customerDues ?? [];
   return (

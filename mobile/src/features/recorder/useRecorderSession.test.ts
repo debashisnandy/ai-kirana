@@ -64,7 +64,6 @@ function makeHarness(overrides?: Partial<RecorderSessionDeps>): Harness {
     recorder,
     platform: "web",
     deviceId: "mobile-1",
-    fallbackShopId: "shop-1",
     chunkSeconds: 30,
     getShop: () => SHOP,
     onPaused: paused,
@@ -127,7 +126,6 @@ describe("recorder session: finished chunk enqueue (R10-R13)", () => {
       recorder: h.recorder,
       platform: "web",
       deviceId: "mobile-1",
-      fallbackShopId: "shop-1",
       chunkSeconds: 30,
       getShop: () => SHOP,
       newId: () => "client-1",
@@ -405,7 +403,6 @@ describe("platform wiring", () => {
       recorder: rec,
       platform: "web",
       deviceId: "mobile-1",
-      fallbackShopId: "shop-1",
       chunkSeconds: 30,
       getShop: () => SHOP,
     });
@@ -415,5 +412,34 @@ describe("platform wiring", () => {
     fail!(new Error("WebAudioRecorder: chunk rotation failed: boom"));
     expect(session.getView().recorderError).toMatch(/rotation failed/);
     expect(session.getView().recorderState).toBe("stopped");
+  });
+});
+
+// Protects (v3, no default account): a chunk is never stamped with a made-up shop. Audio
+// finished after a sign-out stays with the shop that recorded it; with no shop ever signed in
+// nothing is queued.
+describe("recorder session: chunk shop", () => {
+  it("a chunk finished after sign-out keeps the last signed-in shop", async () => {
+    let shop: { id: string; timezone: string } | null = {
+      id: "shop-84ca",
+      timezone: "Asia/Kolkata",
+    };
+    const h = makeHarness({ getShop: () => shop });
+    const first = h.files.seedTemp("a.webm", new TextEncoder().encode("a"));
+    await h.session.handleFinishedChunk(finishedChunk(first, 0));
+    shop = null;
+    const second = h.files.seedTemp("b.webm", new TextEncoder().encode("b"));
+    const entry = await h.session.handleFinishedChunk(finishedChunk(second, 1));
+    expect(entry.meta.shopId).toBe("shop-84ca");
+  });
+
+  it("with no shop ever signed in, the chunk is refused and nothing is queued", async () => {
+    const h = makeHarness({ getShop: () => null });
+    const uri = h.files.seedTemp("c.webm", new TextEncoder().encode("c"));
+    await expect(
+      h.session.handleFinishedChunk(finishedChunk(uri)),
+    ).rejects.toThrow("No signed-in shop");
+    expect(h.session.snapshot()).toHaveLength(0);
+    expect(await h.storage.get(QUEUE_KEY)).toBeNull();
   });
 });

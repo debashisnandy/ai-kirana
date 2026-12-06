@@ -636,7 +636,7 @@ The machine-readable contract is [`backend/internal/contract/examples/`](../back
 | # | Call | Kind | Auth | Read-only | Consumers |
 |---|---|---|---|---|---|
 | 01 | `GET /healthz` → `{status, mock, gemini}` | REST | no | yes | dashboard, mobile, agent |
-| 02 | `login(email, password)` → `{token, expiresAt, shop}` (service account; owners have no password since v3) | GraphQL mutation | no | — | dashboard, mobile, agent |
+| 02 | `login(email, password)` → `{token, expiresAt, shop}` (service account; owners have no password since v3) | GraphQL mutation | no | — | agent |
 | 03 | `POST /api/upload/chunk` (multipart) | REST | yes | no | dashboard, mobile |
 | 04 | `triggerProcessing(shopId, date)` → `JobStatus` | GraphQL mutation | yes | no | dashboard, mobile |
 | 05 | `needsReview(shopId)` → `[KhataEntry]` | GraphQL query | yes | yes | dashboard, mobile, agent |

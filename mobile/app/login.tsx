@@ -1,7 +1,9 @@
 /**
- * Login route (guide §8.1). Responsibility: compose the login card on the
- * red binding. Must never: fake a login or store a token the server did
- * not return.
+ * Login route (guide §8.1, execution-plan v3 §3.5). Responsibility: the
+ * only way in is "Continue with Google"; a Google account without a shop
+ * gets "Set up your shop" here, then lands in its new shop.
+ * Must never: show a password form or a default account, fake a login, or
+ * store a token the server did not return.
  */
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -11,64 +13,72 @@ import { font } from "../src/design/fonts";
 import { hardShadow } from "../src/design/shadow";
 import { border, color, fs, radius, space } from "../src/design/tokens";
 import { LanguageSelect } from "../src/components/language-select/LanguageSelect";
-import { Button } from "../src/components/ui/Button";
-import { Field, Input } from "../src/components/ui/Field";
+import { GoogleButton } from "../src/components/ui/GoogleButton";
 import { Notice } from "../src/components/ui/Notice";
 import { Waveform } from "../src/components/ui/Waveform";
+import { IdentityError } from "../src/features/auth/identity/identity";
+import { useIdentity } from "../src/features/auth/identity/IdentityProvider";
+import {
+  RegisterShopForm,
+  type Registration,
+} from "../src/features/auth/RegisterShopForm";
 import { useSession } from "../src/features/auth/session";
+import { signInErrorKey } from "../src/features/auth/signInErrors";
+import type { LoginResult } from "../src/lib/api";
 import { api } from "../src/lib/client";
 import { useLanguage } from "../src/lib/i18n";
 import { asyncStorage, createShopStore } from "../src/lib/storage";
 
 const shopStore = createShopStore(asyncStorage);
 
-/** Login screen (§8.1). */
+/** Login screen (§8.1): Continue with Google, then Set up your shop if new. */
 export default function Login(): React.JSX.Element {
   const { t, applyShopLanguage } = useLanguage();
   const { setShop } = useSession();
+  const identity = useIdentity();
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [emailError, setEmailError] = useState("");
-  const [passwordError, setPasswordError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [registration, setRegistration] = useState<Registration | null>(null);
 
-  const submit = () => {
-    if (!email.trim()) {
-      setError(t("login.emailRequired"));
-      setEmailError(t("login.emailRequired"));
-      return;
-    }
-    if (!password) {
-      setError(t("login.passwordRequired"));
-      setPasswordError(t("login.passwordRequired"));
-      return;
-    }
+  /** A session from the server: keep the shop (restart-safe) and open it. */
+  const enter = async (r: LoginResult): Promise<void> => {
+    setShop(r.shop);
+    // Persist the shop so a restart with a valid token restores it
+    // (BUG-B3-8). Sign-in already succeeded server-side, so a storage
+    // failure must not be reported as a failed sign-in.
+    await shopStore.saveShop(r.shop).catch(() => undefined);
+    // Shop language is only a default: a language the user already
+    // chose (guide §8.1) must survive sign-in.
+    if (r.shop.preferredLanguage)
+      await applyShopLanguage(r.shop.preferredLanguage);
+    router.replace("/(shop)");
+  };
+
+  const continueWithGoogle = async (): Promise<void> => {
+    if (busy) return;
+    if (!identity) return setError(t("login.notConfigured"));
     setError("");
-    setEmailError("");
-    setPasswordError("");
     setBusy(true);
-    api
-      .login(email.trim(), password)
-      .then(async (r) => {
-        setShop(r.shop);
-        // Persist the shop so a restart with a valid token restores it
-        // (BUG-B3-8). Login already succeeded server-side, so a storage
-        // failure must not be reported as a failed login.
-        await shopStore.saveShop(r.shop).catch(() => undefined);
-        // Shop language is only a default: a language the user already
-        // chose (guide §8.1) must survive login.
-        if (r.shop.preferredLanguage)
-          await applyShopLanguage(r.shop.preferredLanguage);
-        router.replace("/(shop)");
-      })
-      .catch((e: Error) => {
-        const message = e.message || t("login.wrong");
-        setError(message);
-        setPasswordError(message);
-      })
-      .finally(() => setBusy(false));
+    try {
+      const { idToken } = await identity.signIn();
+      const r = await api.signInWithGoogle(idToken);
+      if (r.status === "NEEDS_REGISTRATION")
+        setRegistration({
+          idToken,
+          email: r.email,
+          displayName: r.displayName ?? "",
+        });
+      else if (r.auth) await enter(r.auth);
+    } catch (e) {
+      // Google signed in but our server refused: end that Google session too.
+      if (!(e instanceof IdentityError)) void identity.signOut();
+      const key = signInErrorKey(e);
+      // A cancelled sign-in (key "") shows nothing.
+      setError(key ? t(key) : "");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -124,51 +134,46 @@ export default function Login(): React.JSX.Element {
         >
           Voice Book Keeper
         </Text>
-        <Text
-          style={{
-            fontFamily: font("body", 500),
-            fontSize: fs[14],
-            color: color.textMuted,
-          }}
-        >
-          {t("login.subtitle")}
-        </Text>
-        <Waveform bars={32} active={false} />
-        {error ? <Notice tone="error">{error}</Notice> : null}
-        <Field label={t("login.email")} error={emailError || undefined}>
-          <Input
-            testID="login-email"
-            value={email}
-            invalid={!!emailError}
-            onChangeText={(v) => {
-              setEmail(v);
-              setEmailError("");
+        {registration ? (
+          <RegisterShopForm
+            registration={registration}
+            onDone={enter}
+            onBack={() => {
+              void identity?.signOut();
+              setRegistration(null);
             }}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            placeholder={t("login.email")}
           />
-        </Field>
-        <Field label={t("login.password")} error={passwordError || undefined}>
-          <Input
-            testID="login-password"
-            value={password}
-            invalid={!!passwordError}
-            onChangeText={(v) => {
-              setPassword(v);
-              setPasswordError("");
-            }}
-            secureTextEntry
-            placeholder={t("login.password")}
-          />
-        </Field>
-        <Button
-          label={busy ? t("login.loggingIn") : t("login.button")}
-          loading={busy}
-          block
-          onPress={submit}
-          testID="login-submit"
-        />
+        ) : (
+          <>
+            <Text
+              style={{
+                fontFamily: font("body", 500),
+                fontSize: fs[14],
+                color: color.textMuted,
+              }}
+            >
+              {t("login.subtitle")}
+            </Text>
+            <Waveform bars={32} active={false} />
+            {error ? <Notice tone="error">{error}</Notice> : null}
+            <GoogleButton
+              testID="login-google"
+              label={t("login.google")}
+              loading={busy}
+              onPress={() => void continueWithGoogle()}
+            />
+            <Text
+              style={{
+                fontFamily: font("body", 500),
+                fontSize: fs[13],
+                color: color.textMuted,
+                textAlign: "center",
+              }}
+            >
+              {t("login.newShopNote")}
+            </Text>
+          </>
+        )}
       </View>
     </ScrollView>
   );
