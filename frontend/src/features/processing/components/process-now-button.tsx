@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button/button";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { errorMessage } from "@/lib/errors";
 import { useLanguage } from "@/lib/i18n";
-import { useTriggerProcessing } from "../api/trigger-processing";
+import s from "./process-now-button.module.scss";
+import { isProcessing, useTriggerProcessing } from "../api/trigger-processing";
 
 /**
  * Runs today's audio through the pipeline. It lives in the app shell, so it is
@@ -16,13 +17,16 @@ export function ProcessNowButton() {
   const { trigger, data, error, isPending } = useTriggerProcessing();
   const toasted = useRef<unknown>(null);
   useEffect(() => {
-    if (data && toasted.current !== data) {
+    if (data && !isProcessing(data) && toasted.current !== data) {
       toasted.current = data;
       toast.show({
         id: "process-now",
-        tone: "success",
+        tone:
+          data.stage === "FAILED_WAITING" || data.state === "FAILED"
+            ? "error"
+            : "success",
         message: t("process.result", {
-          state: data.state,
+          state: data.stage ? t(`stage.${data.stage}`) : data.state,
           message: data.message ?? "",
         }).replace(/:\s*$/, ""),
       });
@@ -40,15 +44,23 @@ export function ProcessNowButton() {
       });
     }
   }, [error, toast, t]);
+  const stage = data?.stage ? t(`stage.${data.stage}`) : null;
   return (
-    <Button
-      variant="primary"
-      icon="play"
-      block
-      loading={isPending}
-      onClick={trigger}
-    >
-      {isPending ? t("process.running") : t("dash.processNow")}
-    </Button>
+    <div className={s["process-now"]}>
+      <Button
+        variant="primary"
+        icon="play"
+        block
+        loading={isPending}
+        onClick={trigger}
+      >
+        {isPending ? t("process.running") : t("dash.processNow")}
+      </Button>
+      {stage ? (
+        <span className={s["process-now__status"]} role="status">
+          {stage}
+        </span>
+      ) : null}
+    </div>
   );
 }

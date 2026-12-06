@@ -20,6 +20,39 @@ pod(d) := d.spec.template.spec
 
 all_containers(d) := array.concat(object.get(pod(d), "containers", []), object.get(pod(d), "initContainers", []))
 
+# Cloud Deploy service networking defaults to the app selector on its canary target.
+deny contains msg if {
+	some d in docs
+	d.metadata.name == "api-gateway"
+	d.kind == "Deployment"
+	not d.spec.selector.matchLabels.app == "api-gateway"
+	msg := sprintf("%s: missing app selector for Cloud Deploy canary", [name(d)])
+}
+
+deny contains msg if {
+	some d in docs
+	d.metadata.name == "api-gateway"
+	d.kind == "Service"
+	not d.spec.selector.app == "api-gateway"
+	msg := sprintf("%s: missing app selector for Cloud Deploy canary", [name(d)])
+}
+
+# Media containers reject database variables at startup. Catch leaks through envFrom.
+deny contains msg if {
+	some path in paths
+	some d in docs_in(path)
+	d.kind == "Deployment"
+	d.metadata.name in {"voice-service", "transcript-service"}
+	some c in pod(d).containers
+	some source in c.envFrom
+	some config in docs_in(path)
+	config.kind == "ConfigMap"
+	config.metadata.name == source.configMapRef.name
+	some key in object.keys(config.data)
+	startswith(key, "DB_")
+	msg := sprintf("%s: %s receives %s from %s", [name(d), c.name, key, config.metadata.name])
+}
+
 deny contains msg if {
 	some d in workloads
 	some c in all_containers(d)

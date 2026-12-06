@@ -1,6 +1,5 @@
-# Schema migrations (backend cmd/migrate, P17): runs before each rollout (skaffold.yaml, deploy
-# hook) as the built-in galla_migrator user, whose password is mounted from Secret Manager. The
-# proxy runs without --auto-iam-authn because this one user logs in with a password.
+# Schema migrations run on each rollout as galla_migrator, with the password mounted
+# from Secret Manager. The proxy uses a password for this job's database login.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -62,9 +61,12 @@ spec:
       containers:
         - name: migrate
           image: migrate
+          args: ["up", "--cloud-sql-project", "$(GOOGLE_CLOUD_PROJECT)"]
           envFrom:
             - configMapRef:
                 name: galla-settings
+            - configMapRef:
+                name: galla-db-settings
           env:
             - name: DB_USER
               value: galla_migrator

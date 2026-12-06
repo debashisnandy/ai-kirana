@@ -35,12 +35,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-3);
-}
-.login__deco {
-  font: 400 var(--fs-24)/1 var(--font-bangla);
-  color: var(--color-credit);
 }
 .login__title {
   margin: 0;

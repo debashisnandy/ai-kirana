@@ -487,3 +487,52 @@ func TestIntegration_AnalysisReady_PreservesActedOnAndRollsBack(t *testing.T) {
 		t.Fatalf("rolled-back transaction left processed_messages row")
 	}
 }
+
+func TestIntegration_TranscriptCleanedRetriesUntilSessionExists(t *testing.T) {
+	pool := scratchPool(t)
+	seedShopsAndRun(t, pool)
+	ctx := context.Background()
+	svc := &Service{DB: pool, Role: "galla_record"}
+	day := time.Date(2026, 12, 6, 4, 0, 0, 0, time.UTC)
+	clean := events.TranscriptCleaned{
+		Envelope: events.Envelope{SchemaVersion: 1, MessageID: "clean-b1", ShopID: "shop-b", OccurredAt: day},
+		ChunkID:  "ch-b1", CleanObject: "transcripts/clean/shop-b/2026-12-06/ch-b1.json",
+		Labeler: events.LabelerFallback,
+	}
+	cleanBody, err := events.Encode(clean)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.HandleTranscriptCleaned(ctx, pubsub.Message{Data: cleanBody}); err == nil {
+		t.Fatal("clean event must be retried when the ready event has not created the session")
+	}
+	var status string
+	if err := pool.QueryRow(ctx, "SELECT status FROM audio_chunks WHERE id = 'ch-b1'").Scan(&status); err != nil || status != "RECEIVED" {
+		t.Fatalf("chunk was altered before a session existed: status=%q err=%v", status, err)
+	}
+	ready := events.TranscriptReady{
+		Envelope: events.Envelope{SchemaVersion: 1, MessageID: "ready-b1", ShopID: "shop-b", OccurredAt: day},
+		ChunkID:  "ch-b1", SessionID: "sess-b1", RawObject: "transcripts/raw/shop-b/2026-12-06/ch-b1.json",
+		Language: "bn-IN", LineCount: 1,
+	}
+	readyBody, err := events.Encode(ready)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.HandleTranscriptReady(ctx, pubsub.Message{Data: readyBody}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := svc.HandleTranscriptCleaned(ctx, pubsub.Message{Data: cleanBody}); err != nil {
+			t.Fatalf("delivery %d: %v", i+1, err)
+		}
+	}
+	var cleanPath string
+	err = pool.QueryRow(ctx, `
+		SELECT c.status, COALESCE(s.clean_transcript_path, '')
+		FROM audio_chunks c JOIN sessions s ON s.id = c.session_id
+		WHERE c.id = 'ch-b1'`).Scan(&status, &cleanPath)
+	if err != nil || status != "CLEANED" || cleanPath != clean.CleanObject {
+		t.Fatalf("chunk was not cleaned after retry: status=%q path=%q err=%v", status, cleanPath, err)
+	}
+}

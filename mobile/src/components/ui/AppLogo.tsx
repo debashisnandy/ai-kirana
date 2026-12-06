@@ -1,6 +1,6 @@
 /**
  * AppLogo. Responsibility: the brand lock-up, the book mark above the English wordmark
- * "Voice Book Keeper" (the product name is not translated). `tone` picks the wordmark colour
+ * "Galla AI" (the product name is not translated). `tone` picks the wordmark colour
  * for the red binding background or a paper surface.
  * Must never: translate or abbreviate the name.
  */
@@ -11,7 +11,7 @@ import { font } from "../../design/fonts";
 import { color, fs, space } from "../../design/tokens";
 
 /** Brand name, shown in English in every language. */
-export const APP_NAME = "Voice Book Keeper";
+export const APP_NAME = "Galla AI";
 
 /** Mark + wordmark, centred. */
 export function AppLogo({

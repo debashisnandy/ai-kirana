@@ -1,0 +1,23 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+spec:
+  template:
+    spec:
+      containers:
+        - name: api-gateway
+          env:
+            - name: AGENT_PASSWORD_FILE
+              value: /secrets/agent-password/value
+          volumeMounts:
+            - name: agent-password
+              mountPath: /secrets/agent-password
+              readOnly: true
+      volumes:
+        - name: agent-password
+          csi:
+            driver: secrets-store-gke.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: agent-password

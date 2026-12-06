@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { todayISO } from "@/lib/types";
+import { example } from "@/testing/v4-example";
 import { mockGql } from "@/testing/mock-gql";
 import { renderPage, TEST_SHOP } from "@/testing/render-page";
 import { ProcessNowButton } from "./process-now-button";
@@ -106,4 +107,60 @@ describe("ProcessNowButton", () => {
       expect(processes(calls)).toBe(2);
     });
   });
+});
+
+describe("v4 processing", () => {
+  it.each(["DONE", "FAILED_WAITING"] as const)(
+    "polls every three seconds and stops at %s",
+    async (terminal) => {
+      const trigger = example<{
+        response: { data: { triggerProcessing: object } };
+      }>("g01-trigger-processing").response.data.triggerProcessing;
+      const status = example<{
+        response: { data: { processingStatus: object } };
+      }>("g02-processing-status").response.data.processingStatus;
+      vi.useFakeTimers();
+      try {
+        let polls = 0;
+        const calls = mockGql({
+          triggerProcessing: trigger,
+          processingStatus: () =>
+            ++polls === 1
+              ? status
+              : {
+                  ...status,
+                  state: terminal === "DONE" ? "DONE" : "FAILED",
+                  stage: terminal,
+                },
+        });
+        renderPage(<ProcessNowButton />);
+        const tick = (ms: number) =>
+          act(async () => {
+            await vi.advanceTimersByTimeAsync(ms);
+          });
+        fireEvent.click(run());
+        await tick(20);
+        expect(screen.getByText("Uploaded")).toBeTruthy();
+        expect(
+          calls.filter((c) => c.field === "processingStatus"),
+        ).toHaveLength(0);
+        await tick(3000);
+        expect(screen.getByText("Cleaning")).toBeTruthy();
+        await tick(3000);
+        expect(
+          screen.getByText(
+            terminal === "DONE" ? "Done" : "Failed — waiting for retry",
+            { exact: true },
+          ),
+        ).toBeTruthy();
+        expect(run().getAttribute("aria-busy")).toBeNull();
+        await tick(9000);
+        expect(
+          calls.filter((c) => c.field === "processingStatus"),
+        ).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });

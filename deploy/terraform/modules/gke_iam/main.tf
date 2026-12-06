@@ -106,6 +106,23 @@ resource "google_project_iam_member" "build_releaser" {
   member  = "serviceAccount:${var.build_service_account}"
 }
 
+resource "google_project_iam_member" "build_scan_reader" {
+  project = var.project_id
+  role    = "roles/containeranalysis.occurrences.viewer"
+  member  = "serviceAccount:${var.build_service_account}"
+}
+
+resource "google_storage_bucket_iam_member" "migrate_legacy_store" {
+  bucket = var.data_bucket
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.this["migrate"].email}"
+
+  condition {
+    title      = "read-legacy-store"
+    expression = "resource.name == 'projects/_/buckets/${var.data_bucket}/objects/store.json'"
+  }
+}
+
 resource "google_service_account_iam_member" "build_acts_as_deploy" {
   service_account_id = google_service_account.this["deploy"].name
   role               = "roles/iam.serviceAccountUser"

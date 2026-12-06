@@ -37,8 +37,6 @@ spec:
           env:
             - name: INTERNAL_TOKEN_FILE
               value: "/secrets/internal-token/value"
-            - name: DECISIONS_API_KEY_FILE
-              value: "/secrets/decisions-api-key/value"
           readinessProbe:
             httpGet: {path: /health, port: http}
             periodSeconds: 10
@@ -58,9 +56,6 @@ spec:
             - name: internal-token
               mountPath: /secrets/internal-token
               readOnly: true
-            - name: decisions-api-key
-              mountPath: /secrets/decisions-api-key
-              readOnly: true
             - name: tmp
               mountPath: /tmp
               readOnly: false
@@ -71,12 +66,6 @@ spec:
             readOnly: true
             volumeAttributes:
               secretProviderClass: internal-token
-        - name: decisions-api-key
-          csi:
-            driver: secrets-store-gke.csi.k8s.io
-            readOnly: true
-            volumeAttributes:
-              secretProviderClass: decisions-api-key
         - name: tmp
           emptyDir:
             sizeLimit: 2Gi

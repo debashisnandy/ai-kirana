@@ -25,10 +25,13 @@ set -uo pipefail
 
 API_URL="${API_URL:-}"
 WEB_URL="${WEB_URL:-}"
+MOBILE_URL="${SMOKE_MOBILE_URL:-}"
 EXPECT_GEMINI="${EXPECT_GEMINI:-google}"
+SMOKE_VERSION="${SMOKE_VERSION:-v3}"
 SMOKE_EMAIL="${SMOKE_EMAIL:-}"
 SMOKE_PASSWORD="${SMOKE_PASSWORD:-}"
 SMOKE_SHOP="${SMOKE_SHOP:-}"
+SMOKE_OWNER_TOKEN="${SMOKE_OWNER_TOKEN:-}"
 TIMEOUT="${SMOKE_TIMEOUT:-15}"
 
 usage() { echo "smoke: $*" >&2; exit 2; }
@@ -42,6 +45,16 @@ url_ok() {
 [[ -n "$API_URL" ]] || usage "API_URL is required"
 url_ok "$API_URL" || usage "API_URL must be http(s)://host[:port]"
 [[ -z "$WEB_URL" ]] || url_ok "$WEB_URL" || usage "WEB_URL must be http(s)://host[:port]"
+[[ -z "$MOBILE_URL" ]] || url_ok "$MOBILE_URL" || usage "SMOKE_MOBILE_URL must be http(s)://host[:port]"
+[[ "$SMOKE_VERSION" =~ ^(v3|v4)$ ]] || usage "SMOKE_VERSION must be v3 or v4"
+if [[ "$SMOKE_VERSION" == v4 ]]; then
+  [[ -n "$WEB_URL" && -n "$MOBILE_URL" ]] || usage "v4 needs both browser URLs"
+  [[ -n "$SMOKE_SHOP" ]] || usage "v4 needs the smoke shop id"
+  if [[ -z "$SMOKE_EMAIL" || -z "$SMOKE_PASSWORD" ]]; then
+    [[ -n "$SMOKE_OWNER_TOKEN" && "$API_URL" == https://api.galla-ai.in ]] ||
+      usage "v4 needs agent credentials in staging or a judge session on api.galla-ai.in"
+  fi
+fi
 [[ "$EXPECT_GEMINI" =~ ^(google|fake|any)$ ]] || usage "EXPECT_GEMINI must be google, fake or any"
 [[ -z "$SMOKE_SHOP" || "$SMOKE_SHOP" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || usage "SMOKE_SHOP must be a shop id (or empty)"
 [[ "$TIMEOUT" =~ ^[0-9]{1,3}$ && "$TIMEOUT" -ge 1 ]] || usage "SMOKE_TIMEOUT must be whole seconds (1-999)"
@@ -116,6 +129,14 @@ elif [[ "$EXPECT_GEMINI" == any || "$gemini" == "$EXPECT_GEMINI" ]]; then
 else
   fail "api gemini mode is '${gemini:-unknown}', expected '$EXPECT_GEMINI'"
 fi
+if [[ "$SMOKE_VERSION" == v4 ]]; then
+  if [[ "$(json 'b.get("db")')" == ok && "$(json 'b.get("pubsub")')" == ok &&
+        "$(json 'b.get("decisions") in ("fallback", "decisions")')" == true && "$mock" == false ]]; then
+    pass "api v4 health components are ready"
+  else
+    fail "api v4 health components"
+  fi
+fi
 
 # --- 2. Web ---
 if [[ -n "$WEB_URL" ]]; then
@@ -130,6 +151,17 @@ if [[ -n "$WEB_URL" ]]; then
   fi
 else
   skip "web (WEB_URL not set)"
+fi
+if [[ -n "$MOBILE_URL" ]]; then
+  : >"$TMP/headers"
+  code="$(http GET "${MOBILE_URL%/}/healthz")"
+  if [[ "$code" == 200 ]]; then pass "mobile web /healthz ok"; else fail "mobile web /healthz (HTTP $code)"; fi
+  code="$(http GET "${MOBILE_URL%/}/")"
+  if [[ "$code" == 200 ]] && grep -qi '<html' "$TMP/body"; then
+    pass "mobile web / serves Expo"
+  else
+    fail "mobile web / (HTTP $code)"
+  fi
 fi
 
 # --- 3. Auth is enforced ---
@@ -173,7 +205,21 @@ else
 fi
 
 # --- 4. Login and read ---
-if [[ -z "$SMOKE_PASSWORD" || -z "$SMOKE_EMAIL" || -z "$SMOKE_SHOP" ]]; then
+if [[ -n "$SMOKE_OWNER_TOKEN" && -z "$SMOKE_PASSWORD" ]]; then
+  code="$(gql "$TMP/dues.json" "$SMOKE_OWNER_TOKEN")"
+  if [[ "$code" == 200 && -z "$(err_code)" && "$(json 'isinstance(b["data"]["customerDues"], list)')" == true ]]; then
+    pass "judge reads the imported shop"
+  else
+    fail "judge could not read the imported shop (HTTP $code, $(err_code))"
+  fi
+  sed 's/"shopId":"[^"]*"/"shopId":"smoke-other-shop"/' "$TMP/dues.json" >"$TMP/other.json"
+  gql "$TMP/other.json" "$SMOKE_OWNER_TOKEN" >/dev/null
+  if [[ "$(err_code)" == FORBIDDEN ]]; then
+    pass "another shop is FORBIDDEN"
+  else
+    fail "another shop was not refused (got '$(err_code)')"
+  fi
+elif [[ -z "$SMOKE_PASSWORD" || -z "$SMOKE_EMAIL" || -z "$SMOKE_SHOP" ]]; then
   skip "agent login and read (SMOKE_EMAIL, SMOKE_SHOP or SMOKE_PASSWORD not set: no agent account yet)"
 else
   SMOKE_EMAIL="$SMOKE_EMAIL" SMOKE_PASSWORD="$SMOKE_PASSWORD" python3 - "$TMP/login.json" <<'PY'
@@ -214,6 +260,18 @@ PY
     fi
   fi
   rm -f "$TMP/headers"
+fi
+
+if [[ "${SMOKE_STAGING_PIPELINE:-0}" == 1 && "$failures" == 0 ]]; then
+  if [[ "$SMOKE_VERSION" != v4 || ! "$API_URL" =~ ^https://api-staging\.[0-9.]+\.sslip\.io$ ]]; then
+    usage "the pipeline smoke needs a v4 staging gateway"
+  fi
+  if GALLA_API_URL="$API_URL" GALLA_SHOP_ID="$SMOKE_SHOP" \
+      python3 "$(dirname "$0")/../scripts/api_samples.py" smoke; then
+    pass "staging signed uploads, silence, and real audio"
+  else
+    fail "staging pipeline"
+  fi
 fi
 
 echo "---"

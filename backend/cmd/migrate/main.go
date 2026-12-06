@@ -30,6 +30,12 @@ func run(ctx context.Context, args []string, lookup func(string) string, readFil
 	}
 	switch cmd {
 	case "up":
+		fs := flag.NewFlagSet("up", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		project := fs.String("cloud-sql-project", "", "Google Cloud project of the workload database users")
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
 		cfg, err := DBConfigFromEnv(lookup, readFile)
 		if err != nil {
 			return err
@@ -42,6 +48,11 @@ func run(ctx context.Context, args []string, lookup func(string) string, readFil
 		applied, err := db.Migrate(ctx, pool)
 		if err != nil {
 			return err
+		}
+		if *project != "" {
+			if err := grantCloudSQLRoles(ctx, pool, *project); err != nil {
+				return err
+			}
 		}
 		if len(applied) == 0 {
 			fmt.Fprintln(out, "migrate up: up to date")

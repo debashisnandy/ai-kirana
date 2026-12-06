@@ -202,7 +202,6 @@ describe("B1 decorative and icon parity (B1-D5)", () => {
   // Protects: decorative Bangla stays verbatim from the web file.
   it("DECORATIVE equals the web copy", () => {
     expect(DECORATIVE).toEqual({
-      haalKhata: "হালখাতা",
       khata: "খাতা",
       paid: "জমা",
       dayClosed: "আজকের হিসাব",

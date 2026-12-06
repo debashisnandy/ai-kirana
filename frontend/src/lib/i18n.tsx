@@ -1,3 +1,4 @@
+import { pipelineCopy } from "./pipeline-copy";
 import {
   createContext,
   useCallback,
@@ -179,7 +180,7 @@ const en: Dict = {
   "device.noChunks":
     "No chunks yet. Press Start Recording — a chunk appears on Stop or every 45s.",
   "device.audioNote":
-    "Audio uploads via REST POST /api/upload/chunk with SHA-256 checksum. Failed uploads stay marked failed — nothing is faked as stored.",
+    "A chunk shows as stored after the gateway verifies its checksum.",
   "device.notStored": "was NOT stored",
   "device.chunkNotStored": "Chunk #{seq} was NOT stored: {error}",
   "device.uploadFailed": "upload failed",
@@ -451,8 +452,7 @@ const bn: Dict = {
   "device.chunksEvery": "প্রতি {sec}সে-তে অংশ (৩০–৬০সে)",
   "device.chunks": "অংশ",
   "device.noChunks": "এখনো কোনো অংশ নেই। রেকর্ড শুরু করুন।",
-  "device.audioNote":
-    "অডিও REST POST /api/upload/chunk দিয়ে SHA-256 সহ আপলোড হয়। ব্যর্থ আপলোড ব্যর্থই থাকে।",
+  "device.audioNote": "গেটওয়ে চেকসাম যাচাই করার পরে রেকর্ডিং সংরক্ষিত দেখায়।",
   "device.notStored": "সংরক্ষিত হয়নি",
   "device.chunkNotStored": "অংশ #{seq} জমা হয়নি: {error}",
   "device.uploadFailed": "আপলোড ব্যর্থ",
@@ -745,7 +745,7 @@ const ta: Dict = {
 // Remaining Sarvam languages: translated navigation/headings/common
 // actions over the English base — full dictionaries grow per language.
 const partial = (o: Dict): Dict => ({ ...en, ...o });
-export const DICTS: Record<string, Dict> = {
+const baseDicts: Record<string, Dict> = {
   "en-IN": en,
   "bn-IN": bn,
   "hi-IN": hi,
@@ -863,6 +863,13 @@ export const DICTS: Record<string, Dict> = {
     "settings.save": "ছেটিংছ সংৰক্ষণ কৰক",
   }),
 };
+
+export const DICTS: Record<string, Dict> = Object.fromEntries(
+  Object.entries(baseDicts).map(([lang, dict]) => [
+    lang,
+    { ...dict, ...pipelineCopy[lang] },
+  ]),
+);
 
 type Ctx = {
   lang: string;

@@ -59,7 +59,7 @@
   }
 }
 
-// ---- Header: shop, decorative Bangla, date stamp, actions ----
+// ---- Header: shop, date stamp, actions ----
 .app-shell__head {
   display: flex;
   flex-wrap: wrap;
@@ -87,12 +87,6 @@
   overflow-wrap: anywhere;
   @include from($bp-md) {
     font-size: var(--fs-32);
-  }
-}
-.app-shell__deco {
-  font: 400 var(--fs-17)/1.2 var(--font-bangla);
-  @include from($bp-md) {
-    font-size: var(--fs-20);
   }
 }
 .app-shell__actions {

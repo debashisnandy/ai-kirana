@@ -32,6 +32,9 @@ locals {
     var.custom_domain == "" ? [] : [for k in ["web", "www", "mobile"] : module.ingress_ip[0].domain_hosts[k]],
   ) : []
 
+  # Agent Engine runs outside the cluster and uses the same public gateway as the dashboard.
+  gke_agent_api_url = !local.gke ? null : "https://${var.custom_domain != "" ? module.ingress_ip[0].domain_hosts["api"] : module.ingress_ip[0].hosts["api"]}"
+
   # Pub/Sub workloads (keys of module.gke_iam emails).
   pubsub_workloads = local.gke ? {
     for k in ["gateway", "voice", "transcript", "analysis", "record", "dlq", "keda"] : k => module.gke_iam[0].emails[k]
@@ -62,10 +65,10 @@ module "gke_iam" {
   repository_location   = var.region
   repository_name       = module.artifact_registry.repository_id
   build_service_account = module.iam.emails["build"]
-  gateway_secrets = merge(
-    { jwt = module.secrets.jwt_secret_id },
-    local.agent ? { agent = module.secrets.agent_password_secret_id } : {},
-  )
+  gateway_secrets = {
+    jwt   = module.secrets.jwt_secret_id
+    agent = module.secrets.agent_password_secret_id
+  }
   depends_on = [google_project_service.gke]
 }
 

@@ -1,3 +1,6 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button/button";
+import { gql, OPS } from "@/lib/api";
 import { useCallback, useEffect, useId, useRef } from "react";
 import { PageHeader } from "@/components/page-header/page-header";
 import { EmptyState } from "@/components/ui/empty-state/empty-state";
@@ -23,6 +26,16 @@ export function KhataRoute() {
   const { t } = useLanguage();
   const { shop } = useSession();
   const k = useKhataLedger();
+  const client = useQueryClient();
+  const approve = useMutation({
+    mutationFn: async () =>
+      (
+        await gql<{ approveAllClear: number }>(OPS.approveAllClear, {
+          shopId: shop.id,
+        })
+      ).approveAllClear,
+    onSuccess: () => client.invalidateQueries(),
+  });
   const duesId = useId();
   const reviewId = useId();
   const entriesId = useId();
@@ -138,6 +151,19 @@ export function KhataRoute() {
                 <span className={s.khata__count}>{unsure.length}</span>
               </h2>
               <p className={s.khata__help}>{t("khata.reviewHelp")}</p>
+              {!k.isDemo &&
+              unsure.some((row) => row.reviewReasons?.length === 0) ? (
+                <Button
+                  size="sm"
+                  loading={approve.isPending}
+                  onClick={() => approve.mutate()}
+                >
+                  {t("review.approveAll")}
+                </Button>
+              ) : null}
+              {approve.error ? (
+                <Notice tone="warning">{t("review.saveFailed")}</Notice>
+              ) : null}
               <Ledger label={t("khata.reviewTitle")}>{unsure.map(line)}</Ledger>
             </section>
           ) : null}

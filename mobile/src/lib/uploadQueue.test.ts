@@ -2,8 +2,9 @@
  * UploadQueue tests (guide §9.2): ack-only deletion, backoff, conflicts.
  * Must never: delete a chunk the server did not acknowledge.
  */
-import type { ChunkMeta } from "./api";
-import { MemoryStorage } from "./storage";
+import { createApiClient, type ChunkMeta } from "./api";
+import { example } from "./v4-example.test-helper";
+import { createTokenStore, MemoryStorage } from "./storage";
 import { backoffMs, UploadQueue, type UploadQueueDeps } from "./uploadQueue";
 import { FakeApiClient, FakeClock, FakeFileStore } from "../testing/fakes";
 
@@ -119,6 +120,51 @@ describe("acknowledgement rules", () => {
       expect(s.api.uploadCalls.length).toBe(2);
       expect(s.queue.snapshot()).toHaveLength(0);
     }
+  });
+
+  it("keeps the offline file after the signed PUT until completion is acknowledged", async () => {
+    const { files, storage, clock } = setup();
+    const signed = example<{ response: object }>("r01-create-upload").response;
+    const ack = example<{ response: object }>("r03-complete-upload").response;
+    let acknowledge!: (response: Response) => void;
+    let waiting!: () => void;
+    const completionRequested = new Promise<void>((resolve) => {
+      waiting = resolve;
+    });
+    const fetchFn = jest
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(signed), { status: 201 }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            acknowledge = resolve;
+            waiting();
+          }),
+      );
+    const api = createApiClient({
+      baseUrl: "http://gateway.test",
+      tokenStore: createTokenStore(storage),
+      fetchFn,
+    });
+    const queue = new UploadQueue({
+      api,
+      files,
+      storage,
+      clock,
+      uploadAsBytes: true,
+    });
+    const entry = await enqueue(queue, files, 0);
+    const draining = queue.drain();
+    await completionRequested;
+    expect(queue.hasPending()).toBe(true);
+    expect(files.removed).not.toContain(entry.fileUri);
+    acknowledge(new Response(JSON.stringify(ack), { status: 201 }));
+    await draining;
+    expect(queue.hasPending()).toBe(false);
+    expect(files.removed).toContain(entry.fileUri);
   });
 
   // Protects: failed upload stays queued; each drain makes one attempt

@@ -175,6 +175,10 @@ services:
       context: ./frontend
       target: test
     profiles: ["test"]
+    environment:
+      GALLA_V4_FIXTURES: /contract-v4
+    volumes:
+      - ./backend/internal/contract/v4/examples:/contract-v4:ro
     command: ["npm", "test"]
 
   # Lane C (Gemini Enterprise agent): pytest + ruff, offline.
@@ -191,12 +195,11 @@ services:
       target: test
     profiles: ["test"]
     volumes:
-      - ./mobile:/app
-      - /app/node_modules
       - ./frontend/src/design:/app/../frontend/src/design:ro
       - ./frontend/src/lib/i18n.tsx:/app/../frontend/src/lib/i18n.tsx:ro
       - ./backend/internal/contract/examples:/app/../backend/internal/contract/examples:ro
-    command: ["sh", "-c", "npm test -- --coverage && npm run lint && npm run typecheck"]
+      - ./backend/internal/contract/v4/examples:/app/../backend/internal/contract/v4/examples:ro
+    command: ["sh", "-c", "npm test -- --coverage --forceExit && npm run lint && npm run typecheck"]
 
   # Lane B (Terraform): format and validate, no cloud credentials needed.
   tf-check:

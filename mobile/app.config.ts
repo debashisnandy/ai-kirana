@@ -10,6 +10,7 @@ import type { ExpoConfig } from "expo/config";
 export interface GallaExtra {
   /** Empty = pick the per-platform default in src/lib/config.ts. */
   apiUrl: string;
+  stagingApiUrl?: string;
   deviceId: string;
   chunkSeconds: number;
   /** Identity Platform sign-in settings; public values, never secrets. */
@@ -36,7 +37,11 @@ export interface IdentityExtra {
 const env = (name: string): string => (process.env[name] ?? "").trim();
 
 const extra: GallaExtra = {
-  apiUrl: process.env.EXPO_PUBLIC_GALLA_API_URL ?? "",
+  apiUrl:
+    (process.env.EXPO_PUBLIC_API_URL ||
+      process.env.EXPO_PUBLIC_GALLA_API_URL) ??
+    "",
+  stagingApiUrl: process.env.EXPO_PUBLIC_STAGING_API_URL,
   // Empty = a per-install id derived from "mobile-1" (src/lib/deviceId.ts).
   deviceId: process.env.EXPO_PUBLIC_GALLA_DEVICE_ID ?? "",
   chunkSeconds: Number(process.env.EXPO_PUBLIC_CHUNK_SECONDS ?? 30),
@@ -68,7 +73,7 @@ const googleSignInPlugins: [string, { iosUrlScheme: string }][] = extra.identity
   : [];
 
 const config: ExpoConfig = {
-  name: "Galla",
+  name: "Galla AI",
   slug: "voice-book-keeper",
   scheme: "galla",
   version: "1.0.0",

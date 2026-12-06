@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { LanguageSelect } from "@/components/language-select/language-select";
-import { DECORATIVE } from "@/design/decorative";
 import type { Registration } from "@/features/auth/api/google-sign-in";
 import { RegisterShopForm } from "@/features/auth/components/register-shop-form";
 import { SignInPanel } from "@/features/auth/components/sign-in-panel";
@@ -16,12 +15,9 @@ export function LoginRoute() {
     <main className={s.login}>
       <div className={s.login__card}>
         <div className={s.login__top}>
-          <span className={s.login__deco} aria-hidden="true">
-            {DECORATIVE.haalKhata}
-          </span>
           <LanguageSelect />
         </div>
-        <h1 className={s.login__title}>Voice Book Keeper</h1>
+        <h1 className={s.login__title}>Galla AI</h1>
         {registration ? (
           <RegisterShopForm
             registration={registration}

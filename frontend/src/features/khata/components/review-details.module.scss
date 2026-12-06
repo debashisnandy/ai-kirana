@@ -1,0 +1,35 @@
+.review-details {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.review-details__badges,
+.review-details__candidate,
+.review-details__form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.review-details__choices,
+.review-details__evidence {
+  margin: 0;
+  min-inline-size: 0;
+  border: var(--border-w) solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.review-details__evidence blockquote {
+  margin: 0;
+}
+.review-details__evidence figcaption {
+  font-weight: 700;
+}
+.review-details__form input {
+  max-inline-size: 100%;
+  font: inherit;
+}

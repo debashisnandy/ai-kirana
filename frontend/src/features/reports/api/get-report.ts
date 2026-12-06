@@ -1,3 +1,4 @@
+import { showLocalExamples } from "@/lib/api-config";
 import { useQuery } from "@tanstack/react-query";
 import { gql, OPS } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
@@ -23,6 +24,7 @@ function normalize(period: Period, live: LiveReport): Report {
       totalRecovered: payload.totalRecovered ?? 0,
       topDemand: payload.topDemand ?? [],
       feedbackThemes: payload.feedbackThemes ?? [],
+      recordingHours: payload.recordingHours,
     },
   };
 }
@@ -48,15 +50,21 @@ async function getReport(
  * - Loading: null (the page shows a skeleton; a period never shows another's figures).
  * - Failed before any live answer: that period's demo report, flagged `isDemo`.
  */
-export function useReport(period: Period) {
+export function useReport(period: Period, selectedDate?: string) {
   const { shop } = useSession();
   const { t } = useLanguage();
   // The shop's own day, as every other page uses (not the server's UTC one).
-  const date = todayISO(shop.timezone);
+  const date = selectedDate ?? todayISO(shop.timezone);
   const { data, error, refetch } = useQuery({
     queryKey: ["report", shop.id, period, date],
     queryFn: () => getReport(shop.id, period, date, t("common.emptyReply")),
   });
-  const report = data ?? (error ? MOCK_REPORTS[period] : null);
-  return { report, loadError: error, isDemo: !data && !!error, refetch };
+  const report =
+    data ?? (error && showLocalExamples ? MOCK_REPORTS[period] : null);
+  return {
+    report,
+    loadError: error,
+    isDemo: !data && !!error && showLocalExamples,
+    refetch,
+  };
 }

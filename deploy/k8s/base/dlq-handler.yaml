@@ -68,6 +68,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: galla-settings
+            - configMapRef:
+                name: galla-db-settings
           env:
             - name: DB_IAM_USER
               value: "galla-dlq@$(GOOGLE_CLOUD_PROJECT).iam"

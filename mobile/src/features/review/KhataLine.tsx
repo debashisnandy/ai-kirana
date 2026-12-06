@@ -5,18 +5,27 @@
  * truncate the excerpt, or confirm without the right id+KHATA kind.
  */
 import React from "react";
-import { Text, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { font, scriptOf } from "../../design/fonts";
 import { color, fs, space } from "../../design/tokens";
-import { formatAmount } from "../../lib/helpers";
+import { formatAmount, formatINR } from "../../lib/helpers";
 import { translate } from "../../lib/i18n";
+import { EvidenceAudio, type Evidence } from "./EvidenceAudio";
 import { Button } from "../../components/ui/Button";
+import { Sticker } from "../../components/ui/Sticker";
 import { ConfidenceSticker } from "../../components/ui/ConfidenceSticker";
 
 /** One needs-review / khata entry (contract example 05 shape). */
 export interface KhataEntry {
   id: string;
-  customer: { id: string; name: string } | string;
+  customer: { id: string; name: string } | string | null;
+  spokenName?: string;
+  reviewReasons?: string[];
+  candidates?: {
+    customer: { id: string; name: string; labels: string[] };
+    balance: number;
+  }[];
+  evidence?: Evidence | null;
   type: "CREDIT" | "PAYMENT" | string;
   amount: number | null;
   items?: { name: string; quantity?: number | null }[];
@@ -28,7 +37,7 @@ export interface KhataEntry {
 
 /** Customer display name from either contract shape. */
 export function customerName(c: KhataEntry["customer"]): string {
-  return typeof c === "string" ? c : c.name;
+  return typeof c === "string" ? c : (c?.name ?? "");
 }
 
 /** Khata row; actions render only when handlers are supplied. */
@@ -38,6 +47,9 @@ export function KhataLine({
   busy = false,
   onConfirm,
   onDismiss,
+  onSelect,
+  onAmount,
+  refreshEvidence,
   testID,
 }: {
   entry: KhataEntry;
@@ -45,8 +57,21 @@ export function KhataLine({
   busy?: boolean;
   onConfirm?: (id: string) => void;
   onDismiss?: (id: string) => void;
+  onSelect?: (id: string, customerId: string) => void;
+  onAmount?: (id: string, amount: number) => void;
+  refreshEvidence?: () => Promise<Evidence | undefined>;
   testID?: string;
 }): React.JSX.Element {
+  const [amount, setAmount] = React.useState("");
+  const name =
+    customerName(entry.customer) ||
+    entry.spokenName ||
+    translate(lang, "review.unknownCustomer");
+  const reasons = entry.reviewReasons ?? [];
+  const sameName = reasons.includes("SAME_NAME");
+  const unclearAmount = reasons.includes("UNCLEAR_AMOUNT");
+  const hasEvidence = !!entry.evidence?.lineIds.length;
+  const numericAmount = Number(amount.trim().replace(",", "."));
   const isCredit = entry.type !== "PAYMENT";
   const amountText =
     entry.amount === null || entry.amount === undefined
@@ -62,8 +87,7 @@ export function KhataLine({
   // Corrupt confidence (NaN, non-numeric) is treated as 0 so the sticker
   // says Needs Review instead of presenting it as a clean low score.
   const safeConfidence =
-    typeof entry.confidence === "number" &&
-    Number.isFinite(entry.confidence)
+    typeof entry.confidence === "number" && Number.isFinite(entry.confidence)
       ? entry.confidence
       : 0;
   const excerpt = entry.excerpt ?? "";
@@ -85,7 +109,7 @@ export function KhataLine({
             color: color.text,
           }}
         >
-          {customerName(entry.customer)}
+          {name}
         </Text>
         <Text
           testID="khata-amount"
@@ -113,7 +137,7 @@ export function KhataLine({
             : ""}
         </Text>
       ) : null}
-      {excerpt ? (
+      {excerpt && !hasEvidence ? (
         <Text
           style={{
             fontFamily: font(
@@ -139,7 +163,7 @@ export function KhataLine({
         }}
       >
         <ConfidenceSticker confidence={safeConfidence} lang={lang} />
-        {onConfirm ? (
+        {onConfirm && reasons.length === 0 ? (
           <Button
             size="sm"
             icon="check"
@@ -159,6 +183,66 @@ export function KhataLine({
           />
         ) : null}
       </View>
+      {reasons.length ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
+          {reasons.map((reason) => (
+            <Sticker key={reason} tone="review">
+              {translate(lang, `review.${reason}`)}
+            </Sticker>
+          ))}
+        </View>
+      ) : null}
+      {sameName && onSelect ? (
+        <View style={{ gap: space[2] }}>
+          <Text style={{ color: color.text, fontSize: fs[14] }}>
+            {translate(lang, "review.which", { name })}
+          </Text>
+          {entry.candidates?.map(({ customer, balance }) => (
+            <Button
+              key={customer.id}
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              label={[
+                customer.name,
+                ...customer.labels,
+                formatINR(balance),
+              ].join(" · ")}
+              onPress={() => onSelect(entry.id, customer.id)}
+            />
+          ))}
+        </View>
+      ) : null}
+      {unclearAmount && onAmount ? (
+        <View style={{ gap: space[2] }}>
+          <TextInput
+            accessibilityLabel={translate(lang, "review.amount")}
+            placeholder={translate(lang, "review.amount")}
+            keyboardType="decimal-pad"
+            value={amount}
+            onChangeText={setAmount}
+            style={{ color: color.text, fontSize: fs[15], padding: space[2] }}
+          />
+          <Button
+            size="sm"
+            label={translate(lang, "review.save")}
+            disabled={
+              busy ||
+              !amount.trim() ||
+              !Number.isFinite(numericAmount) ||
+              numericAmount < 0
+            }
+            onPress={() => onAmount(entry.id, numericAmount)}
+          />
+        </View>
+      ) : null}
+      {hasEvidence && entry.evidence ? (
+        <EvidenceAudio
+          evidence={entry.evidence}
+          lang={lang}
+          refresh={refreshEvidence}
+        />
+      ) : null}
     </View>
   );
 }

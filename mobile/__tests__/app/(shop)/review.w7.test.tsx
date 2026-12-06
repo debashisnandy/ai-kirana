@@ -1,3 +1,5 @@
+import { example } from "../../../src/lib/v4-example.test-helper";
+import { OPS } from "../../../src/lib/operations";
 /**
  * W7 tests (BUG-B3-5). Responsibility: pin the dismiss dialog's
  * "amount unclear" wording for a null amount (R6).
@@ -116,5 +118,54 @@ describe("BUG-B3-5 dismiss dialog null amount", () => {
     await render(wrap(<Review />));
     await fireEvent.press(await screen.findByTestId("khata-dismiss"));
     await waitFor(() => expect(screen.getByText(/Rina, 200/)).toBeTruthy());
+  });
+});
+
+it("chooses a same-name customer and approves clear entries through v4", async () => {
+  const { needsReview } = example<{
+    response: { data: { needsReview: Record<string, unknown>[] } };
+  }>("g03-needs-review").response.data;
+  gqlMock.mockImplementation(async (query: string) => {
+    if (query === OPS.selectCustomer)
+      return example<{ response: { data: object } }>("g09-select-customer")
+        .response.data;
+    if (query === OPS.approveAllClear)
+      return example<{ response: { data: object } }>("g08-approve-all-clear")
+        .response.data;
+    return {
+      needsReview: [
+        { ...needsReview[1], customer: null, spokenName: "শ্যাম" },
+        {
+          ...needsReview[0],
+          id: "clear",
+          customer: { name: "गुप्ता जी" },
+          reviewReasons: [],
+          amount: 50,
+        },
+      ],
+    };
+  });
+  await render(wrap(<Review />));
+  expect(await screen.findByText("Which শ্যাম?")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: /Building 4 · ₹0/ }),
+  );
+  await waitFor(() =>
+    expect(gqlMock).toHaveBeenCalledWith(OPS.selectCustomer, {
+      entryId: "kh-shyam-300",
+      customerId: "cus-shyam-b4",
+    }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Approve all clear" }).props
+        .accessibilityState?.busy,
+    ).toBeFalsy(),
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Approve all clear" }),
+  );
+  expect(gqlMock).toHaveBeenCalledWith(OPS.approveAllClear, {
+    shopId: "shop-1",
   });
 });

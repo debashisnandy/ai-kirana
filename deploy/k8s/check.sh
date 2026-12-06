@@ -30,7 +30,10 @@ trap 'rm -rf "$out"' EXIT
 render() {
   if command -v kubectl >/dev/null; then kubectl kustomize "$1"
   elif command -v kustomize >/dev/null; then kustomize build "$1"
-  else echo "k8s-check: kubectl or kustomize is needed" >&2; return 2; fi
+  elif command -v docker >/dev/null; then
+    docker run --rm -v "$here":/k8s:ro --entrypoint /bin/kubectl \
+      registry.k8s.io/kubectl:v1.33.0 kustomize "/k8s/overlays/${1##*/}"
+  else echo "k8s-check: kubectl, kustomize or docker is needed" >&2; return 2; fi
 }
 
 # Run a tool from PATH or its image; the rendered files are mounted at /w.

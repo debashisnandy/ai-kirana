@@ -45,3 +45,19 @@ run "rejects_zero_retention" {
   }
   expect_failures = [var.audio_retention_days]
 }
+
+run "signed_uploads_allow_only_web_origins" {
+  command = plan
+  variables {
+    audio_web_origins = ["https://galla-ai.in", "https://www.galla-ai.in", "https://m.galla-ai.in"]
+  }
+  assert {
+    condition = (
+      toset(one(google_storage_bucket.data.cors).origin) == toset(var.audio_web_origins) &&
+      toset(one(google_storage_bucket.data.cors).method) == toset(["GET", "PUT"]) &&
+      contains(one(google_storage_bucket.data.cors).response_header, "x-goog-content-length-range") &&
+      google_storage_bucket.data.public_access_prevention == "enforced"
+    )
+    error_message = "signed browser uploads require the public app origins and bound headers with the bucket kept private"
+  }
+}

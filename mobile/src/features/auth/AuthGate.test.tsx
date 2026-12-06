@@ -114,7 +114,7 @@ describe("AuthGate start splash", () => {
     await mount("/", 60_000);
     expect(splash()).not.toBeNull();
     expect(screen.getByLabelText("Checking your sign-in…")).toBeTruthy();
-    expect(screen.getByText("Voice Book Keeper")).toBeTruthy();
+    expect(screen.getByText("Galla AI")).toBeTruthy();
   });
 
   it("routes to Login underneath, and hides only after the hold", async () => {

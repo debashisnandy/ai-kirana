@@ -16,7 +16,6 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DECORATIVE } from "../../../design/decorative";
 import { font } from "../../../design/fonts";
 import { hardShadow } from "../../../design/shadow";
 import { border, color, fs, radius, space, tap } from "../../../design/tokens";
@@ -78,10 +77,12 @@ export function AppShell({
   children,
   onProcessNow,
   processBusy = false,
+  processStatus,
 }: {
   children: React.ReactNode;
   onProcessNow?: () => void;
   processBusy?: boolean;
+  processStatus?: string;
 }): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
@@ -128,17 +129,6 @@ export function AppShell({
             }}
           >
             {shop?.name ?? ""}
-          </Text>
-          <Text
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={{
-              fontFamily: font("bangla", 400),
-              fontSize: fs[17],
-              color: color.onBinding,
-            }}
-          >
-            {DECORATIVE.haalKhata}
           </Text>
           <DateStamp timezone={tz} lang={lang} />
           {isRecording ? (
@@ -207,6 +197,14 @@ export function AppShell({
             </Pressable>
           ) : null}
         </View>
+        {processStatus ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ color: color.onBinding, fontSize: fs[14] }}
+          >
+            {processStatus}
+          </Text>
+        ) : null}
       </View>
 
       {isWeb ? (

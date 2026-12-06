@@ -4,13 +4,17 @@ kind: Kustomization
 namespace: galla-staging
 resources:
   - namespace.yaml
+  - agent-password.yaml
   - ../../base
 components:
   - ../../components/settings
 configMapGenerator:
   - name: galla-settings
     envs: [settings.env, hosts.env]
+  - name: galla-db-settings
+    envs: [database.env]
 patches:
+  - path: gateway-agent.yaml
   - target: {kind: HorizontalPodAutoscaler, name: api-gateway|web}
     patch: |
       - op: replace

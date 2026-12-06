@@ -1,0 +1,10 @@
+.process-now {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.process-now__status {
+  font-size: var(--fs-13);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}

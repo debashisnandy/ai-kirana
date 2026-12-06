@@ -6,7 +6,6 @@
  * Must never: be translated or shown to screen readers.
  */
 export const DECORATIVE = {
-  haalKhata: "হালখাতা",
   khata: "খাতা",
   paid: "জমা",
   dayClosed: "আজকের হিসাব",

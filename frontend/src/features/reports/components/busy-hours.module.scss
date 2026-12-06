@@ -1,0 +1,51 @@
+.busy-hours {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.busy-hours h2,
+.busy-hours p {
+  margin: 0;
+}
+.busy-hours__scroll {
+  overflow: auto;
+  max-inline-size: 100%;
+}
+.busy-hours__table {
+  border-collapse: separate;
+  border-spacing: var(--space-1);
+  text-align: center;
+  font-size: var(--fs-13);
+  font-variant-numeric: tabular-nums;
+}
+.busy-hours__table :is(th, td) {
+  white-space: nowrap;
+  padding: var(--space-1) var(--space-2);
+}
+.busy-hours__table th {
+  background: var(--color-surface);
+}
+.busy-hours__table th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+}
+.busy-hours__table td {
+  border-radius: var(--radius-sm);
+  background: color-mix(
+    in srgb,
+    var(--color-info) var(--heat, 0%),
+    var(--color-surface-raised)
+  );
+}
+.busy-hours__table td[data-level="1"] {
+  --heat: 10%;
+}
+.busy-hours__table td[data-level="2"] {
+  --heat: 20%;
+}
+.busy-hours__table td[data-level="3"] {
+  --heat: 35%;
+}
+.busy-hours__table td[data-level="4"] {
+  --heat: 50%;
+}

@@ -60,7 +60,7 @@ describe("tokens match guide §3.1 / tokens.css", () => {
   });
   // Protects: decorative copy and icon paths stay verbatim.
   it("decorative and icons are verbatim ports", () => {
-    expect(DECORATIVE.haalKhata).toBe("হালখাতা");
+    expect(DECORATIVE.khata).toBe("খাতা");
     expect(PATHS.check).toEqual(["M4 12l5 5L20 6"]);
     expect(Object.keys(PATHS)).toHaveLength(20);
   });

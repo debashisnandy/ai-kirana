@@ -79,9 +79,7 @@ let sharedQueue: PendingUploadQueue | null = null;
  * connected and Process Now is never blocked on pending chunks.
  * Errors: none. Side effects: replaces the shared queue reference.
  */
-export function setProcessNowQueue(
-  queue: PendingUploadQueue | null,
-): void {
+export function setProcessNowQueue(queue: PendingUploadQueue | null): void {
   sharedQueue = queue;
 }
 
@@ -129,6 +127,8 @@ export interface RunProcessNowDeps {
   /** Localised message for a transport/mutation failure. */
   failedMessage: (errorMessage: string) => string;
   toast: ProcessNowToast;
+  /** Seeds the poll with the run the gateway just accepted. */
+  onAccepted?: (job: TriggerResult["triggerProcessing"]) => void;
   /** Called only on DONE: invalidate dashboard, review and dues. */
   invalidateOnDone?: () => void;
 }
@@ -160,6 +160,7 @@ export async function runProcessNow(
   }
   try {
     const result = await processNow(deps.api, deps.shopId, deps.date);
+    deps.onAccepted?.(result.triggerProcessing);
     const tone = toastToneForJobState(result.triggerProcessing.state);
     deps.toast.show(deps.resultMessage(result), tone);
     if (shouldInvalidateAfterProcess(result.triggerProcessing.state)) {

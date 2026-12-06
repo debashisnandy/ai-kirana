@@ -19,6 +19,7 @@ import { Stamp } from "../../src/components/ui/Stamp";
 import { Stat } from "../../src/components/ui/Stat";
 import { useSession } from "../../src/features/auth/session";
 import { FailedJobNotice } from "../../src/features/dashboard/FailedJobNotice";
+import { processingKey } from "../../src/features/processing/status";
 import { runProcessNow } from "../../src/features/processing/processNow";
 import { api } from "../../src/lib/client";
 import { shopDate } from "../../src/lib/dates";
@@ -73,10 +74,13 @@ export default function Today(): React.JSX.Element {
       api,
       shopId,
       date,
+      onAccepted: (job) => qc.setQueryData(processingKey(shopId, date), job),
       pendingMessage: t("process.pendingUpload"),
       resultMessage: (r) =>
         t("process.result", {
-          state: r.triggerProcessing.state,
+          state: r.triggerProcessing.stage
+            ? t(`stage.${r.triggerProcessing.stage}`)
+            : r.triggerProcessing.state,
           message: r.triggerProcessing.message ?? "",
         }),
       failedMessage: (error) => t("process.failed", { error }),

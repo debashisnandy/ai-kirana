@@ -1,3 +1,4 @@
+import { showLocalExamples } from "@/lib/api-config";
 import { useId } from "react";
 import { ConfidenceSticker } from "@/components/confidence-sticker/confidence-sticker";
 import { Link } from "@/components/link/link";
@@ -33,13 +34,14 @@ export function TodayLedger() {
   const titleId = useId();
   const failed = !!error && !data;
   // An empty live ledger comes back flagged as demo (get-ledger.ts): show it empty.
-  const rows = failed
-    ? MOCK_KHATA
-    : !data || data.isDemo
-      ? []
-      : data.rows
-          .filter((e) => isoDateIn(e.createdAt, shop.timezone) === today.iso)
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const rows =
+    failed && showLocalExamples
+      ? MOCK_KHATA
+      : !data || data.isDemo
+        ? []
+        : data.rows
+            .filter((e) => isoDateIn(e.createdAt, shop.timezone) === today.iso)
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const sum = (type: KhataEntry["type"]) =>
     rows
       .filter((e) => e.type === type)

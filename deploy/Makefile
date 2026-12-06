@@ -255,12 +255,12 @@ release: guard-project guard-vars guard-tag guard-clean guard-no-auto guard-gke-
 	repo="$$(terraform -chdir=$(DEMO) output -raw repository_id)"; \
 	src="$$(terraform -chdir=$(DEMO) output -raw build_source_bucket)"; \
 	api_url="$$(python3 $(CURDIR)/k8s_hosts.py $(DEMO) api-url)"; \
+	staging_api_url="$$(python3 $(CURDIR)/k8s_hosts.py $(DEMO) staging-api-url)"; \
 	fb_key="$$(terraform -chdir=$(DEMO) output -raw firebase_api_key)"; \
 	fb_domain="$$(terraform -chdir=$(DEMO) output -raw firebase_auth_domain)"; \
-	set -x; \
 	gcloud builds submit $(P_ROOT) --project=$(P_PROJECT) --region=$(P_REGION) \
 	  --config=$(CURDIR)/cloudbuild-gke.yaml --service-account="$$sa" --gcs-source-staging-dir="gs://$$src/source" \
-	  --substitutions=_REGION=$(P_REGION),_REPO=$$repo,_TAG=$(P_TAG),_PIPELINE=$(PIPELINE),_WEB_API_URL=$$api_url,_FIREBASE_API_KEY=$$fb_key,_FIREBASE_AUTH_DOMAIN=$$fb_domain
+	  --substitutions=_REGION=$(P_REGION),_REPO=$$repo,_TAG=$(P_TAG),_PIPELINE=$(PIPELINE),_WEB_API_URL=$$api_url,_STAGING_API_URL=$$staging_api_url,_FIREBASE_API_KEY=$$fb_key,_FIREBASE_AUTH_DOMAIN=$$fb_domain
 
 # Production needs an approval in Cloud Deploy (U10 per release); this never approves.
 promote: guard-project guard-vars guard-tag guard-no-auto guard-tools

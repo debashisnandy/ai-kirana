@@ -15,6 +15,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { route: "/", icon: "home", label: "nav.dashboard", short: "nav.today" },
   { route: "/device", icon: "mic", label: "nav.device" },
   { route: "/khata", icon: "khata", label: "nav.khata" },
+  { route: "/customers", icon: "book", label: "nav.customers" },
   { route: "/demand", icon: "demand", label: "nav.demand" },
   { route: "/feedback", icon: "chat", label: "nav.feedback" },
   { route: "/reports", icon: "reports", label: "nav.reports" },

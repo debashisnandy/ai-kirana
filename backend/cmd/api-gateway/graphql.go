@@ -1205,11 +1205,15 @@ func (s *Service) queryReport(ctx context.Context, shopID, period, date string) 
 	start, end := periodWindow(period, date)
 	var out map[string]any
 	err := db.WithScope(ctx, s.DB, s.scope(shopID), func(tx pgx.Tx) error {
+		recordingHours, err := recentRecordingHours(ctx, tx, shopID, date)
+		if err != nil {
+			return err
+		}
 		var id, p, ps, pe string
 		var dataRaw, bdRaw []byte
 		var score *float64
 		var genAt time.Time
-		err := tx.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 			SELECT id, period, to_char(period_start, 'YYYY-MM-DD'), to_char(period_end, 'YYYY-MM-DD'),
 			       data, improvement_score, score_breakdown, generated_at
 			FROM reports
@@ -1219,6 +1223,10 @@ func (s *Service) queryReport(ctx context.Context, shopID, period, date string) 
 		if err == nil {
 			payload := map[string]any{}
 			_ = json.Unmarshal(dataRaw, &payload)
+			if payload == nil {
+				payload = map[string]any{}
+			}
+			payload["recordingHours"] = recordingHours
 			bd := []any{}
 			_ = json.Unmarshal(bdRaw, &bd)
 			sc := 0.0
@@ -1358,6 +1366,7 @@ func (s *Service) queryReport(ctx context.Context, shopID, period, date string) 
 				"totalRecovered":  paiseToRupees(recPaise),
 				"topDemand":       top,
 				"feedbackThemes":  themes,
+				"recordingHours":  recordingHours,
 			},
 			"improvementScore": sc,
 			"scoreBreakdown":   bd,
@@ -1366,6 +1375,33 @@ func (s *Service) queryReport(ctx context.Context, shopID, period, date string) 
 		return nil
 	})
 	return out, err
+}
+
+// recentRecordingHours groups processed recordings into local calendar hours. It covers the
+// selected shop date and its six preceding dates, including recordings without a demand signal.
+func recentRecordingHours(ctx context.Context, tx pgx.Tx, shopID, date string) ([]map[string]int, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT EXTRACT(DOW FROM c.started_at AT TIME ZONE shop.timezone)::int,
+		       EXTRACT(HOUR FROM c.started_at AT TIME ZONE shop.timezone)::int,
+		       COUNT(*)
+		FROM audio_chunks c
+		JOIN shops shop ON shop.id = c.shop_id
+		WHERE c.shop_id = $1 AND c.shop_date BETWEEN $2::date - 6 AND $2::date
+		      AND c.status = 'CLEANED'
+		GROUP BY 1, 2 ORDER BY 1, 2`, shopID, date)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	hours := []map[string]int{}
+	for rows.Next() {
+		var day, hour, count int
+		if err := rows.Scan(&day, &hour, &count); err != nil {
+			return nil, err
+		}
+		hours = append(hours, map[string]int{"dayOfWeek": day, "hour": hour, "count": count})
+	}
+	return hours, rows.Err()
 }
 
 var stageOrder = []string{"UPLOADED", "TRANSCRIBING", "CLEANING", "ANALYSING", "STORING", "DONE", "FAILED_WAITING"}
@@ -1391,6 +1427,12 @@ func (s *Service) queryProcessingStatus(ctx context.Context, shopID, date string
 			return err
 		}
 
+		cleanedStage := stage
+		switch stage {
+		case "DONE", "STORING", "ANALYSING":
+		default:
+			cleanedStage = "CLEANING"
+		}
 		// Live chunk counts for processedChunks / totalChunks and stageCounts.
 		var totalChunks, cleanedChunks int
 		chunkByStage := map[string]int{}
@@ -1408,23 +1450,26 @@ func (s *Service) queryProcessingStatus(ctx context.Context, shopID, date string
 			totalChunks += cnt
 			switch st {
 			case "RECEIVED":
-				chunkByStage["UPLOADED"] += cnt
+				if stage == "TRANSCRIBING" {
+					chunkByStage["TRANSCRIBING"] += cnt
+				} else {
+					chunkByStage["UPLOADED"] += cnt
+				}
 			case "TRANSCRIBING":
 				chunkByStage["TRANSCRIBING"] += cnt
 			case "TRANSCRIBED":
 				chunkByStage["CLEANING"] += cnt
 			case "CLEANED":
 				cleanedChunks += cnt
-				if stage == "DONE" {
-					chunkByStage["DONE"] += cnt
-				} else {
-					chunkByStage["ANALYSING"] += cnt
-				}
+				chunkByStage[cleanedStage] += cnt
 			case "FAILED_WAITING", "CORRUPT", "EXPIRED":
 				chunkByStage["FAILED_WAITING"] += cnt
 			}
 		}
 		cRows.Close()
+		if err := cRows.Err(); err != nil {
+			return err
+		}
 
 		// Derive stageCounts from live audio_chunks statuses (always valid ProcessingStage keys);
 		// fall back to mapping processing_runs.counts keys when no chunks exist yet.
@@ -1442,11 +1487,7 @@ func (s *Service) queryProcessingStatus(ctx context.Context, shopID, date string
 				case "TRANSCRIBED", "CLEANING":
 					countsMap["CLEANING"] += v
 				case "CLEANED":
-					if stage == "DONE" {
-						countsMap["DONE"] += v
-					} else {
-						countsMap["ANALYSING"] += v
-					}
+					countsMap[cleanedStage] += v
 				case "ANALYSING", "STORING", "DONE", "FAILED_WAITING":
 					countsMap[k] += v
 				case "CORRUPT", "EXPIRED":

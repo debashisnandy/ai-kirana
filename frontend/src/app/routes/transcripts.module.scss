@@ -1,0 +1,22 @@
+.transcripts,
+.transcripts__lines {
+  display: grid;
+  gap: var(--space-3);
+}
+.transcripts__lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.transcripts__line {
+  border-top: var(--border);
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.transcripts__line p {
+  margin: var(--space-1) 0 0;
+}
+.transcripts__line[data-removed] {
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+}

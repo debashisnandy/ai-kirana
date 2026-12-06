@@ -130,17 +130,20 @@ func (s *Service) HandleTranscriptCleaned(ctx context.Context, m pubsub.Message)
 		if err != nil {
 			return err
 		}
+		// The two status subscriptions deliver independently. Until transcript.ready
+		// creates the session, roll back the claim so Pub/Sub can retry this event.
+		if sessionID == nil || *sessionID == "" {
+			return fmt.Errorf("record-service: session for chunk %s is not ready", ev.ChunkID)
+		}
 		if _, err := tx.Exec(ctx, `UPDATE audio_chunks SET status = 'CLEANED' WHERE id = $1`, ev.ChunkID); err != nil {
 			return err
 		}
-		if sessionID != nil && *sessionID != "" {
-			if _, err := tx.Exec(ctx, `
-				UPDATE sessions
-				SET clean_transcript_path = $1,
-				    status = CASE WHEN status IN ('ANALYSING','DONE') THEN status ELSE 'CLEANED' END
-				WHERE id = $2`, ev.CleanObject, *sessionID); err != nil {
-				return err
-			}
+		if _, err := tx.Exec(ctx, `
+			UPDATE sessions
+			SET clean_transcript_path = $1,
+			    status = CASE WHEN status IN ('ANALYSING','DONE') THEN status ELSE 'CLEANED' END
+			WHERE id = $2`, ev.CleanObject, *sessionID); err != nil {
+			return err
 		}
 		return refreshRunProgress(ctx, tx, ev.ShopID, shopDate)
 	})
@@ -236,6 +239,7 @@ func (s *Service) handleScheduledDayClose(ctx context.Context, pubTime time.Time
 func (s *Service) handleOwnerDayClose(ctx context.Context, ev events.DayClose, pubTime time.Time) error {
 	msgKey := "day.close:" + ev.MessageID
 	var toPublish *events.DayReady
+	waiting := false
 
 	err := db.WithScope(ctx, s.DB, s.scope(ev.ShopID), func(tx pgx.Tx) error {
 		var already bool
@@ -310,7 +314,13 @@ func (s *Service) handleOwnerDayClose(ctx context.Context, ev events.DayClose, p
 
 		if len(unfinished) > 0 {
 			if s.now().Sub(refStart) < s.dayCloseTimeout() {
-				return ErrDayNotReady
+				waiting = true
+				// The upload was accepted, and the transcription workers still owe this run
+				// one or more transcripts. Preserve any cleaning progress already reported.
+				_, err := tx.Exec(ctx, `
+					UPDATE processing_runs SET stage = 'TRANSCRIBING'
+					WHERE id = $1 AND state = 'RUNNING' AND stage = 'UPLOADED'`, ev.RunID)
+				return err
 			}
 			// Past 30 minutes: mark missing chunks FAILED_WAITING and continue with cleaned ones.
 			for _, cid := range unfinished {
@@ -353,6 +363,9 @@ func (s *Service) handleOwnerDayClose(ctx context.Context, ev events.DayClose, p
 	if err != nil {
 		return err
 	}
+	if waiting {
+		return ErrDayNotReady
+	}
 	if toPublish != nil && s.PubSub != nil {
 		payload, err := events.Encode(*toPublish)
 		if err != nil {
@@ -372,6 +385,17 @@ func (s *Service) HandleAnalysisReady(ctx context.Context, m pubsub.Message) err
 	ev, err := events.Decode[events.AnalysisReady](m.Data)
 	if err != nil {
 		return fmt.Errorf("record-service: decode analysis.ready: %w", err)
+	}
+
+	// Analysis has finished. Report the storage phase while validating the analysis and
+	// persisting its results. A replay cannot move a completed run back to STORING.
+	if err := db.WithScope(ctx, s.DB, s.scope(ev.ShopID), func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE processing_runs SET stage = 'STORING'
+			WHERE id = $1 AND state = 'RUNNING' AND stage = 'ANALYSING'`, ev.RunID)
+		return err
+	}); err != nil {
+		return err
 	}
 
 	// 1. Load and validate the analysis object from Cloud Storage.
@@ -775,7 +799,7 @@ func refreshRunProgress(ctx context.Context, tx pgx.Tx, shopID string, shopDate 
 	b, _ := json.Marshal(counts)
 	_, err = tx.Exec(ctx, `
 		UPDATE processing_runs
-		SET stage = CASE WHEN stage IN ('ANALYSING','STORING','DONE') THEN stage ELSE $1 END,
+		SET stage = CASE WHEN stage IN ('ANALYSING','STORING','DONE') OR $1 = 'UPLOADED' THEN stage ELSE $1 END,
 		    counts = $2
 		WHERE shop_date = $3 AND state = 'RUNNING'`, stage, b, shopDate)
 	return err

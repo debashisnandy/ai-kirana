@@ -6,6 +6,7 @@ gke_domain_hosts (custom_domain: api, web, www, mobile; null without it).
 
   k8s_hosts.py <demo dir> write <deploy dir>   overlays' hosts.env and the Skaffold verify hosts
   k8s_hosts.py <demo dir> api-url              API URL baked into the web images (domain first)
+  k8s_hosts.py <demo dir> staging-api-url      API URL for the staging browser hosts
   k8s_hosts.py <demo dir> smoke <prod|staging>  URLs make gke-smoke checks, one per line
 
 Hosts are public, not secret: commit what `write` produces.
@@ -89,6 +90,8 @@ def main(argv):
         write(sslip, domain, argv[3])
     elif cmd == "api-url" and len(argv) == 3:
         print(f"https://{(domain or sslip)['api']}")
+    elif cmd == "staging-api-url" and len(argv) == 3:
+        print(f"https://{sslip['api_staging']}")
     elif cmd == "smoke" and len(argv) == 4 and argv[3] in ("prod", "staging"):
         smoke(sslip, domain, argv[3])
     else:

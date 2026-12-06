@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { LanguageSelect } from "@/components/language-select/language-select";
 import { FolderTabs } from "@/components/ui/folder-tabs/folder-tabs";
 import { IconButton } from "@/components/ui/icon-button/icon-button";
-import { DECORATIVE } from "@/design/decorative";
 import { useLanguage } from "@/lib/i18n";
 import { useRoute } from "@/lib/router/use-route";
 import { useSession, useSessionActions } from "@/lib/session/session-context";
@@ -60,9 +59,6 @@ export function AppShell({ actions, children }: Props) {
       <header className={s["app-shell__head"]}>
         <div className={s["app-shell__title"]}>
           <p className={s["app-shell__shop"]}>{shop.name}</p>
-          <span className={s["app-shell__deco"]} aria-hidden="true">
-            {DECORATIVE.haalKhata}
-          </span>
           <DateStamp />
         </div>
         <div className={s["app-shell__actions"]}>

@@ -71,7 +71,7 @@ describe("useKhataLedger: loading", () => {
       createdAt: "",
     });
     expect(result.current.rows[1]).toMatchObject({
-      customerName: "Customer",
+      customerName: "Unknown customer",
       items: [],
       type: "CREDIT",
       confirmed: false,

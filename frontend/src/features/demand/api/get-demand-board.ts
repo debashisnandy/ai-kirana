@@ -1,3 +1,4 @@
+import { showLocalExamples } from "@/lib/api-config";
 import { useQuery } from "@tanstack/react-query";
 import { gql, OPS } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
@@ -36,8 +37,8 @@ export function useDemandBoard() {
     queryFn: () => getDemandBoard(shop.id, date, t("common.emptyReply")),
   });
   return {
-    rows: data ?? (error ? MOCK_DEMAND : []),
-    isDemo: !data && !!error,
+    rows: data ?? (error && showLocalExamples ? MOCK_DEMAND : []),
+    isDemo: !data && !!error && showLocalExamples,
     isLoading: !data && !error,
     loadError: error,
   };

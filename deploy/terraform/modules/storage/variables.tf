@@ -40,3 +40,9 @@ variable "force_destroy" {
   type        = bool
   default     = false
 }
+
+variable "audio_web_origins" {
+  description = "Dashboard and Expo web origins allowed to issue signed audio requests."
+  type        = list(string)
+  default     = []
+}

@@ -339,6 +339,9 @@ func (s *Service) EnsureJudge(ctx context.Context) (string, error) {
 		}
 		return shopID, nil
 	}
+	if s.RequireImportedJudge {
+		return "", nil
+	}
 	if g, err := s.lookupUserBySubject(ctx, s.Judge.UID, "google"); err != nil {
 		return "", err
 	} else if g != nil {

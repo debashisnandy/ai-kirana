@@ -17,8 +17,12 @@ backend/data/
 **/*.tfstate
 **/*.tfstate.*
 **/*.tfvars
+**/*.tfplan
 deploy/terraform/**/.build/
-mobile/
+mobile/android/
+mobile/ios/
+mobile/.expo/
+mobile/dist/
 qa/
 .claude/
 .agents/

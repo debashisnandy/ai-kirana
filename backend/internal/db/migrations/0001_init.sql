@@ -8,7 +8,7 @@
 --   * Money is BIGINT paise. Balances are never stored; they are computed from APPROVED khata
 --     entries (ADR-020).
 --   * Service roles are NOLOGIN group roles. Cloud SQL IAM users (one per Google service account)
---     are granted the group role by Terraform (P16). record-service is the only writer of the
+--     are created by Terraform and granted the group role by the migrate job. record-service is the only writer of the
 --     business tables (ADR-021).
 --   * Failure tables hold IDs and codes only, never content (ADR-016).
 -- The migration runner applies each file once, in one transaction, under an advisory lock.

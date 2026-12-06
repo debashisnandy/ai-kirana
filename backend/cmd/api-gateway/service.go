@@ -48,28 +48,29 @@ const (
 
 // Service implements api-gateway's HTTP routes.
 type Service struct {
-	DB                 db.Beginner
-	GCS                gcs.Store
-	Signer             gcs.Signer
-	SignHost           string // optional override for V4 signed URL host (tests/local)
-	SignScheme         string // optional override for V4 signed URL scheme (tests/local)
-	PubSub             pubsub.Client
-	Identity           *identity.Verifier
-	Judge              config.Judge
-	Agent              config.Agent
-	Bucket             string
-	UploadURLTTL       time.Duration
-	AudioURLTTL        time.Duration
-	TopicPrefix        string
-	InternalToken      string
-	RecordServiceURL   string
-	AnalysisServiceURL string
-	HTTP               *http.Client
-	Prober             AudioProber
-	Now                func() time.Time
-	Role               string // optional SET LOCAL ROLE for integration tests (e.g. "galla_gateway")
-	GeminiBackend      string // reported by /health ("google" | "fake")
-	DecisionsMode      string // reported by /health (e.g. "fallback")
+	DB                   db.Beginner
+	GCS                  gcs.Store
+	Signer               gcs.Signer
+	SignHost             string // optional override for V4 signed URL host (tests/local)
+	SignScheme           string // optional override for V4 signed URL scheme (tests/local)
+	PubSub               pubsub.Client
+	Identity             *identity.Verifier
+	Judge                config.Judge
+	Agent                config.Agent
+	Bucket               string
+	UploadURLTTL         time.Duration
+	AudioURLTTL          time.Duration
+	TopicPrefix          string
+	InternalToken        string
+	RecordServiceURL     string
+	AnalysisServiceURL   string
+	HTTP                 *http.Client
+	Prober               AudioProber
+	Now                  func() time.Time
+	Role                 string // optional SET LOCAL ROLE for integration tests (e.g. "galla_gateway")
+	GeminiBackend        string // reported by /health ("google" | "fake")
+	DecisionsMode        string // reported by /health (e.g. "fallback")
+	RequireImportedJudge bool   // production judge account comes from the legacy store import
 }
 
 func (s *Service) now() time.Time {

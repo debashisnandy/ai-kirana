@@ -1,4 +1,8 @@
-# Voice Book Keeper
+# Galla AI
+
+## For judges
+
+The GKE demo rollout is in progress. Once it is verified, sign in with the judge account provided by the demo owner. Open Khata for the recorded credits, payments, and evidence audio. See the test cases for the report, transcript, and recording walkthroughs. [Dashboard](https://galla-ai.in) · [Mobile web](https://m.galla-ai.in) · [Judge test cases](docs/judge-test-cases.md)
 
 Digital voice khata assistant for local shops — Device Simulator, chunk upload, transcript, khata/demand/feedback, reports + Improvement Score, AI chat, settings. Full MVP per [plan.md](plan.md) and [docs/api-contract.md](docs/api-contract.md). Mock Sarvam by default; real Sarvam only when `SARVAM_API_KEY` is set.
 
@@ -24,7 +28,7 @@ docker compose logs -f     # tail logs; Ctrl-C to stop following
 ```
 
 - Frontend: http://localhost:5173 (nginx serving the Vite build)
-- Backend: http://localhost:8080 — `GET /healthz`, `POST /graphql`, `POST /api/upload/chunk`
+- Backend: http://localhost:8080 — `GET /healthz` and `POST /graphql`. The P21 recorder uses the v4 gateway for signed uploads.
 - The browser calls the backend at `VITE_API_BASE_URL` (build arg, default `http://localhost:8080`); override in compose env if the backend is published elsewhere.
 
 Stop / reset:
@@ -38,7 +42,7 @@ docker compose down -v         # stop and delete backend-data volume
 
 ```bash
 # Backend unit tests + vet (build stage also runs go vet)
-docker run --rm -v "$PWD/backend:/src" -w /src golang:1.22-alpine go test ./...
+docker run --rm -v "$PWD/backend:/src" -w /src golang:1.27.4-alpine go test ./...
 
 # Frontend unit tests
 docker run --rm -v "$PWD/frontend:/app" -w /app node:20-alpine sh -c "npm ci && npm test"
@@ -52,7 +56,7 @@ docker compose logs --tail=50
 
 ## Layout
 
-- [backend/Dockerfile](backend/Dockerfile) — Go 1.22 build → Alpine runtime, `:8080`, `/healthz` healthcheck
+- [backend/Dockerfile](backend/Dockerfile) — Go 1.27.4 build with Alpine, distroless, or Debian runtimes
 - [frontend/Dockerfile](frontend/Dockerfile) — Node 20 `npm run build` → nginx, `:5173`, SPA fallback in [frontend/nginx.conf](frontend/nginx.conf)
 - [docker-compose.yml](docker-compose.yml) — `frontend` + `backend`, `SARVAM_API_KEY`/`JWT_SECRET` passthrough, `backend-data` volume for `backend/data/audio/`
 

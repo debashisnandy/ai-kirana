@@ -55,6 +55,7 @@ module "storage" {
   audio_retention_days = var.audio_retention_days
   object_users         = { api = module.iam.emails["api"] }
   force_destroy        = var.allow_data_loss
+  audio_web_origins    = [for host in local.gke_web_hosts : "https://${host}"]
 }
 
 # JWT secret (generated) and agent password (TF_VAR_agent_password).
@@ -161,7 +162,7 @@ module "agent_engine" {
   password_secret_id      = module.secrets.agent_password_secret_id
   password_secret_version = module.secrets.agent_password_version
   env = {
-    GALLA_API_URL     = module.api[0].uri
+    GALLA_API_URL     = local.gke ? local.gke_agent_api_url : module.api[0].uri
     GALLA_API_EMAIL   = var.agent_email
     GALLA_SHOP_ID     = var.shop_id
     GALLA_AGENT_MODEL = var.agent_model

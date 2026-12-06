@@ -28,8 +28,8 @@ describe("Splash", () => {
   it("keeps the English name and translates the rest (Bengali)", async () => {
     await show("bn-IN");
     await screen.findByLabelText("আপনার সাইন-ইন দেখা হচ্ছে…");
-    expect(APP_NAME).toBe("Voice Book Keeper");
-    expect(screen.getByText("Voice Book Keeper")).toBeTruthy();
+    expect(APP_NAME).toBe("Galla AI");
+    expect(screen.getByText("Galla AI")).toBeTruthy();
     expect(screen.getByText("আপনার দোকানের ভয়েস খাতা সহকারী")).toBeTruthy();
   });
 

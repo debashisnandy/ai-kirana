@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { writeShop } from "@/lib/session/stored-shop";
 import { TEST_SHOP } from "@/testing/render-page";
+import { example } from "@/testing/v4-example";
 import { TestProvider } from "@/testing/test-provider";
 import { useRecorder } from "./use-recorder";
 
@@ -32,7 +33,10 @@ class FakeRecorder {
 }
 const stopTrack = vi.fn();
 const getUserMedia = vi.fn();
-let uploads: { form: FormData; headers: Record<string, string> }[] = [];
+let uploads: {
+  body: Record<string, unknown>;
+  headers: Record<string, string>;
+}[] = [];
 let uploadReply: () => Promise<Response>;
 
 const live = () => FakeRecorder.all.filter((r) => r.state === "recording");
@@ -69,7 +73,14 @@ beforeEach(() => {
   failOn = "";
   FakeRecorder.all = [];
   uploads = [];
-  uploadReply = async () => new Response("{}", { status: 201 });
+  const created = example<{ response: { url: string } }>(
+    "r01-create-upload",
+  ).response;
+  const complete = example<{ response: object }>(
+    "r03-complete-upload",
+  ).response;
+  uploadReply = async () =>
+    new Response(JSON.stringify(complete), { status: 201 });
   stopTrack.mockReset();
   getUserMedia.mockReset().mockImplementation(async () => ({
     getTracks: () => [{ stop: stopTrack }],
@@ -86,12 +97,22 @@ beforeEach(() => {
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: string, init: RequestInit) => {
+    vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith("/graphql")) {
+        const { query, variables } = JSON.parse(String(init.body));
+        const data = query.includes("RegisterDevice")
+          ? { registerDevice: { id: "dev-1" } }
+          : { devices: [] };
+        expect(variables.shopId).toBe("shop-9");
+        return new Response(JSON.stringify({ data }));
+      }
+      if (url.endsWith("/complete")) return uploadReply();
+      if (init.method === "PUT") return new Response(null, { status: 200 });
       uploads.push({
-        form: init.body as FormData,
+        body: JSON.parse(String(init.body)),
         headers: init.headers as Record<string, string>,
       });
-      return uploadReply();
+      return new Response(JSON.stringify(created), { status: 201 });
     }),
   );
 });
@@ -273,17 +294,17 @@ describe("useRecorder: uploads", () => {
     await advance(40_000);
     act(() => result.current.stop());
     await settle();
-    const field = (name: string) => uploads.map((u) => u.form.get(name));
-    expect(field("chunkSeq")).toEqual(["0", "1"]);
+    const field = (name: string) => uploads.map((u) => u.body[name]);
+    expect(field("chunkSeq")).toEqual([0, 1]);
     // The shop's local time with its offset (TEST_SHOP is in Asia/Kolkata), so
     // the backend files each chunk under the shop's own day.
     expect(field("startedAt")).toEqual([
       "2026-12-01T09:30:00+05:30",
       "2026-12-01T09:30:45+05:30",
     ]);
-    expect(field("durationSec")).toEqual(["45", "40"]);
+    expect(field("durationSec")).toEqual([45, 40]);
     expect(field("shopId")).toEqual(["shop-9", "shop-9"]);
-    expect(field("deviceId")).toEqual(["device-1", "device-1"]);
+    expect(field("deviceId")).toEqual(["dev-1", "dev-1"]);
     expect(uploads[0].headers.Authorization).toBe("Bearer token-9");
     expect(result.current.chunks.map((c) => [c.seq, c.status])).toEqual([
       [1, "uploaded"],
@@ -301,7 +322,13 @@ describe("useRecorder: uploads", () => {
     await settle();
     expect(result.current.chunks[0].status).toBe("uploading");
     expect(result.current.status).toBe("uploading");
-    await act(async () => finish(new Response("{}", { status: 201 })));
+    await act(async () =>
+      finish(
+        new Response(JSON.stringify({ chunkId: "ch-1", status: "RECEIVED" }), {
+          status: 201,
+        }),
+      ),
+    );
     await settle();
     expect(result.current.chunks[0].status).toBe("uploaded");
   });

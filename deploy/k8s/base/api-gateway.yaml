@@ -9,10 +9,12 @@ spec:
   revisionHistoryLimit: 3
   selector:
     matchLabels:
+      app: api-gateway
       app.kubernetes.io/name: api-gateway
   template:
     metadata:
       labels:
+        app: api-gateway
         app.kubernetes.io/name: api-gateway
         app.kubernetes.io/part-of: galla
         galla.io/egress-google: "true"
@@ -68,6 +70,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: galla-settings
+            - configMapRef:
+                name: galla-db-settings
           env:
             - name: DB_IAM_USER
               value: "galla-gw@$(GOOGLE_CLOUD_PROJECT).iam"
