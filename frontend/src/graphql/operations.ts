@@ -9,7 +9,10 @@ export const OPS = {
   // One report for the shop's own day: `reports` has no date, so the server would use UTC.
   reports: `query GetReport($shopId:ID!,$period:Period!,$date:Date!){report(shopId:$shopId,period:$period,date:$date){id period periodStart periodEnd improvementScore scoreBreakdown{key label weight value} payload}}`,
   chat: `query GetChatHistory($shopId:ID!){chatHistory(shopId:$shopId){id role content citedSessionIds createdAt}}`,
-  login: `mutation Login($email:String!,$password:String!){login(email:$email,password:$password){token expiresAt shop{id name ownerName preferredLanguage timezone}}}`,
+  // Owner sign-in (execution-plan v3 §3.5): the same text as contract examples 14 and 15.
+  // The password `login` is the agent's only; the dashboard has no password form.
+  signInWithGoogle: `mutation SignInWithGoogle($idToken: String!) { signInWithGoogle(idToken: $idToken) { status email displayName auth { token expiresAt shop { id name ownerName preferredLanguage timezone } } } }`,
+  registerShop: `mutation RegisterShop($idToken: String!, $input: RegisterShopInput!) { registerShop(idToken: $idToken, input: $input) { token expiresAt shop { id name ownerName preferredLanguage timezone } } }`,
   trigger: `mutation TriggerProcessing($shopId:ID!,$date:Date!){triggerProcessing(shopId:$shopId,date:$date){id state stage message}}`,
   // Variable MUST be named $khataEntryId: the backend binds variables by name (QA P0-1).
   markPaid: `mutation MarkKhataPaid($khataEntryId:ID!,$amount:Float){markKhataPaid(khataEntryId:$khataEntryId,amount:$amount){id paidAmount}}`,
@@ -32,7 +35,8 @@ export const OPERATION_NAMES = [
   "GetFeedbackBoard",
   "GetReport",
   "GetChatHistory",
-  "Login",
+  "SignInWithGoogle",
+  "RegisterShop",
   "TriggerProcessing",
   "MarkKhataPaid",
   "ConfirmExtraction",

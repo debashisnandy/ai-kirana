@@ -1,0 +1,15 @@
+.register {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.register__heading {
+  margin: 0;
+  font: 800 var(--fs-24)/1.15 var(--font-display);
+}
+.register__sub {
+  margin: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}

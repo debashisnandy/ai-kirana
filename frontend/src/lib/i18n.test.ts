@@ -5,7 +5,7 @@ describe("i18n dictionaries", () => {
   it("defaults to English", () => {
     expect(DEFAULT_LANGUAGE).toBe("en-IN");
     expect(DICTS["en-IN"]["nav.dashboard"]).toBe("Dashboard");
-    expect(DICTS["en-IN"]["login.button"]).toBe("Login");
+    expect(DICTS["en-IN"]["login.google"]).toBe("Continue with Google");
   });
   it("translates whole-page chrome to Bengali when selected", () => {
     expect(DICTS["bn-IN"]["nav.dashboard"]).toBe("ড্যাশবোর্ড");
@@ -26,7 +26,22 @@ describe("i18n dictionaries", () => {
   it("every language has nav + login keys", () => {
     for (const [code, d] of Object.entries(DICTS)) {
       expect(d["nav.dashboard"], code).toBeTruthy();
-      expect(d["login.button"], code).toBeTruthy();
+      expect(d["login.google"], code).toBeTruthy();
     }
+  });
+  it("has no password-login text left (v3: Google sign-in only)", () => {
+    for (const d of Object.values(DICTS))
+      for (const key of ["login.email", "login.password", "login.button"])
+        expect(d[key]).toBeUndefined();
+  });
+  it("translates every sign-in and set-up string to Bengali and Hindi", () => {
+    const keys = Object.keys(DICTS["en-IN"]).filter(
+      (k) =>
+        /^(login|register)\./.test(k) || /^settings\.(shopId|copy)/.test(k),
+    );
+    expect(keys.length).toBeGreaterThan(15);
+    for (const code of ["bn-IN", "hi-IN"])
+      for (const k of keys.filter((k) => k !== "login.noToken"))
+        expect(DICTS[code][k], `${code} ${k}`).toBeTruthy();
   });
 });

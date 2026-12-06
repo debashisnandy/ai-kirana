@@ -76,6 +76,11 @@ services:
       context: ./frontend
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+        # "Continue with Google" through the local emulator (the browser reaches it on 9099).
+        VITE_IDENTITY_EMULATOR_URL: ${VITE_IDENTITY_EMULATOR_URL-http://localhost:9099}
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
     ports:
       - "5173:5173"
     depends_on:

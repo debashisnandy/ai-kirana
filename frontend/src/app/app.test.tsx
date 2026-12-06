@@ -8,7 +8,8 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MOCK_SHOP } from "@/lib/mock";
-import { mockGql } from "@/testing/mock-gql";
+import { fakeIdentity } from "@/testing/fake-identity";
+import { gqlError, mockGql } from "@/testing/mock-gql";
 import { App } from ".";
 
 const heading = (name: string) =>
@@ -19,14 +20,17 @@ const go = (hash: string) =>
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
 const signedIn = () => localStorage.setItem("vbk_token", "tok");
-/** Types a login into the (blank) login form and sends it. */
-const login = async () => {
-  for (const label of [/Email/, /Password/])
-    fireEvent.change(await screen.findByLabelText(label), {
-      target: { value: "x" },
-    });
-  fireEvent.click(screen.getByRole("button", { name: "Login" }));
-};
+/** Presses "Continue with Google" (the only way in). */
+const login = async () =>
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Continue with Google" }),
+  );
+const signedInAs = (token: string, shop: unknown) => ({
+  status: "SIGNED_IN",
+  email: "owner@example.test",
+  displayName: "Owner",
+  auth: { token, shop },
+});
 const logout = () =>
   fireEvent.click(screen.getAllByRole("button", { name: "Logout" })[0]);
 const PAGES = [
@@ -72,10 +76,22 @@ describe("App", () => {
     await go("/nope");
     await heading("Dashboard");
   });
-  it("signs in, uses that shop, and signs out", async () => {
+  // Protects: a token the server no longer accepts (shop or account removed) sends the owner
+  // back to sign-in, signed out of Google too, instead of an error on every page.
+  it("a refused session returns to sign-in", async () => {
+    signedIn();
+    const identity = fakeIdentity();
+    mockGql({ dashboard: gqlError("unauthenticated", "UNAUTHENTICATED") });
+    render(<App identity={identity} />);
+    await screen.findByRole("button", { name: "Continue with Google" });
+    expect(localStorage.getItem("vbk_token")).toBeNull();
+    expect(identity.signOut).toHaveBeenCalledTimes(1);
+  });
+  it("signs in, uses that shop, and signs out of both sessions", async () => {
     const shop = { ...MOCK_SHOP, id: "shop-7" };
-    const calls = mockGql({ login: { token: "tok", shop } });
-    render(<App />);
+    const calls = mockGql({ signInWithGoogle: signedInAs("tok", shop) });
+    const google = fakeIdentity();
+    render(<App identity={google} />);
     await login();
     await heading("Dashboard");
     await waitFor(() =>
@@ -86,15 +102,58 @@ describe("App", () => {
     logout();
     await heading("Voice Book Keeper");
     expect(localStorage.getItem("vbk_token")).toBeNull();
+    expect(google.signOut).toHaveBeenCalledTimes(1);
+  });
+  it("a new Google account sets up its shop and every page uses the new shop's id", async () => {
+    const shop = {
+      id: "shop-84ca420b4596",
+      name: "Das Store",
+      ownerName: "Asha Das",
+      preferredLanguage: "en-IN",
+      timezone: "Asia/Kolkata",
+    };
+    const calls = mockGql({
+      signInWithGoogle: {
+        status: "NEEDS_REGISTRATION",
+        email: "asha@example.test",
+        displayName: "Asha Das",
+        auth: null,
+      },
+      registerShop: { token: "tok-new", shop },
+    });
+    render(<App identity={fakeIdentity()} />);
+    await login();
+    fireEvent.change(await screen.findByLabelText("Shop Name"), {
+      target: { value: "Das Store" },
+    });
+    fireEvent.change(screen.getByLabelText("Preferred Language"), {
+      target: { value: "en-IN" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create my shop" }));
+    await heading("Dashboard");
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.field === "dashboard")?.variables,
+      ).toMatchObject({ shopId: shop.id }),
+    );
+    await go("/khata");
+    await heading("Khata Book");
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.field === "khataLedger").map((c) => c.variables),
+      ).toContainEqual({ shopId: shop.id }),
+    );
+    for (const c of calls.filter((c) => "shopId" in c.variables))
+      expect(c.variables.shopId).toBe(shop.id);
   });
   it("never shows one account's cached data to the next, even for the same shop", async () => {
     signedIn();
     const replies: Record<string, unknown> = {
-      login: { token: "t2", shop: MOCK_SHOP },
+      signInWithGoogle: signedInAs("t2", MOCK_SHOP),
       dashboard: { totalKhataGivenToday: 777 },
     };
     mockGql(replies);
-    render(<App />);
+    render(<App identity={fakeIdentity()} />);
     await screen.findByText("₹777");
     logout();
     replies.dashboard = () => new Promise(() => {});
