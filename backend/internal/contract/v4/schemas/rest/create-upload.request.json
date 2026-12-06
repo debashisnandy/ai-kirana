@@ -1,0 +1,70 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "shopId",
+    "deviceId",
+    "chunkSeq",
+    "clientChunkId",
+    "startedAt",
+    "durationSec",
+    "sampleRate",
+    "codec",
+    "checksum",
+    "sizeBytes"
+  ],
+  "properties": {
+    "shopId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "deviceId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "chunkSeq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clientChunkId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "durationSec": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 3600
+    },
+    "sampleRate": {
+      "type": "integer",
+      "minimum": 8000,
+      "maximum": 96000
+    },
+    "codec": {
+      "enum": [
+        "audio/mpeg",
+        "audio/mp4",
+        "audio/aac",
+        "audio/wav",
+        "audio/webm",
+        "audio/ogg",
+        "audio/flac"
+      ]
+    },
+    "checksum": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "sizeBytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 52428800
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "create-upload.request"
+}

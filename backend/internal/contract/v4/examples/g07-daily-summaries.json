@@ -1,0 +1,32 @@
+{
+  "name": "g07-daily-summaries",
+  "kind": "graphql",
+  "operation": "dailySummaries",
+  "readOnly": true,
+  "description": "Daily summaries written by analysis-service.",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "agent"
+  ],
+  "request": {
+    "query": "query($shopId: ID!, $from: Date!, $to: Date!) { dailySummaries(shopId: $shopId, from: $from, to: $to) { date language summaryText modelVersion } }",
+    "variables": {
+      "shopId": "shop-demo01",
+      "from": "2026-11-30",
+      "to": "2026-12-06"
+    }
+  },
+  "response": {
+    "data": {
+      "dailySummaries": [
+        {
+          "date": "2026-12-05",
+          "language": "bn-IN",
+          "summaryText": "আজ মিত্রবাবু ৫০০ টাকা দিয়েছেন।",
+          "modelVersion": "gemini-3.5-flash"
+        }
+      ]
+    }
+  }
+}

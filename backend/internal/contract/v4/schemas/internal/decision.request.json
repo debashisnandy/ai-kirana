@@ -1,0 +1,80 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "shopId",
+    "actor"
+  ],
+  "properties": {
+    "shopId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "userId",
+        "role"
+      ],
+      "properties": {
+        "userId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "role": {
+          "enum": [
+            "OWNER",
+            "STAFF"
+          ]
+        }
+      }
+    },
+    "recordId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "kind": {
+      "enum": [
+        "KHATA",
+        "DEMAND",
+        "FEEDBACK"
+      ]
+    },
+    "customerId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "amountPaise": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "dueHint": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 200
+    },
+    "status": {
+      "enum": [
+        "OPEN",
+        "FULFILLED",
+        "DISMISSED"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    }
+  },
+  "description": "Body of every POST /internal/v1/decisions/{action}; which optional fields are required depends on the action (see the examples).",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "decision.request"
+}

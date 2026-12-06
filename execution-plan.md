@@ -63,7 +63,7 @@ is removed. The target layout is in the GKE track introduction (§6, after P10).
 | P9 Identity Platform and deploy configuration | ✅ Done — merged (`234cc1c`); applied live in P10 (Identity Platform, Google provider, Auth keys, agent secret wiring) | [p9-dev.md](p9-dev.md), [first-deploy.md](first-deploy.md) |
 | P10 Provision and deploy | ✅ Done — `galla-api-00002-g75` / `galla-web-00002-pgs` live in `asia-south1`; smoke green, `/health` → `mock:false, gemini:google`; judge shop `shop-c57d64faaf61` survives a new revision; fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** (no Google owner has signed up yet; P12 needs it) | [first-deploy.md](first-deploy.md) |
 | P11 Live Gemini validation | ✅ Done — ≥ 3/4 real clips pass in every deployed run (4/4, 3/4, verifier 4/4); native-script transcripts; audio model → `gemini-3.5-flash`, tuned prompts (`3a9367d`), live on `galla-api-00003-dpf` | [docs/accuracy.md](docs/accuracy.md), [p11-dev.md](p11-dev.md) |
-| P15 Contract v4, SQL schema, shared packages | ⏳ Not started (GKE track) | — |
+| P15 Contract v4, SQL schema, shared packages | ✅ Done — packages, schema with forced RLS, 40 contract examples; backend race suite and Postgres/Pub/Sub/GCS integration green. **Open: your review of the v4 contract** (freezes it) | [p15-dev.md](p15-dev.md) |
 | P16 Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy | ⏳ Not started | — |
 | P17 record-service, Cloud SQL data, migration, DLQ | ⏳ Not started | — |
 | P18 voice-service + transcript-service (cleanup, Decisions API) | ⏳ Not started; live part needs U9 | — |
@@ -272,6 +272,7 @@ a line below changes them.
 **Events** (Pub/Sub, JSON, `schema_version: 1`):
 - Every message carries `message_id`, `shop_id` and `occurred_at`.
 - Messages contain **IDs and Cloud Storage object paths only**: never audio, transcript text, names or amounts.
+  Each object path sits under the message's shop (`audio/raw/<shop>/…`, `transcripts/clean/<shop>/…`, `analysis/<shop>/…`; docs/api-contract.md §12.1).
 - Consumers are idempotent through `processed_messages(service, message_key)`.
 
 | Topic | Publisher | Consumers (subscription) | Payload |
@@ -297,13 +298,14 @@ chunk of the day is cleaned (ADR-015).
 
 The OWNER role only (the agent gets 403), as in §3.1.
 
-**GraphQL changes** (additive, except the `triggerProcessing` semantics):
+**GraphQL changes** (additive, except the `triggerProcessing` semantics and a nullable `KhataEntry.customer`):
 - `triggerProcessing` returns the run at once with `state: RUNNING`.
-- `processingStatus(shopId, date)` returns `stage` (`UPLOADED | TRANSCRIBING | CLEANING | ANALYSING | STORING | DONE | FAILED_WAITING`) and the counts per stage.
-- `KhataEntry` gains:
+- `processingStatus(shopId, date)` returns `stage` (`UPLOADED | TRANSCRIBING | CLEANING | ANALYSING | STORING | DONE | FAILED_WAITING`) and the counts per stage (`stageCounts`).
+- `KhataEntry` gains `spokenName` and:
   - `reviewReasons: [ReviewReason!]!` (`UNCLEAR_AMOUNT | SAME_NAME | LOW_CONFIDENCE | MISSING_CONFIRMING_LINE`);
   - `candidates: [CustomerCandidate!]` (`customer, balance, reason`);
   - `evidence { sessionId lineIds words startSec endSec audioUrl }`, where `audioUrl` is a signed GET valid 10 min, own shop only.
+- `KhataEntry.customer` becomes nullable: it is empty while a `SAME_NAME` question is open (decided in P15; the clients adapt in P21).
 - `Session.lines: [TranscriptLine!]!` (`id, speaker, role, text, label: BUSINESS|NOT_BUSINESS|NOT_SURE, redacted, labeler`).
 - New queries: `customers(shopId)`, `heatmap(shopId, from, to)` (`dayOfWeek, hour, item, requests, refused`) and `dailySummaries(shopId, from, to)`.
 - New mutations: `approveAllClear(shopId): Int!`, `selectCustomer(entryId, customerId)`, `addCustomer(shopId, name, label)` and `addCustomerLabel(customerId, label)`.
@@ -771,7 +773,7 @@ monolith and the GKE services therefore run the same evidence, matching and prom
 
 ### P15 — Contract v4, database schema and shared packages
 
-**Status: ⏳ Not started.**
+**Status: ✅ Done (6 Dec 2026)** — events, Pub/Sub, Cloud Storage (V4 signing matches 18 Google conformance vectors), Decisions API client and fake, Cloud SQL schema with forced RLS and per-service roles, per-service config, v4 contract (18 schemas, 40 examples), local v4 stack. The full backend race suite and the integration suite (Postgres 16, Pub/Sub emulator, fake-gcs-server) pass. **Open: your review of the v4 contract**, which freezes it. Not committed. Hand-off: [p15-dev.md](p15-dev.md).
 
 **Lane A · Depends on:** P11 (done) · **Blocks:** P16–P21 · **Effort:** about 6 agent-hours · **Branch:** `p15-contract-v4`
 

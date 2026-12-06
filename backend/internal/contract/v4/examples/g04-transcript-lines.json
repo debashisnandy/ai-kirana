@@ -1,0 +1,56 @@
+{
+  "name": "g04-transcript-lines",
+  "kind": "graphql",
+  "operation": "transcripts",
+  "readOnly": true,
+  "description": "Each line with its Decisions API label; NOT_BUSINESS lines are replaced and their audio deleted.",
+  "consumers": [
+    "frontend",
+    "mobile"
+  ],
+  "request": {
+    "query": "query($shopId: ID!, $date: Date!) { transcripts(shopId: $shopId, date: $date) { id lines { id speaker role text label redacted labeler } } }",
+    "variables": {
+      "shopId": "shop-demo01",
+      "date": "2026-12-05"
+    }
+  },
+  "response": {
+    "data": {
+      "transcripts": [
+        {
+          "id": "ses-20261205",
+          "lines": [
+            {
+              "id": "L0004",
+              "speaker": "B",
+              "role": "customer",
+              "text": "[personal, removed]",
+              "label": "NOT_BUSINESS",
+              "redacted": true,
+              "labeler": "decisions"
+            },
+            {
+              "id": "L0005",
+              "speaker": "A",
+              "role": "shopkeeper",
+              "text": "ভালো আছি কাকা",
+              "label": "NOT_SURE",
+              "redacted": false,
+              "labeler": "decisions"
+            },
+            {
+              "id": "L0006",
+              "speaker": "A",
+              "role": "shopkeeper",
+              "text": "শ্যামবাবু বলেছে 300 টাকা দুদিন পর দেবে",
+              "label": "BUSINESS",
+              "redacted": false,
+              "labeler": "decisions"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

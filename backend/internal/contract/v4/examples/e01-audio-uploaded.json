@@ -1,0 +1,22 @@
+{
+  "name": "e01-audio-uploaded",
+  "kind": "event",
+  "topic": "audio.uploaded",
+  "description": "Gateway → voice-service after /complete.",
+  "consumers": [
+    "api-gateway",
+    "voice-service"
+  ],
+  "message": {
+    "schema_version": 1,
+    "message_id": "m-e01",
+    "shop_id": "shop-demo01",
+    "occurred_at": "2026-12-06T10:00:00Z",
+    "chunk_id": "ch-0001",
+    "device_id": "dev-01",
+    "object": "audio/raw/shop-demo01/2026-12-05/ch-0001.mp3",
+    "codec": "audio/mpeg",
+    "started_at": "2026-12-05T04:40:00Z",
+    "shop_date": "2026-12-05"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "i02-approve-all-clear",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/decisions/approve-all-clear",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "api-gateway → record-service. Approves every PENDING entry without a review reason; flagged ones stay.",
+  "consumers": [
+    "api-gateway",
+    "record-service"
+  ],
+  "requestSchema": "internal/decision.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "actor": {
+      "userId": "usr-owner01",
+      "role": "OWNER"
+    }
+  },
+  "responseSchema": "internal/decision.response.json",
+  "response": {
+    "ok": true,
+    "affected": 7,
+    "auditId": 102
+  }
+}

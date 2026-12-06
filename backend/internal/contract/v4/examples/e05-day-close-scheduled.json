@@ -1,0 +1,16 @@
+{
+  "name": "e05-day-close-scheduled",
+  "kind": "event",
+  "topic": "day.close",
+  "description": "Cloud Scheduler at 00:05 IST: close yesterday for every shop.",
+  "consumers": [
+    "record-service"
+  ],
+  "message": {
+    "schema_version": 1,
+    "message_id": "m-e05",
+    "shop_id": "*",
+    "occurred_at": "2026-12-06T10:00:00Z",
+    "kind": "scheduled"
+  }
+}

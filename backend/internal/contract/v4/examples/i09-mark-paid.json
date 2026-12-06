@@ -1,0 +1,32 @@
+{
+  "name": "i09-mark-paid",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/decisions/mark-paid",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "api-gateway → record-service. markKhataPaid (partial).",
+  "consumers": [
+    "api-gateway",
+    "record-service"
+  ],
+  "requestSchema": "internal/decision.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "actor": {
+      "userId": "usr-owner01",
+      "role": "OWNER"
+    },
+    "recordId": "kh-ramesh-500",
+    "amountPaise": 20000
+  },
+  "responseSchema": "internal/decision.response.json",
+  "response": {
+    "ok": true,
+    "affected": 1,
+    "auditId": 109
+  }
+}

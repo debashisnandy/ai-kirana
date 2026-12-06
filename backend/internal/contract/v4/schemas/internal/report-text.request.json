@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "shopId",
+    "period",
+    "periodStart",
+    "language",
+    "numbers"
+  ],
+  "properties": {
+    "shopId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "period": {
+      "enum": [
+        "DAY",
+        "WEEK",
+        "MONTH"
+      ]
+    },
+    "periodStart": {
+      "type": "string",
+      "format": "date"
+    },
+    "language": {
+      "type": "string"
+    },
+    "numbers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "integer",
+          "string"
+        ]
+      }
+    }
+  },
+  "description": "Numbers are computed by record-service (ADR-025); Gemini writes text only.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "report-text.request"
+}

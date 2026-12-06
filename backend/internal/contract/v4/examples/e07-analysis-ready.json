@@ -1,0 +1,22 @@
+{
+  "name": "e07-analysis-ready",
+  "kind": "event",
+  "topic": "analysis.ready",
+  "description": "analysis-service → record-service: proposals to check and store in one transaction.",
+  "consumers": [
+    "analysis-service",
+    "record-service"
+  ],
+  "message": {
+    "schema_version": 1,
+    "message_id": "m-e07",
+    "shop_id": "shop-demo01",
+    "occurred_at": "2026-12-06T10:00:00Z",
+    "date": "2026-12-05",
+    "run_id": "run-0001",
+    "analysis_object": "analysis/shop-demo01/2026-12-05/run-0001.json",
+    "models": {
+      "text": "gemini-3.5-flash"
+    }
+  }
+}

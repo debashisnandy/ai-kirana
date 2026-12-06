@@ -1,0 +1,30 @@
+{
+  "name": "g10-add-customer",
+  "kind": "graphql",
+  "operation": "addCustomer",
+  "readOnly": false,
+  "description": "Owner adds a customer.",
+  "consumers": [
+    "frontend",
+    "mobile"
+  ],
+  "request": {
+    "query": "mutation($shopId: ID!, $name: String!, $label: String) { addCustomer(shopId: $shopId, name: $name, label: $label) { id name labels } }",
+    "variables": {
+      "shopId": "shop-demo01",
+      "name": "শ্যাম",
+      "label": "Doodhwala"
+    }
+  },
+  "response": {
+    "data": {
+      "addCustomer": {
+        "id": "cus-shyam-milk",
+        "name": "শ্যাম",
+        "labels": [
+          "Doodhwala"
+        ]
+      }
+    }
+  }
+}

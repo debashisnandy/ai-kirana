@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "uploadId",
+    "url",
+    "method",
+    "headers",
+    "expiresAt"
+  ],
+  "properties": {
+    "uploadId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https?://[^ ]+X-Goog-Signature=[0-9a-f]+"
+    },
+    "method": {
+      "const": "PUT"
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Content-Type",
+        "x-goog-content-length-range"
+      ],
+      "properties": {
+        "Content-Type": {
+          "type": "string"
+        },
+        "x-goog-content-length-range": {
+          "type": "string",
+          "pattern": "^\\d+,\\d+$"
+        }
+      }
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "create-upload.response"
+}

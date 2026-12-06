@@ -1,0 +1,28 @@
+{
+  "name": "g11-add-customer-label",
+  "kind": "graphql",
+  "operation": "addCustomerLabel",
+  "readOnly": false,
+  "description": "Adds an alternative name.",
+  "consumers": [
+    "frontend",
+    "mobile"
+  ],
+  "request": {
+    "query": "mutation($customerId: ID!, $label: String!) { addCustomerLabel(customerId: $customerId, label: $label) { id labels } }",
+    "variables": {
+      "customerId": "cus-shyam-b4",
+      "label": "Building 4"
+    }
+  },
+  "response": {
+    "data": {
+      "addCustomerLabel": {
+        "id": "cus-shyam-b4",
+        "labels": [
+          "Building 4"
+        ]
+      }
+    }
+  }
+}

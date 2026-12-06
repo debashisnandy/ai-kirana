@@ -1,0 +1,20 @@
+{
+  "name": "e03-transcript-cleaned",
+  "kind": "event",
+  "topic": "transcript.cleaned",
+  "description": "transcript-service → record-service after labels and redaction.",
+  "consumers": [
+    "transcript-service",
+    "record-service"
+  ],
+  "message": {
+    "schema_version": 1,
+    "message_id": "m-e03",
+    "shop_id": "shop-demo01",
+    "occurred_at": "2026-12-06T10:00:00Z",
+    "chunk_id": "ch-0001",
+    "clean_object": "transcripts/clean/shop-demo01/2026-12-05/ch-0001.json",
+    "redacted_lines": 1,
+    "labeler": "decisions"
+  }
+}

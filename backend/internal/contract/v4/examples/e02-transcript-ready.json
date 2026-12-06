@@ -1,0 +1,22 @@
+{
+  "name": "e02-transcript-ready",
+  "kind": "event",
+  "topic": "transcript.ready",
+  "description": "voice-service → transcript-service and record-service. line_count 0 means no speech (no Gemini call).",
+  "consumers": [
+    "voice-service",
+    "transcript-service",
+    "record-service"
+  ],
+  "message": {
+    "schema_version": 1,
+    "message_id": "m-e02",
+    "shop_id": "shop-demo01",
+    "occurred_at": "2026-12-06T10:00:00Z",
+    "chunk_id": "ch-0001",
+    "session_id": "ses-20261205",
+    "raw_object": "transcripts/raw/shop-demo01/2026-12-05/ch-0001.json",
+    "line_count": 9,
+    "language": "hi-IN"
+  }
+}

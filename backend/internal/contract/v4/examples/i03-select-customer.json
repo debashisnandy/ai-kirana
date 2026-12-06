@@ -1,0 +1,32 @@
+{
+  "name": "i03-select-customer",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/decisions/select-customer",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "api-gateway → record-service. Answers \"Which Shyam?\": clears SAME_NAME and sets the customer.",
+  "consumers": [
+    "api-gateway",
+    "record-service"
+  ],
+  "requestSchema": "internal/decision.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "actor": {
+      "userId": "usr-owner01",
+      "role": "OWNER"
+    },
+    "recordId": "kh-shyam-300",
+    "customerId": "cus-shyam-b4"
+  },
+  "responseSchema": "internal/decision.response.json",
+  "response": {
+    "ok": true,
+    "affected": 1,
+    "auditId": 103
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "e04-day-close-owner",
+  "kind": "event",
+  "topic": "day.close",
+  "description": "Process now: the gateway asks record-service to close one shop day.",
+  "consumers": [
+    "api-gateway",
+    "record-service"
+  ],
+  "message": {
+    "schema_version": 1,
+    "message_id": "m-e04",
+    "shop_id": "shop-demo01",
+    "occurred_at": "2026-12-06T10:00:00Z",
+    "kind": "owner",
+    "date": "2026-12-05",
+    "run_id": "run-0001"
+  }
+}

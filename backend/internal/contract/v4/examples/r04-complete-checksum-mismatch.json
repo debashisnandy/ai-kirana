@@ -1,0 +1,23 @@
+{
+  "name": "r04-complete-checksum-mismatch",
+  "kind": "rest",
+  "method": "POST",
+  "path": "/v1/uploads/upl-0001/complete",
+  "headers": {
+    "Authorization": "Bearer {{ownerToken}}"
+  },
+  "status": 409,
+  "description": "The object's SHA-256 differs; the object is deleted and the client uploads again.",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "scripts"
+  ],
+  "responseSchema": "rest/error.response.json",
+  "response": {
+    "error": {
+      "code": "CHECKSUM_MISMATCH",
+      "message": "stored bytes do not match the checksum"
+    }
+  }
+}

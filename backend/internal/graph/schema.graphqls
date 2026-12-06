@@ -13,20 +13,30 @@ enum DemandStatus { OPEN FULFILLED DISMISSED }
 type Shop { id: ID! name: String! ownerName: String! preferredLanguage: String! timezone: String! createdAt: DateTime! devices: [Device!]! }
 type Device { id: ID! shopId: ID! label: String! lastSeenAt: DateTime chunkCount: Int! }
 type AudioChunk { id: ID! deviceId: ID! shopId: ID! chunkSeq: Int! startedAt: DateTime! durationSec: Float! sampleRate: Int! codec: String! checksum: String! status: ChunkStatus! createdAt: DateTime! }
-type Session { id: ID! shopId: ID! deviceId: ID date: Date! startedAt: DateTime audioChunkIds: [ID!]! transcript: String language: String status: SessionStatus! excerptAudioPath: String }
-type Customer { id: ID! shopId: ID! name: String! phone: String totalDue: Float! }
+type Session { id: ID! shopId: ID! deviceId: ID date: Date! startedAt: DateTime audioChunkIds: [ID!]! transcript: String language: String status: SessionStatus! excerptAudioPath: String lines: [TranscriptLine!]! }
+type Customer { id: ID! shopId: ID! name: String! phone: String totalDue: Float! labels: [String!]! }
 type KhataItem { name: String! quantity: String unitPrice: Float }
-type KhataEntry { id: ID! shopId: ID! customer: Customer! sessionId: ID! items: [KhataItem!]! amount: Float type: KhataEntryType! dueHint: String excerpt: String! confidence: Float! needsReview: Boolean! confirmed: Boolean! paidAmount: Float createdAt: DateTime! }
+type KhataEntry { id: ID! shopId: ID! customer: Customer spokenName: String! reviewReasons: [ReviewReason!]! candidates: [CustomerCandidate!]! evidence: Evidence sessionId: ID! items: [KhataItem!]! amount: Float type: KhataEntryType! dueHint: String excerpt: String! confidence: Float! needsReview: Boolean! confirmed: Boolean! paidAmount: Float createdAt: DateTime! }
 type DemandSignal { id: ID! shopId: ID! itemName: String! count: Int! status: DemandStatus! excerpt: String! confidence: Float! needsReview: Boolean! firstSeenAt: DateTime! lastSeenAt: DateTime! sessionId: ID! }
 type FeedbackEntry { id: ID! shopId: ID! category: FeedbackCategory! sentiment: Sentiment! text: String! excerpt: String! confidence: Float! needsReview: Boolean! sessionId: ID! createdAt: DateTime! }
 type ScoreFactor { key: String! label: String! weight: Float! value: Float! }
 type Report { id: ID! shopId: ID! period: Period! periodStart: Date! periodEnd: Date! payload: JSON! improvementScore: Float! scoreBreakdown: [ScoreFactor!]! generatedAt: DateTime! }
 type Dashboard { shopId: ID! date: Date! totalKhataGivenToday: Float! totalRecoveredToday: Float! openDuesCount: Int! topDemand: [DemandSignal!]! latestFeedback: [FeedbackEntry!]! needsReviewCount: Int! improvementScore: Float lastJob: JobStatus }
 type CustomerDue { customer: Customer! totalDue: Float! lastEntryAt: DateTime entryCount: Int! }
-type JobStatus { id: ID! shopId: ID! date: Date! state: JobState! stage: String processedChunks: Int! totalChunks: Int! message: String startedAt: DateTime finishedAt: DateTime }
+type JobStatus { id: ID! shopId: ID! date: Date! state: JobState! stage: String processedChunks: Int! totalChunks: Int! message: String startedAt: DateTime finishedAt: DateTime stageCounts: [StageCount!]! }
 type ChatMessage { id: ID! shopId: ID! role: String! content: String! language: String citedSessionIds: [ID!]! createdAt: DateTime! }
 type AuthPayload { token: String! shop: Shop! expiresAt: DateTime! }
 enum Role { OWNER AGENT }
+# ---- v4 (GKE track, execution-plan §3.8; frozen in P15) ----
+enum ReviewReason { UNCLEAR_AMOUNT SAME_NAME LOW_CONFIDENCE MISSING_CONFIRMING_LINE }
+enum LineLabel { BUSINESS NOT_BUSINESS NOT_SURE }
+enum ProcessingStage { UPLOADED TRANSCRIBING CLEANING ANALYSING STORING DONE FAILED_WAITING }
+type StageCount { stage: ProcessingStage! count: Int! }
+type CustomerCandidate { customer: Customer! balance: Float! reason: String! }
+type Evidence { sessionId: ID! lineIds: [ID!]! words: String! startSec: Float endSec: Float audioUrl: String }
+type TranscriptLine { id: ID! speaker: String! role: String! text: String! label: LineLabel! redacted: Boolean! labeler: String! }
+type HeatmapCell { dayOfWeek: Int! hour: Int! item: String! requests: Int! refused: Int! }
+type DailySummary { date: Date! language: String! summaryText: String! modelVersion: String! }
 type User { id: ID! email: String! shopId: ID! role: Role! }
 enum GoogleSignInStatus { SIGNED_IN NEEDS_REGISTRATION }
 type GoogleSignInResult { status: GoogleSignInStatus! auth: AuthPayload email: String! displayName: String }
@@ -50,6 +60,9 @@ type Query {
   improvementScore(shopId: ID!, period: Period!, date: Date!): Report
   processingStatus(shopId: ID!, date: Date!): JobStatus
   chatHistory(shopId: ID!, limit: Int): [ChatMessage!]!
+  customers(shopId: ID!): [Customer!]!
+  heatmap(shopId: ID!, from: Date!, to: Date!): [HeatmapCell!]!
+  dailySummaries(shopId: ID!, from: Date!, to: Date!): [DailySummary!]!
 }
 input UpdateShopInput { name: String ownerName: String preferredLanguage: String timezone: String }
 type Mutation {
@@ -68,4 +81,8 @@ type Mutation {
   sendChatMessage(shopId: ID!, message: String!): ChatMessage!
   updateShopSettings(shopId: ID!, input: UpdateShopInput!): Shop!
   deleteSession(id: ID!): Boolean!
+  approveAllClear(shopId: ID!): Int!
+  selectCustomer(entryId: ID!, customerId: ID!): KhataEntry!
+  addCustomer(shopId: ID!, name: String!, label: String): Customer!
+  addCustomerLabel(customerId: ID!, label: String!): Customer!
 }

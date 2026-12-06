@@ -1,0 +1,33 @@
+{
+  "name": "g06-heatmap",
+  "kind": "graphql",
+  "operation": "heatmap",
+  "readOnly": true,
+  "description": "Busy hours and unmet demand, shop time zone.",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "agent"
+  ],
+  "request": {
+    "query": "query($shopId: ID!, $from: Date!, $to: Date!) { heatmap(shopId: $shopId, from: $from, to: $to) { dayOfWeek hour item requests refused } }",
+    "variables": {
+      "shopId": "shop-demo01",
+      "from": "2026-11-30",
+      "to": "2026-12-06"
+    }
+  },
+  "response": {
+    "data": {
+      "heatmap": [
+        {
+          "dayOfWeek": 1,
+          "hour": 18,
+          "item": "pepsodent",
+          "requests": 1,
+          "refused": 1
+        }
+      ]
+    }
+  }
+}

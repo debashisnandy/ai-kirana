@@ -6,6 +6,11 @@
 #   docker compose --profile test run --rm agent-test
 #   docker compose --profile test run --rm tf-check
 #
+# GKE track (execution-plan v4, P15): the dependencies of the new services, no Google Cloud needed.
+#   docker compose --profile v4 up -d             # adds postgres, pubsub emulator, fake-gcs to the default stack
+#                                                 # (fake-gemini also answers the Decisions API)
+#   docker compose --profile test run --rm backend-integration   # go test -tags=integration against them
+#
 # There is no default account (execution-plan v3 §3.2). Sign up a local owner through the
 # Firebase Auth emulator with `scripts/dev-signup.sh <email> "<shop name>"`. The agent's
 # service account comes from backend/.env (AGENT_EMAIL, AGENT_PASSWORD, AGENT_SHOP_ID; copy
@@ -24,6 +29,7 @@ services:
     environment:
       FAKE_GEMINI_PORT: "8090"
       FAKE_GEMINI_REQUIRE_TOKEN: local-fake-token
+    # Also serves POST /v1beta/decisions (fixed Decisions API answers) for the v4 services.
     restart: unless-stopped
 
   # Firebase Auth emulator: stands in for Identity Platform (Google sign-in) locally.
@@ -94,6 +100,41 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  # ---- GKE track dependencies (profile: v4; also started by backend-integration) ----
+  # Cloud SQL stand-in. The password is for this local container only; Cloud SQL uses IAM auth.
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["v4", "test"]
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: galla
+      POSTGRES_PASSWORD: local-only-not-a-secret
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    profiles: ["v4", "test"]
+    command: ["gcloud", "beta", "emulators", "pubsub", "start", "--host-port=0.0.0.0:8085", "--project=local-demo"]
+    ports:
+      - "127.0.0.1:8085:8085"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8085/"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  gcs:
+    image: fsouza/fake-gcs-server:1.52
+    profiles: ["v4", "test"]
+    command: ["-scheme", "http", "-port", "4443", "-backend", "memory", "-public-host", "gcs:4443"]
+    ports:
+      - "127.0.0.1:4443:4443"
+
   # ---- test harness (profile: test) ----
   backend-test:
     build:
@@ -109,6 +150,25 @@ services:
       - ./agent/.env.example:/repo/agent/.env.example:ro
       - ./mobile/.env.example:/repo/mobile/.env.example:ro
     command: ["go", "test", "./...", "-count=1", "-race", "-cover"]
+
+  # GKE track integration tests (P15+): real Postgres 16, Pub/Sub emulator, fake-gcs-server.
+  backend-integration:
+    build:
+      context: ./backend
+      target: test
+    profiles: ["test"]
+    environment:
+      GALLA_TEST_DATABASE_URL: postgres://postgres:local-only-not-a-secret@postgres:5432/galla?sslmode=disable
+      PUBSUB_EMULATOR_HOST: pubsub:8085
+      STORAGE_ENDPOINT: http://gcs:4443
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pubsub:
+        condition: service_healthy
+      gcs:
+        condition: service_started
+    command: ["go", "test", "-tags=integration", "-run", "Integration", "-count=1", "-p", "1", "./..."]
 
   frontend-test:
     build:

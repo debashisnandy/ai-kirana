@@ -1,0 +1,22 @@
+{
+  "name": "e06-day-ready",
+  "kind": "event",
+  "topic": "day.ready",
+  "description": "record-service → analysis-service once every chunk of the day is cleaned (in recording order).",
+  "consumers": [
+    "record-service",
+    "analysis-service"
+  ],
+  "message": {
+    "schema_version": 1,
+    "message_id": "m-e06",
+    "shop_id": "shop-demo01",
+    "occurred_at": "2026-12-06T10:00:00Z",
+    "date": "2026-12-05",
+    "run_id": "run-0001",
+    "clean_objects": [
+      "transcripts/clean/shop-demo01/2026-12-05/ch-0001.json",
+      "transcripts/clean/shop-demo01/2026-12-05/ch-0002.json"
+    ]
+  }
+}

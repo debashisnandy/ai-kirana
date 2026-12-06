@@ -1,0 +1,44 @@
+{
+  "name": "g02-processing-status",
+  "kind": "graphql",
+  "operation": "processingStatus",
+  "readOnly": true,
+  "description": "Stages: UPLOADED → TRANSCRIBING → CLEANING → ANALYSING → STORING → DONE (or FAILED_WAITING).",
+  "consumers": [
+    "frontend",
+    "mobile",
+    "agent"
+  ],
+  "request": {
+    "query": "query($shopId: ID!, $date: Date!) { processingStatus(shopId: $shopId, date: $date) { id state stage processedChunks totalChunks stageCounts { stage count } } }",
+    "variables": {
+      "shopId": "shop-demo01",
+      "date": "2026-12-05"
+    }
+  },
+  "response": {
+    "data": {
+      "processingStatus": {
+        "id": "run-0001",
+        "state": "RUNNING",
+        "stage": "CLEANING",
+        "processedChunks": 1,
+        "totalChunks": 2,
+        "stageCounts": [
+          {
+            "stage": "TRANSCRIBING",
+            "count": 0
+          },
+          {
+            "stage": "CLEANING",
+            "count": 1
+          },
+          {
+            "stage": "ANALYSING",
+            "count": 0
+          }
+        ]
+      }
+    }
+  }
+}

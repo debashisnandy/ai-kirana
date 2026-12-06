@@ -1,0 +1,27 @@
+{
+  "name": "g12-agent-mutation-forbidden",
+  "kind": "graphql",
+  "operation": "approveAllClear",
+  "readOnly": false,
+  "description": "The agent token gets FORBIDDEN on every v4 mutation.",
+  "consumers": [
+    "agent"
+  ],
+  "request": {
+    "query": "mutation($shopId: ID!) { approveAllClear(shopId: $shopId) }",
+    "variables": {
+      "shopId": "shop-demo01"
+    }
+  },
+  "response": {
+    "data": null,
+    "errors": [
+      {
+        "message": "forbidden",
+        "extensions": {
+          "code": "FORBIDDEN"
+        }
+      }
+    ]
+  }
+}

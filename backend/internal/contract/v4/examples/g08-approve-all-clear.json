@@ -1,0 +1,22 @@
+{
+  "name": "g08-approve-all-clear",
+  "kind": "graphql",
+  "operation": "approveAllClear",
+  "readOnly": false,
+  "description": "Approves every pending entry without a review reason; returns how many.",
+  "consumers": [
+    "frontend",
+    "mobile"
+  ],
+  "request": {
+    "query": "mutation($shopId: ID!) { approveAllClear(shopId: $shopId) }",
+    "variables": {
+      "shopId": "shop-demo01"
+    }
+  },
+  "response": {
+    "data": {
+      "approveAllClear": 7
+    }
+  }
+}

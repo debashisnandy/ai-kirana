@@ -1,0 +1,32 @@
+{
+  "name": "i06-add-customer-label",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/decisions/add-customer-label",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "api-gateway → record-service. Adds an alternative name used by matching (ADR-019).",
+  "consumers": [
+    "api-gateway",
+    "record-service"
+  ],
+  "requestSchema": "internal/decision.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "actor": {
+      "userId": "usr-owner01",
+      "role": "OWNER"
+    },
+    "customerId": "cus-shyam-b4",
+    "label": "Doodhwala"
+  },
+  "responseSchema": "internal/decision.response.json",
+  "response": {
+    "ok": true,
+    "affected": 1,
+    "auditId": 106
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "i07-reject",
+  "kind": "internal",
+  "method": "POST",
+  "path": "/internal/v1/decisions/reject",
+  "headers": {
+    "X-Internal-Token": "{{internalToken}}",
+    "Content-Type": "application/json"
+  },
+  "status": 200,
+  "description": "api-gateway → record-service. dismissExtraction.",
+  "consumers": [
+    "api-gateway",
+    "record-service"
+  ],
+  "requestSchema": "internal/decision.request.json",
+  "request": {
+    "shopId": "shop-demo01",
+    "actor": {
+      "userId": "usr-owner01",
+      "role": "OWNER"
+    },
+    "recordId": "fb-0003",
+    "kind": "FEEDBACK"
+  },
+  "responseSchema": "internal/decision.response.json",
+  "response": {
+    "ok": true,
+    "affected": 1,
+    "auditId": 107
+  }
+}
