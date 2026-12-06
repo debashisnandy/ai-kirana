@@ -76,8 +76,8 @@ profiles:
           command: ["sh", "-c"]
           args:
             - >-
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api-staging.203.0.113.20.sslip.io/health &&
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app-staging.203.0.113.20.sslip.io/
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api-staging.136.68.87.10.sslip.io/health &&
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app-staging.136.68.87.10.sslip.io/
   - name: prod
     manifests:
       kustomize:
@@ -90,5 +90,5 @@ profiles:
           command: ["sh", "-c"]
           args:
             - >-
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api.203.0.113.10.sslip.io/health &&
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app.203.0.113.10.sslip.io/
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api.136.81.130.241.sslip.io/health &&
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app.136.81.130.241.sslip.io/
