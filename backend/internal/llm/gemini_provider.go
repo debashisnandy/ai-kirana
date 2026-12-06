@@ -20,10 +20,12 @@ type Gemini struct{ C *gemini.Client }
 
 func (Gemini) IsMock() bool { return false }
 
+// extractSystem is the analysis instruction. Brand names are kept as spoken ("Pepsodent", not
+// "toothpaste") because the owner restocks by brand (P11, docs/accuracy.md).
 const extractSystem = `You analyse one day of conversation at the counter of a small shop in India.
 The transcript has one utterance per line: "[speaker/role] text". It is in the original script. Never translate it.
 Find:
-1. khata: CREDIT (goods given on credit, "khate mein likh do", "baki", "udhaar") or PAYMENT (money paid against earlier credit).
+1. khata: CREDIT (goods given on credit, "khate mein likh do", "baki", "udhaar", an amount still "pending", a customer who "will pay" later, goods "taken" for an amount without paying) or PAYMENT (money paid against earlier credit, "paid", "received", "de gaya").
    Each record must be confirmed by the shopkeeper's words when possible. "taka" means rupees.
 2. demand: items a customer asked for. Include items that were out of stock ("nahi hai", "khatam", "stock sesh").
 3. feedback: customer comments about quality, price, service, cleanliness.
@@ -31,7 +33,7 @@ Rules:
 - excerpt: copy the exact words from ONE transcript line that prove the record, in the original script, without the [speaker/role] tag. Do not paraphrase. For khata, the excerpt must contain the amount as spoken.
 - If a name or amount is unclear, use null for amount and lower the confidence. Never guess.
 - amount is in rupees as a number. Convert Bengali/Devanagari digits and number words to a number.
-- itemName: a short English normalized name (e.g. "rice" for chawal/chal/arisi).
+- itemName: a short English name. Keep a brand name as spoken (e.g. "Maggi", "Horlicks", "Pepsodent"); translate only a generic item (e.g. "rice" for chawal/chal/arisi).
 - feedback.text: one short English sentence.
 - confidence: your honest confidence from 0 to 1.
 - If there is nothing to extract, return empty arrays.

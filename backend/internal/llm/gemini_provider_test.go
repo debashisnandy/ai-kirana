@@ -234,3 +234,43 @@ func TestNew_PicksProvider(t *testing.T) {
 		t.Fatal("provider selection wrong")
 	}
 }
+
+// P11: the model turned brands into generic names ("Pepsodent" → "toothpaste", "Maggi" →
+// "instant noodles"). The instruction must keep a brand name as spoken.
+func TestGemini_ExtractKeepsBrandNames(t *testing.T) {
+	g, d := provider(`{"khata":[],"demand":[],"feedback":[]}`)
+	if _, err := g.Extract(context.Background(), transcript, "hi-IN"); err != nil {
+		t.Fatal(err)
+	}
+	si, _ := d.bodies[0]["systemInstruction"].(map[string]any)
+	parts, _ := si["parts"].([]any)
+	if len(parts) == 0 {
+		t.Fatalf("request has no systemInstruction: %v", d.bodies[0])
+	}
+	sys, _ := parts[0].(map[string]any)["text"].(string)
+	for _, want := range []string{"Keep a brand name as spoken", "Pepsodent", "Maggi", `"rice" for chawal`} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("extraction instruction lacks %q", want)
+		}
+	}
+}
+
+// P11: real clips said an amount was "pending", that a customer "will pay" later, or that goods
+// were "taken" for an amount; the model skipped those credits. The instruction names the cues.
+func TestGemini_ExtractNamesCreditCues(t *testing.T) {
+	g, d := provider(`{"khata":[],"demand":[],"feedback":[]}`)
+	if _, err := g.Extract(context.Background(), transcript, "hi-IN"); err != nil {
+		t.Fatal(err)
+	}
+	si, _ := d.bodies[0]["systemInstruction"].(map[string]any)
+	parts, _ := si["parts"].([]any)
+	if len(parts) == 0 {
+		t.Fatalf("request has no systemInstruction: %v", d.bodies[0])
+	}
+	sys, _ := parts[0].(map[string]any)["text"].(string)
+	for _, want := range []string{`"pending"`, `"will pay" later`, `"taken" for an amount`, `"khate mein likh do"`, "PAYMENT"} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("extraction instruction lacks credit cue %q", want)
+		}
+	}
+}
