@@ -13,5 +13,8 @@ spec:
     app.kubernetes.io/name: record-service
   ports:
     - name: http
-      port: 80
+      # 8080: the callers' default URL (internal/config RECORD_SERVICE_URL / ANALYSIS_SERVICE_URL,
+      # http://<service>:8080). Port 80 here left transcript mask terms, owner decisions and chat
+      # unreachable (P22 staging: real clips stuck at CLEANING).
+      port: 8080
       targetPort: http

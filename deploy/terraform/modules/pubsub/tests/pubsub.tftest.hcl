@@ -25,8 +25,8 @@ run "every_subscription_dead_letters_after_five_attempts" {
     error_message = "6 topics, 7 consumer subscriptions"
   }
   assert {
-    condition     = alltrue([for k, s in google_pubsub_subscription.this : s.dead_letter_policy[0].max_delivery_attempts == 5 && s.dead_letter_policy[0].dead_letter_topic == google_pubsub_topic.dlq[k].id])
-    error_message = "every subscription dead-letters to dlq.<subscription> after 5 attempts"
+    condition     = alltrue([for k, s in google_pubsub_subscription.this : s.dead_letter_policy[0].max_delivery_attempts == (k == "record-day" ? 12 : 5) && s.dead_letter_policy[0].dead_letter_topic == google_pubsub_topic.dlq[k].id])
+    error_message = "every subscription dead-letters to dlq.<subscription> after 5 attempts; record-day (held up to 30 min by record-service) after 12"
   }
   assert {
     condition     = alltrue([for s in google_pubsub_subscription.this : s.retry_policy[0].minimum_backoff == "10s" && s.retry_policy[0].maximum_backoff == "600s"])

@@ -14,7 +14,9 @@ metadata:
 spec:
   scaleTargetRef:
     name: voice-service
-  minReplicaCount: 0
+  # One warm pod: scaling from zero waits on the Pub/Sub backlog metric in Cloud Monitoring,
+  # which lags minutes per stage (P22 staging smoke: voice +2.5 min, transcript +5 min).
+  minReplicaCount: 1
   maxReplicaCount: 5
   pollingInterval: 15
   cooldownPeriod: 300
@@ -35,7 +37,9 @@ metadata:
 spec:
   scaleTargetRef:
     name: transcript-service
-  minReplicaCount: 0
+  # One warm pod: scaling from zero waits on the Pub/Sub backlog metric in Cloud Monitoring,
+  # which lags minutes per stage (P22 staging smoke: voice +2.5 min, transcript +5 min).
+  minReplicaCount: 1
   maxReplicaCount: 5
   pollingInterval: 15
   cooldownPeriod: 300

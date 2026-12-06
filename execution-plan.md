@@ -70,7 +70,7 @@ is removed. The target layout is in the GKE track introduction (§6, after P10).
 | P19 analysis-service | ✅ Done — `internal/llm/day.go`, `internal/evidence` multi-chunk line qualification, `cmd/analysis-service` (`day.ready` → `analysis.ready`, read-only `galla_analysis`, `/internal/v1/chat`, `/internal/v1/report-text`); Go 1.22 race suite (29/29) + Postgres/Pub/Sub/GCS integration (`i11-chat`, `i12-report-text`, read-only & RLS checks) + distroless build + live 4/4 golden fixtures (v3 & v4) green | [p19-dev.md](p19-dev.md), [first-deploy.md](first-deploy.md) |
 | P20 api-gateway | ✅ Done — `cmd/api-gateway` (Cloud SQL auth/judge/agent/session liveness, `r01`–`r09` signed uploads + legacy `/api/upload/chunk`, v3+v4 GraphQL under `galla_gateway` RLS + explicit `shop_id`, 10-min `evidence.audioUrl`, internal proxies to record/analysis-service, GKE emulator refusal); Go 1.22 race suite (30/30) + Postgres/Pub/Sub/GCS integration + distroless build + independent QA/security verifier **PASS** | [p20-dev.md](p20-dev.md), [first-deploy.md](first-deploy.md) |
 | P21 Clients: dashboard, mobile, agent, scripts | 🟡 Implemented and verified locally. Staging acceptance pending the first P22 rollout. | [p21-dev.md](p21-dev.md), [first-deploy.md](first-deploy.md) |
-| P22 Release on GKE, demo data, judge test cases, Cloud Run retired | 🟡 In progress. Staging is live on GKE: release `rel-9f83128f4fe0-dirty-20261206181639-ready` SUCCEEDED, `/health` is all ok, and `galla-cert` is Active. Staging acceptance (smoke v4, browser, accuracy), U10 promotion, U11 import and retirement are pending. | [p22-dev.md](p22-dev.md), [first-deploy.md](first-deploy.md) |
+| P22 Release on GKE, demo data, judge test cases, Cloud Run retired | 🟡 In progress. **Production is live on `galla-ai.in`** (`rel-r181639-port`, canary 25→50→stable). The U11 judge import is done. Staging smoke v4 is fully green. **Demo data is loaded**: 4 clips DONE, all 8 balances correct. The check flags 6 Gemini extraction differences (see first-deploy.md). Pending: decide whether to reset and reload, the P21 browser pass, the README for judges, and the Cloud Run retirement. | [p22-dev.md](p22-dev.md), [first-deploy.md](first-deploy.md) |
 | P12–P14 | ⏳ Now run on GKE after P22 (§6) | P12 waits for U7 and P22 |
 
 ### 1.3 Facts every phase must know (found 6 Dec)
@@ -1263,7 +1263,25 @@ The clients display all seven contract stages. The P22 release adds server-side 
 - The failed fixed-name `migrate` Job was cleared after saving its logs.
 - `skaffold.yaml` tolerates the gateway's first-rollout back-off until the schema Job finishes (600 s deadline).
 
-Next: staging smoke v4, the P21 browser and signed-upload pass, the 4-clip accuracy regression, then **U10** on this release. Keep release suffixes short: the generated rollout ID has a 63-character limit.
+**7 Dec 2026, continued:**
+- Smoke v4 static checks pass **15/15** on staging. The pipeline smoke exposed a design gap: owner `day.close` is nacked by `record-service` for up to 30 minutes, but `record-day` dead-lettered after 5 attempts (about 3 minutes). The fix, `record-day` `max_delivery_attempts` 5→12 in `modules/pubsub`, is planned at 0 to add, 3 to change (incl. phone no-op), 0 to destroy, and awaits approval.
+- At the operator's request, `voice-service` and `transcript-service` run with `minReplicaCount: 1`.
+- Release `rel-r181639-min1` succeeded on staging and in production (**U10** approved by the operator). The first prod rollout skipped the canary phases, as there was no existing deployment, and was advanced to stable.
+- `record-day` now allows 12 delivery attempts in both environments (applied: 0 added, 3 changed, 0 destroyed).
+- Both certificates became Active at 01:04 IST. **`https://galla-ai.in`, `www`, `m` and `api` serve over HTTPS**, and `make gke-smoke GKE_ENV=prod` is green.
+
+- **U11** import done: 1 shop, 1 user, 1 membership, 2 devices. The judge signs in to `shop-c57d64faaf61` on production, and other shops are FORBIDDEN.
+
+- Staging smoke v4 is fully green after fixing the internal Service ports. `record-service` and `analysis-service` exposed 80 while callers default to `:8080`, which silently broke transcript mask terms, owner decisions and chat. Release `rel-r181639-port` is on staging; prod awaits U10.
+
+- `rel-r181639-port` is live in production. Demo data is loaded into `shop-c57d64faaf61`: 8/8 balances are correct, and 6 extraction differences remain (review reasons, Pepsodent demand, toothpaste and salt feedback).
+
+Next:
+1. Decide whether to reset and reload the demo data.
+2. P21 browser pass.
+3. 4-clip accuracy regression.
+4. Demo load and `--check` ×2.
+5. Cloud Run retirement (U11).
 
 **Lane A · Depends on:** P16–P21 · **Blocks:** P12, P13, P14 · **Effort:** about 8 agent-hours (+ approvals) · **Branch:** `p21-clients`
 

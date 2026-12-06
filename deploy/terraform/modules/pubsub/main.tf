@@ -2,8 +2,12 @@
 # One instance per environment: prefix "" (production) or "stg-" (staging).
 #
 #   * Six topics. Each consumer has its own pull subscription with a dead-letter topic
-#     dlq.<subscription> after 5 delivery attempts, a retry backoff of 10–600 s and 7 days of
-#     retention. The dlq-handler reads every dead-letter topic.
+#     dlq.<subscription> after 5 delivery attempts (record-day: 12, below), a retry backoff of
+#     10–600 s and 7 days of retention. The dlq-handler reads every dead-letter topic.
+#   * record-day carries "Process now" day.close events, which record-service nacks
+#     (ErrDayNotReady) until every chunk of the day is cleaned, for up to 30 minutes (ADR-015).
+#     With 10–600 s backoff, 5 attempts dead-letter it after about 3 minutes and the run never
+#     reaches DONE (P22 staging smoke). 12 attempts span about an hour, beyond the 30-minute cap.
 #   * Messages carry IDs only (internal/events); nothing here can see content.
 #   * The Pub/Sub service agent may publish to the dead-letter topics and acknowledge the source
 #     subscriptions; that is how Pub/Sub moves a message to the DLQ.
@@ -12,15 +16,16 @@
 locals {
   topics = ["audio.uploaded", "transcript.ready", "transcript.cleaned", "day.close", "day.ready", "analysis.ready"]
 
-  # subscription => { topic, consumer, ack deadline }. Names match backend internal/events.
+  # subscription => { topic, consumer, ack deadline, delivery attempts before the DLQ }.
+  # Names match backend internal/events.
   subscriptions = {
-    "voice"                 = { topic = "audio.uploaded", consumer = "voice", ack = 600 }
-    "transcript"            = { topic = "transcript.ready", consumer = "transcript", ack = 120 }
-    "record-status"         = { topic = "transcript.ready", consumer = "record", ack = 120 }
-    "record-status-cleaned" = { topic = "transcript.cleaned", consumer = "record", ack = 120 }
-    "record-day"            = { topic = "day.close", consumer = "record", ack = 120 }
-    "analysis"              = { topic = "day.ready", consumer = "analysis", ack = 600 }
-    "record"                = { topic = "analysis.ready", consumer = "record", ack = 120 }
+    "voice"                 = { topic = "audio.uploaded", consumer = "voice", ack = 600, attempts = 5 }
+    "transcript"            = { topic = "transcript.ready", consumer = "transcript", ack = 120, attempts = 5 }
+    "record-status"         = { topic = "transcript.ready", consumer = "record", ack = 120, attempts = 5 }
+    "record-status-cleaned" = { topic = "transcript.cleaned", consumer = "record", ack = 120, attempts = 5 }
+    "record-day"            = { topic = "day.close", consumer = "record", ack = 120, attempts = 12 }
+    "analysis"              = { topic = "day.ready", consumer = "analysis", ack = 600, attempts = 5 }
+    "record"                = { topic = "analysis.ready", consumer = "record", ack = 120, attempts = 5 }
   }
 
   # topic => consumer keys that publish to it.
@@ -83,7 +88,7 @@ resource "google_pubsub_subscription" "this" {
 
   dead_letter_policy {
     dead_letter_topic     = google_pubsub_topic.dlq[each.key].id
-    max_delivery_attempts = 5
+    max_delivery_attempts = each.value.attempts
   }
 
   expiration_policy {
