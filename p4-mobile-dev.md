@@ -138,3 +138,8 @@
 - Files: mobile/src/design/fonts.ts, mobile/app/_layout.tsx, login.tsx, (shop)/review.tsx, mobile/src/features/review/KhataLine.tsx, mobile/src/lib/storage.ts (+ w7 tests)
 - Docker command + result: targeted PASS 6 suites 31/31; full gate PASS 29 suites 335/335, eslint+tsc exit 0
 - Commit hash: dfcf261
+
+## DONE W3 — Connect recorder → sequencer → queue (guide §4 W3, BUG-B3-7/BUG-B3-4)
+- Files: mobile/src/features/recorder/useRecorderSession.tsx (new: RecorderSession + RecorderSessionProvider + useRecorderSession; one UploadQueue/ChunkSequencer, persist-first enqueue, AppState/login resume, 401→Login, W5 setProcessNowQueue seam), mobile/app/(shop)/record.tsx (real Start/Pause/Resume/Stop, Start disabled shop closed, switch-off stop+finish+drain, Ledger rows per R17 + Retry, fixture via same queue path), mobile/app/_layout.tsx (provider), mobile/src/features/recorder/useRecorderSession.test.ts (9), mobile/app/(shop)/record.w3.test.tsx (5)
+- Docker command + result: targeted `npx jest src/features/recorder/useRecorderSession.test.ts record.w3 --coverage=false` PASS 2 suites 14/14; full gate `docker compose --profile test run --rm mobile-test` PASS 31 suites 349/349, eslint+tsc exit 0 (final clean run; intermittent parallel-load timeouts logged BUG-B5-6 P3, base ad1ab3f verified 335/335); `docker build --target web -t galla-mobile-web ./mobile` PASS
+- Commit hash: 7163fcc

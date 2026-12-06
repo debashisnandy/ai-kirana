@@ -252,3 +252,32 @@ Same totals as the FINAL STATUS block at the top of `p4-mobile-dev.md`:
 | BUG-B3-3 (partial) | P3 | (shop)/_layout processNow | FAILED→error, DONE→success, pending gate done by W56; visual disable remains BUG-B5-5. Partially RESOLVED |
 
 W1/W2 native .d.ts note: host node_modules absent per dev; Docker tsc PASS against installed types in full gate verifies default mappings compile. No P1/P2 found. Parts PASS: W1,W2,W4,W56,W7 (W56 with BUG-B5-5 P3 open).
+
+---
+
+# P4 QA Report — W3 (recorder → sequencer → queue)
+
+| Check | Result |
+|---|---|
+| Targeted `jest useRecorderSession.test + record.w3 --coverage=false` | PASS 2 suites 14/14 (9 session + 5 screen) |
+| Full gate `docker compose --profile test run --rm mobile-test` | PASS 31 suites 349/349, eslint+tsc exit 0 (final clean run; see BUG-B5-6) |
+| Web export `docker build --target web -t galla-mobile-web ./mobile` | PASS |
+| Base comparison (stash W3, full gate at ad1ab3f) | PASS 335/335 — intermittent timeouts below are parallel-load, not a W3 regression |
+
+Cases W3-D1…D6, W3-N1…N3 pass (test-plan.md W3 section). Wiring: one
+UploadQueue + ChunkSequencer in RecorderSessionProvider (app/_layout);
+`setProcessNowQueue(queue)` connects the W5 gate in (shop)/_layout with
+no edit needed there; queue.load()+drain on start, AppState foreground
+and after login (resume); onPaused(401) routes to /login.
+
+## Bugs
+| ID | Sev | Where | Verdict |
+|---|---|---|---|
+| BUG-B3-7 | P3 | record.tsx / deriveDeviceStatus | RESOLVED in 7163fcc — Start disabled while shop off, switch-off stops+finishes+drains, sticker from deriveDeviceStatus(shopOpen, recording, queue.hasPending()) |
+| BUG-B3-4 | P3 | record.tsx fixture | RESOLVED in 7163fcc — fixture writes FIXTURE:hi-credit-suresh to a temp file and runs sequencer→buildChunkMeta→enqueue→drain; two taps seq 0 then 1, fresh UUID per chunk |
+| BUG-B5-6 | P3 | full gate under parallel load (b3-fix.test.tsx:128, review.w7) | Intermittent 5s test-timeout failures (1-2 suites) on 2 of 4 full-gate runs with W3's 31 suites; same class as BUG-B5-3. Both suites PASS targeted (7/7) and the final full-gate run is clean 349/349; base (29 suites) run clean. No assertion changed (R24). OPEN P3: raise per-test timeouts or reduce worker parallelism in a future QA pass if it recurs. |
+| BUG-B5-5 | P3 | (shop)/_layout / AppShell | Still OPEN (unchanged): Process Now logical gate now works end-to-end via the real queue; visual disabled still needs an AppShell prop. |
+
+W3 .d.ts note: host node_modules absent; package-lock versions read
+(expo-file-system 19.0.24, SDK 54), native temp writer feature-detects
+File/Paths then legacy; Docker tsc PASS verifies. No P1/P2 found.

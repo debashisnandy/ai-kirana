@@ -176,3 +176,22 @@ Gate: `docker compose --profile test run --rm mobile-test` (full) + targeted bel
 ## W7 Small bugs
 | W7-D1 | indic 600→700, qty0 shown, null amount unclear, login field error+shop persist, font-fail renders, healthz foreground | as guide W7 |
 | W7-N1 | NaN/non-numeric confidence, no-token restore, fonts loading | 0%+NeedsReview, no restore, renders nothing while loading |
+
+---
+
+# P4 QA Test Plan — W3 (recorder → sequencer → queue)
+
+Gate: `docker compose --profile test run --rm mobile-test` (full) + targeted below.
+
+## W3 Recorder session + Record screen
+| ID | Case | Expected |
+|---|---|---|
+| W3-D1 | Finished chunk: seq from sequencer, checksum of exact bytes, persisted before any upload (gated upload still in flight) | entry in storage first, seq 0, checksum = checksumHex(bytes), then one upload with same seq/checksum; ack clears it |
+| W3-D2 | Second finished chunk | seq 1 (monotonic, R12) |
+| W3-D3 | Shop switch off while recording with a queued chunk | recorder stop called, chunk finished, queue drains (2nd upload attempt acks, queue empty) |
+| W3-D4 | Pending chunk (backend 500) | hasPending true → sticker Uploading; entry stays queued, file kept |
+| W3-D5 | Permanently failed chunk (415) + Retry on the row | row shows lastError + Retry; Retry requeues and uploads again, ack clears the row |
+| W3-D6 | Fixture button x2 through the same queue path | uploads seq 0 then 1, FIXTURE:hi-credit-suresh checksum, distinct generated clientChunkIds (never fixture-dev-1) |
+| W3-N1 | Start while shop switch off (screen and session) | Start disabled, recorder never started, state stays idle |
+| W3-N2 | 401 during drain | queue pauses, onPaused fires (→ Login), chunk kept; resume after login uploads it |
+| W3-N3 | App restart with a persisted queued chunk | bootstrap load() restores it and drains it (seq preserved) |
