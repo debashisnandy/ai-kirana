@@ -1,6 +1,6 @@
-# Galla AI — Execution Plan v3 (Google sign-up, no default accounts, cloud deploy)
+# Galla AI — Execution Plan v4 (Google sign-up, cloud deploy, then the GKE architecture)
 
-> **How to use this file.** Each phase in §6 is a self-contained work order for one agent that has
+> **How to use this file.** Each phase in §6 (P6–P14, and the GKE track P15–P22 placed after P10) is a self-contained work order for one agent that has
 > no other context. An agent reads **§1–§5 (shared context, about 5 minutes)** and then **only its
 > own phase**. A phase lists what it may change, what it must not touch, its tests, its exit gate
 > and what to report. If a phase needs something that is not written here, the agent stops and
@@ -8,14 +8,14 @@
 
 | Item | Value |
 |---|---|
-| Version | v3, 6 Dec 2026. Replaces v2 (same day) and v1 (4 Dec); both are in git history |
-| Deadline | Submission at the end of the 4-hour window that started with plan v2. Clock below: **T = approval of v3**, about 3 h 30 min left |
+| Version | v4, 6 Dec 2026. Adds the GKE track (P15–P22) after P10; P12–P14 now run on GKE. Replaces v3, v2 (same day) and v1 (4 Dec); all are in git history |
+| Deadline | v3 phases (P6–P11): the 4-hour window of plan v2, now closed (P6–P11 done). GKE track: **no fixed deadline**; each phase gives an effort estimate in agent-hours (§4) |
 | Team | 1 person (the owner of this repo, "the user") + Claude Code agents |
-| Must use | **Gemini Enterprise** (agent). Google Cloud: Cloud Run, Vertex AI (Gemini, Agent Engine), Identity Platform |
+| Must use | **Gemini Enterprise** (agent). Google Cloud: **GKE Autopilot**, **Cloud SQL (PostgreSQL)**, **Pub/Sub**, Cloud Scheduler, Cloud Deploy, Vertex AI (Gemini, Agent Engine), **Gemini Decisions API**, Identity Platform. Cloud Run only until P22 retires it |
 | GCP project | `build-with-gemini-516904` (number `745541647796`), billing on, region `asia-south1` |
 | Gemini Enterprise app | `build-with-gemini_1796533046641`, location `global` |
 | Base branch | `main`. Each phase works on its own branch `p<N>-<slug>` in its own git worktree |
-| Design source | [architecture.md](architecture.md) (target design). This plan is the cut-down build |
+| Design source | [architecture.md](architecture.md) (target design) and slide 7 of `GallaAI_Idea_submission.pdf` ("Architecture diagram of the proposed solution"). P6–P11 built the cut-down version on Cloud Run; P15–P22 build the target on GKE |
 
 ---
 
@@ -42,6 +42,11 @@ Enterprise "Who owes me money?" in Hindi/Bengali and gets a grounded answer.
 | Fake Gemini | `backend/cmd/fake-gemini` | Go | Local stack only (`:8090`) |
 | Infrastructure | `deploy/` | Terraform (google provider 8.12), Cloud Build, `Makefile`, `smoke.sh` | `make -C deploy cloud-up` |
 
+**After the GKE track (P22):** the backend is split into `api-gateway`, `voice-service`, `transcript-service`,
+`analysis-service`, `record-service` and `dlq-handler`, all on GKE Autopilot and linked by Pub/Sub. Records live in Cloud SQL
+(PostgreSQL, RLS per shop), written only by record-service. The dashboard runs as the `web` Deployment on GKE, and Cloud Run
+is removed. The target layout is in the GKE track introduction (§6, after P10).
+
 ### 1.2 Phase status
 
 | Phase | Status | Evidence |
@@ -58,7 +63,15 @@ Enterprise "Who owes me money?" in Hindi/Bengali and gets a grounded answer.
 | P9 Identity Platform and deploy configuration | ✅ Done — merged (`234cc1c`); applied live in P10 (Identity Platform, Google provider, Auth keys, agent secret wiring) | [p9-dev.md](p9-dev.md), [first-deploy.md](first-deploy.md) |
 | P10 Provision and deploy | ✅ Done — `galla-api-00002-g75` / `galla-web-00002-pgs` live in `asia-south1`; smoke green, `/health` → `mock:false, gemini:google`; judge shop `shop-c57d64faaf61` survives a new revision; fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** (no Google owner has signed up yet; P12 needs it) | [first-deploy.md](first-deploy.md) |
 | P11 Live Gemini validation | ✅ Done — ≥ 3/4 real clips pass in every deployed run (4/4, 3/4, verifier 4/4); native-script transcripts; audio model → `gemini-3.5-flash`, tuned prompts (`3a9367d`), live on `galla-api-00003-dpf` | [docs/accuracy.md](docs/accuracy.md), [p11-dev.md](p11-dev.md) |
-| P12–P14 | ⏳ This plan (§6) | P12 waits for U7 |
+| P15 Contract v4, SQL schema, shared packages | ⏳ Not started (GKE track) | — |
+| P16 Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy | ⏳ Not started | — |
+| P17 record-service, Cloud SQL data, migration, DLQ | ⏳ Not started | — |
+| P18 voice-service + transcript-service (cleanup, Decisions API) | ⏳ Not started; live part needs U9 | — |
+| P19 analysis-service | ⏳ Not started | — |
+| P20 api-gateway | ⏳ Not started | — |
+| P21 Clients: dashboard, mobile, agent, scripts | ⏳ Not started | — |
+| P22 Release on GKE, demo data, judge test cases, Cloud Run retired | ⏳ Not started; needs U10, U11 | — |
+| P12–P14 | ⏳ Now run on GKE after P22 (§6) | P12 waits for U7 and P22 |
 
 ### 1.3 Facts every phase must know (found 6 Dec)
 
@@ -116,6 +129,8 @@ Enterprise "Who owes me money?" in Hindi/Bengali and gets a grounded answer.
 - **Secrets** are never written to files, logs, error messages or chat. Generated test
   credentials go in the project's example/seed files for local use only.
 - **No commit, push or PR** unless the user asks. Report changed files instead.
+- **GKE track dependencies:** `backend/` stays standard-library-first. P15–P22 may add only the two modules named in
+  the GKE track's dependency policy (`pgx`, `onnxruntime_go`); anything else needs the user's agreement.
 - **Hand-off:** append a short entry to `p<N>-dev.md` at the repo root (what changed, tests, gate
   results, open items). Phase QA is one round in this window (QA writes cases → runs → main
   fixes); leftovers go to §7.
@@ -249,9 +264,75 @@ owner through the emulator and prints the shop id (used by agent integration tes
 | `AGENT_PASSWORD` | Its password (≥ 20 chars) | from `backend/.env` | Secret Manager `agent-password` |
 | `AGENT_SHOP_ID` | The one shop the agent may read; empty → no agent account | from `dev-signup.sh` | Terraform `shop_id` |
 
+### 3.8 v4 contract for the GKE track (P15 writes it in full and freezes it)
+
+This is the outline P15 must fill in with schemas and examples in `backend/internal/contract/v4/`. §3.1–§3.7 stay valid unless
+a line below changes them.
+
+**Events** (Pub/Sub, JSON, `schema_version: 1`):
+- Every message carries `message_id`, `shop_id` and `occurred_at`.
+- Messages contain **IDs and Cloud Storage object paths only**: never audio, transcript text, names or amounts.
+- Consumers are idempotent through `processed_messages(service, message_key)`.
+
+| Topic | Publisher | Consumers (subscription) | Payload |
+|---|---|---|---|
+| `audio.uploaded` | api-gateway | voice-service (`voice`) | `chunk_id, device_id, object, codec, started_at, shop_date` |
+| `transcript.ready` | voice-service | transcript-service (`transcript`), record-service (`record-status`) | `chunk_id, session_id, raw_object, line_count, language` |
+| `transcript.cleaned` | transcript-service | record-service (`record-status`) | `chunk_id, clean_object, redacted_lines, labeler` |
+| `day.close` | Cloud Scheduler (00:05 IST), api-gateway (Process now) | record-service (`record-day`) | `kind: scheduled\|owner, date?, run_id?` |
+| `day.ready` | record-service | analysis-service (`analysis`) | `date, run_id, clean_objects[]` (in recording order) |
+| `analysis.ready` | analysis-service | record-service (`record`) | `date, run_id, analysis_object, models` |
+| `dlq.<subscription>` | Pub/Sub (after 5 attempts) | dlq-handler (`dlq`) | the original message + delivery attempt |
+
+`day.close` is an internal addition to the topic list of slide 7. It lets record-service publish `day.ready` only when every
+chunk of the day is cleaned (ADR-015).
+
+**REST upload** (api-gateway, ADR-008; replaces `POST /api/upload/chunk` in P22):
+
+| Route | Request | Answers |
+|---|---|---|
+| `POST /v1/uploads` | `shopId, deviceId, chunkSeq, clientChunkId, startedAt, durationSec, sampleRate, codec, checksum` (SHA-256 hex), `sizeBytes` | 201 `{uploadId, url, method: "PUT", headers, expiresAt}` · 200 `{duplicate: true, chunkId}` · 403 · 413 · 415 |
+| `PUT <signed url>` | audio bytes (client → Cloud Storage, 15 min TTL, bound to content type and length) | 200 from Cloud Storage |
+| `POST /v1/uploads/{uploadId}/complete` | — | 201 `{chunkId, status: "RECEIVED"}` · 409 `CHECKSUM_MISMATCH` · 415 `BAD_AUDIO` · 410 expired |
+
+The OWNER role only (the agent gets 403), as in §3.1.
+
+**GraphQL changes** (additive, except the `triggerProcessing` semantics):
+- `triggerProcessing` returns the run at once with `state: RUNNING`.
+- `processingStatus(shopId, date)` returns `stage` (`UPLOADED | TRANSCRIBING | CLEANING | ANALYSING | STORING | DONE | FAILED_WAITING`) and the counts per stage.
+- `KhataEntry` gains:
+  - `reviewReasons: [ReviewReason!]!` (`UNCLEAR_AMOUNT | SAME_NAME | LOW_CONFIDENCE | MISSING_CONFIRMING_LINE`);
+  - `candidates: [CustomerCandidate!]` (`customer, balance, reason`);
+  - `evidence { sessionId lineIds words startSec endSec audioUrl }`, where `audioUrl` is a signed GET valid 10 min, own shop only.
+- `Session.lines: [TranscriptLine!]!` (`id, speaker, role, text, label: BUSINESS|NOT_BUSINESS|NOT_SURE, redacted, labeler`).
+- New queries: `customers(shopId)`, `heatmap(shopId, from, to)` (`dayOfWeek, hour, item, requests, refused`) and `dailySummaries(shopId, from, to)`.
+- New mutations: `approveAllClear(shopId): Int!`, `selectCustomer(entryId, customerId)`, `addCustomer(shopId, name, label)` and `addCustomerLabel(customerId, label)`.
+  `confirmExtraction` and `dismissExtraction` stay as approve and reject.
+- The agent (§3.4) may also read `customers`, `heatmap` and `dailySummaries`; every new mutation is `FORBIDDEN` for it.
+
+**Internal HTTP** (cluster-only):
+- Header `X-Internal-Token` from Secret Manager `internal-api-token`; a NetworkPolicy restricts callers.
+- record-service `/internal/v1/decisions/*` and `/internal/v1/shops/{id}/mask-terms`.
+- analysis-service `/internal/v1/chat` and `/internal/v1/report-text`.
+
+**Health.** Every service has `/healthz` (probe). The gateway also has public `/health` → `{status, mock, gemini, decisions, db, pubsub}`.
+
+**New configuration** (per service, read once in `internal/config`):
+- **Database:** `DB_HOST=127.0.0.1` (proxy), `DB_NAME`, `DB_IAM_USER`.
+- **Pub/Sub:** `PUBSUB_PROJECT`, topic and subscription names.
+- **Storage:** `DATA_BUCKET`.
+- **Decisions API:** `DECISIONS_API_KEY` (secret), `DECISIONS_MODEL=gemini-decision-1`, `DECISIONS_ENDPOINT`, `DECISIONS_THRESHOLD=0.80`.
+- **Internal calls:** `INTERNAL_TOKEN` (secret).
+- **Signing and URLs:** `SIGNER_SERVICE_ACCOUNT`, `UPLOAD_URL_TTL=15m`, `AUDIO_URL_TTL=10m`.
+- **Environment:** `GALLA_ENV=staging|prod`.
+
+The existing `GEMINI_*`, `IDENTITY_*`, `AGENT_*` and `JUDGE_*` variables keep their meaning.
+
 ---
 
 ## 4. Phases and lanes
+
+The diagram and the time table below are the **v3 window** (P6–P11 are done). P12–P14 now follow the GKE track; see §4.1.
 
 ```mermaid
 flowchart LR
@@ -281,6 +362,51 @@ run, the Gemini Enterprise agent (or its documented `adk web` fallback), the vid
 `scripts/dev-signup.sh` (new folder), `docker-compose.yml`; P7 `frontend/`; P8 `mobile/`; P9 `deploy/`;
 P10–P14 no source changes except bug fixes agreed with the user.
 
+### 4.1 GKE track (P15–P22)
+
+```mermaid
+flowchart LR
+    P15["P15 Contract v4<br/>SQL schema + shared packages"] --> P16 & P17 & P18 & P19 & P21
+    P16["P16 Terraform + k8s<br/>GKE, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy"] --> P22
+    P17["P17 record-service<br/>Cloud SQL, migration, DLQ"] --> P20
+    P18["P18 voice + transcript<br/>cleanup, Decisions API"] --> P22
+    P19["P19 analysis-service"] --> P22
+    P17 --> P22
+    P20["P20 api-gateway"] --> P21 & P22
+    P21["P21 Clients<br/>dashboard, mobile, agent"] --> P22
+    P22["P22 Release on GKE<br/>demo data, Cloud Run retired"] --> P12["P12 Agent"] --> P13["P13 E2E"] --> P14["P14 Submission"]
+```
+
+| Step | Lane A | Lane B | Lane C | Lane D | User |
+|---|---|---|---|---|---|
+| 1 | P15 (~6 h) | — | — | — | U9 Decisions API key; review the v4 contract |
+| 2 | P17 (~10 h) | P18 (~10 h) | P19 (~8 h) | P16 (~8 h + apply) | U10: approve the GKE infra apply |
+| 3 | P20 (~8 h) | P21 dashboard (~5 h) | P21 mobile, agent, scripts (~5 h) | — | — |
+| 4 | P22 (~8 h + approvals) | — | — | — | U10 promote, U11 data import, U11 Cloud Run removal |
+| 5 | P12 → P13 → P14 | | | | U7, rehearse, video |
+
+The critical path is P15 → P17 → P20 → P22, about 32 agent-hours plus approval and apply time; about 73 agent-hours in total.
+These are planning estimates, not measurements.
+
+**Files owned in the GKE track:**
+- **P15:** `backend/internal/{contract/v4,events,pubsub,gcs,db,decisions,config}`, `backend/internal/graph/schema.graphqls`, `backend/Dockerfile`, `docker-compose.yml`, `docs/api-contract.md`.
+- **P16:** `deploy/` (Terraform, `k8s/`, `skaffold.yaml`, `clouddeploy.yaml`, `Makefile`).
+- **P17:** `backend/cmd/{record-service,dlq-handler,migrate}` and `backend/internal/{evidence,match}`.
+- **P18:** `backend/cmd/{voice-service,transcript-service}`, `backend/internal/{audio,mask,stt}`.
+- **P19:** `backend/cmd/analysis-service` and `backend/internal/llm`.
+- **P20:** `backend/cmd/api-gateway` and `backend/internal/auth`.
+- **P21:** `frontend/`, `mobile/`, `agent/`, `scripts/`.
+- **P22:** `deploy/cloudbuild.yaml`, `deploy/smoke.sh`, `docs/`, the Cloud Run removal in `deploy/terraform`, and bug fixes agreed with the user.
+
+**Cut order if time runs short** (the core is never cut):
+1. Cloud Deploy canary (plain staging → production promote).
+2. Signed-URL upload (keep the gateway's legacy upload route).
+3. RNNoise (keep FFmpeg and Silero VAD).
+4. KEDA (fixed replicas).
+
+**Never cut:** GKE Autopilot, api-gateway plus the four services on Pub/Sub with DLQs, Cloud SQL with RLS owned by record-service,
+the Decisions API on masked text, the day-close schedule, demo data from the real clips.
+
 ---
 
 ## 5. What the user does (not an agent)
@@ -292,9 +418,12 @@ P10–P14 no source changes except bug fixes agreed with the user.
 | U3 | Console → Google Auth Platform: OAuth consent screen (External, app "Galla", your test Google accounts added as test users) | P10b |
 | U4 | OAuth client **Web** (for Identity Platform's Google provider); give the client id; enter the secret yourself when Terraform asks (`TF_VAR_google_oauth_client_secret` from Keychain like U2) | P10b |
 | U5 | OAuth clients **Android** (package `store.galla.voicebookkeeper`, debug SHA-1 from `keytool -list -v -keystore ~/.android/debug.keystore`) and **iOS** (bundle id from `mobile/app.config.ts`) | P8 native |
-| U6 | Approve each `terraform apply` | P10, P12 |
+| U6 | Approve each `terraform apply` | P10, P12, P16, P22 |
 | U7 | Sign up the demo owner with Google on the cloud dashboard; give the shop id shown in Settings | P12 |
 | U8 | ✅ 4 real recordings in `audio-sample/`; ✅ `audio-sample/expected.md` locked (6 Dec) | done |
+| U9 | **Gemini Decisions API key.** Create it in Google AI Studio for project `build-with-gemini-516904` and restrict it to the Generative Language API. Store it in the Keychain, never in a file: `security add-generic-password -a "$USER" -s galla-decisions-api-key -w` (it prompts for the value). Terraform reads it as `TF_VAR_gemini_decisions_api_key` into Secret Manager `gemini-decisions-api-key`. Only transcript-service can read it | P16 apply, P18 live tests |
+| U10 | Approve the GKE infrastructure plan (P16) and each Cloud Deploy production promotion (P22) | P16, P22 |
+| U11 | Approve the production data import (`migrate import-store`, after its dry-run counts) and the Cloud Run removal plan | P22 |
 
 Commands that need a secret read it from the Keychain inline, for example
 `TF_VAR_agent_password="$(security find-generic-password -s galla-agent-password -w)" make -C deploy …`.
@@ -573,6 +702,635 @@ revision.
 
 ---
 
+### GKE track (v4): the proposed architecture on GKE — P15–P22
+
+> **Why.** Slide 7 of the submission (`GallaAI_Idea_submission.pdf`, "Architecture diagram of the proposed solution") and
+> [architecture.md](architecture.md) (ADR-005, 008, 013–016, 021, 028–032) describe the target system. It is
+> **GKE Autopilot**: an api-gateway plus four services on **Pub/Sub**, **Cloud SQL** behind the record-service, and the
+> **Gemini Decisions API** for line labels. The Cloud Run monolith from P10 proves the product. This track builds the
+> proposed architecture and loads the real demo data for the judges. P11 is done and is **not** repeated: its accuracy
+> gate becomes a regression gate on GKE (P22).
+>
+> **Order of work:** P15 freezes the contract. P16 (infrastructure) and P17–P19 (services) run in parallel. P20 (gateway) follows P17. P21 (clients)
+> builds against the P15 contract and is checked against P20. P22 releases, migrates, loads the demo data and retires Cloud Run.
+> The old P12–P14 then run on GKE. There is no fixed deadline, so each phase gives an effort estimate in agent-hours.
+
+#### Decisions for the GKE track (agreed with the user, 6 Dec 2026)
+
+| Topic | Decision |
+|---|---|
+| Compute | One **GKE Autopilot** regional cluster `galla` in `asia-south1`, private nodes. Namespaces `galla` (production) and `galla-staging` |
+| Workloads | `api-gateway`, `voice-service`, `transcript-service`, `analysis-service`, `record-service`, `dlq-handler` (Go) and `web` (nginx, dashboard). Each is a Deployment with its own image tagged with the commit |
+| Events | Pub/Sub topics `audio.uploaded`, `transcript.ready`, `transcript.cleaned`, `day.close`, `day.ready`, `analysis.ready`, plus one dead-letter topic per consumer. Messages carry IDs and object paths only (§3.8) |
+| Autoscaling | **KEDA** (`gcp-pubsub` scaler, Workload Identity auth) for the queue consumers, with HPA for `api-gateway`, `web` and `analysis-service`. Min and max pods follow ADR-031 |
+| Records database | **Cloud SQL for PostgreSQL 16**, private IP only, IAM database authentication through the Cloud SQL Auth Proxy sidecar, **row-level security per shop**. **record-service is the only writer of the business tables** (ADR-021). Money is stored in paise |
+| Line labels | **Gemini Decisions API** (`gemini-decision-1`, Gemini Developer API, key in Secret Manager `gemini-decisions-api-key`). It sees **masked lines only** and runs outside Mumbai (ADR-005 exception). Gemini 3.5 Flash-Lite in Mumbai is the fallback |
+| Audio cleanup | voice-service runs FFmpeg decode → RNNoise (FFmpeg `arnndn`) → Silero VAD (ONNX). No speech means no Gemini call |
+| Models | Audio `gemini-3.5-flash` (measured in P11; the PDF says Flash-Lite, and the model stays configuration), text `gemini-3.5-flash`, both in `asia-south1` |
+| Upload | **Signed URL** upload (ADR-008): `POST /v1/uploads` → `PUT` to Cloud Storage → `POST /v1/uploads/{id}/complete`. The old `POST /api/upload/chunk` stays on the gateway until P22, then it is removed |
+| Processing | Asynchronous. `triggerProcessing` starts a run and returns `RUNNING`, and clients poll `processingStatus`. Cloud Scheduler sends the daily `day.close` at 00:05 IST |
+| Hostnames | `api.<IP>.sslip.io` and `app.<IP>.sslip.io` (production), `api-staging.<IP2>.sslip.io` and `app-staging.<IP2>.sslip.io` (staging). Reserved global static IPs, GKE Ingress, Google-managed certificates |
+| Delivery | Cloud Build (tests, images) → Artifact Registry (vulnerability scan; a critical finding stops the release) → **Cloud Deploy**: staging → approval (U10) → production **canary** 25% → 50% → 100% |
+| Cloud Run | `galla-api` and `galla-web` stay live as the fallback until the P22 gates pass. Then Terraform removes them (U11) |
+| Existing data | A one-off migration copies **shops, users, shop members and devices** from `store.json` to Cloud SQL with the same IDs, so `shop-c57d64faaf61` and the judge sign-in keep working. The P11 records are **not** copied; the demo loader regenerates them from the clips |
+| Demo data | The 4 `audio-sample/` clips go through the real GKE pipeline into the demo (judge) shop and are left in a **mixed** state (P22 §Demo data). No seeded or invented output (ADR-036) |
+
+**Dependency policy (changes the stdlib-only rule of `backend/` for this track).**
+- Allowed: `github.com/jackc/pgx/v5`, the PostgreSQL driver, because the standard library has none.
+- Allowed: `github.com/yalue/onnxruntime_go` (cgo, voice-service image only) to run Silero VAD.
+- Pub/Sub, Cloud Storage (including V4 signed URLs through IAM `signBlob`), Secret values and the Decisions API use **small stdlib REST clients** with an injected `Doer`. This is the pattern of `internal/gemini`, so unit tests stay offline.
+- Any other dependency: stop and ask.
+
+#### Target layout (created in P15, filled by P17–P21)
+
+```
+backend/
+  cmd/
+    api-gateway/        GraphQL + REST, auth, signed URLs, publishes events            (P20)
+    voice-service/      audio.uploaded → cleanup → Gemini transcription → transcript.ready (P18)
+    transcript-service/ transcript.ready → mask → Decisions API → redact → transcript.cleaned (P18)
+    analysis-service/   day.ready → extraction + daily summary → analysis.ready; chat (P19)
+    record-service/     analysis.ready → checks → one SQL transaction; owner decisions  (P17)
+    dlq-handler/        dlq.* → failed_messages; redrive CLI                          (P17)
+    migrate/            schema migrations, import-store, demo-reset                    (P17)
+    fake-gemini/        + fake Decisions endpoint for the local stack                 (P15)
+    server/             Cloud Run monolith, kept building until P22 retires it
+  internal/
+    events/  pubsub/  gcs/  db/  decisions/  audio/  mask/  evidence/  match/  (new)
+    auth/ config/ contract/ gemini/ identity/ llm/ stt/ store/ fixtures/      (existing; shared)
+deploy/
+  k8s/base/ + k8s/overlays/{staging,prod}/   kustomize manifests      (P16)
+  skaffold.yaml, clouddeploy.yaml                                     (P16)
+  terraform/modules/{network,gke,cloudsql,pubsub,scheduler,keda,ingress_ip,clouddeploy} (P16)
+```
+
+Shared logic moves into `internal/` packages that both the monolith and the new services import. Until P22, the Cloud Run
+monolith and the GKE services therefore run the same evidence, matching and prompt code.
+
+---
+
+### P15 — Contract v4, database schema and shared packages
+
+**Status: ⏳ Not started.**
+
+**Lane A · Depends on:** P11 (done) · **Blocks:** P16–P21 · **Effort:** about 6 agent-hours · **Branch:** `p15-contract-v4`
+
+**Goal.** One frozen contract that lets P16–P21 work in parallel: events, REST upload, GraphQL additions, internal
+service APIs, the SQL schema with RLS, and tested shared packages with fakes.
+
+**You need to know.** §3.8 (this phase writes it down in full and freezes it). The data model is architecture.md §4. ADR-008, 014, 016,
+021, 028 and 029 apply. The existing contract examples are in `backend/internal/contract/examples/` and
+`TestContract_ExamplesMatchServer_EndToEndWithFakeGemini`.
+
+**Do.**
+1. **Contract files** in `backend/internal/contract/v4/`:
+   - a JSON Schema and one example per event (§3.8);
+   - REST upload examples (create, duplicate, complete, checksum mismatch, bad format);
+   - examples of the internal HTTP APIs of record-service and analysis-service;
+   - the new GraphQL operations.
+
+   Update `backend/internal/graph/schema.graphqls` (additive, apart from the `triggerProcessing` semantics) and `docs/api-contract.md` (a v4 section).
+2. **SQL schema** in `backend/internal/db/migrations/0001_init.sql` (embedded, forward-only, with a `schema_migrations` table):
+   - **Tables:** every table in architecture.md §4, plus `processing_runs` (id, shop_id, date, state, stage, counts, started_at, finished_at) and `upload_intents` (upload id, shop, device, seq, checksum, size, codec, expires_at).
+   - **Columns:** `shop_id` on every business table; `amount_paise BIGINT`; an `evidence` JSONB holding session, line IDs, words, start and end seconds.
+   - **Row-level security:** enabled and **forced** on every shop table, with the policy `shop_id = current_setting('app.shop_id')`.
+   - **Roles and grants:**
+     - `galla_gateway`: read the business tables; write `shops`, `users`, `shop_members`, `devices`, `audio_chunks`, `upload_intents`, `processing_runs` (insert) and `chat_messages`.
+     - `galla_record`: write the business tables, `sessions`, `customers`, `audit_log`, `processed_messages`, `processing_runs` (update) and `demand_heatmap`.
+     - `galla_analysis`: read only.
+     - `galla_dlq`: `failed_messages` and status columns.
+     - `galla_migrator`: owner.
+3. **Shared packages**, each with an interface, a fake and unit tests:
+   - `internal/events`: types, topic names, validation.
+   - `internal/pubsub`: REST publish and pull (ack, modifyAckDeadline). The in-memory fake has redelivery and moves a message to the DLQ after N attempts.
+   - `internal/gcs`: get, put, delete, and V4 signed URLs through IAM `signBlob`; a fake.
+   - `internal/db`: pgx pool; `WithShop(ctx, shopID, fn)` runs `fn` in a transaction after `SET LOCAL app.shop_id`; migrations runner.
+   - `internal/decisions`: client and fake.
+   - `internal/config`: one struct per service, read once.
+4. **Local stack** in `docker-compose.yml`, profiles `v4` and `test`:
+   - `postgres:16`;
+   - the Pub/Sub emulator;
+   - `fake-gcs-server`;
+   - `fake-gemini` extended with a fake Decisions endpoint;
+   - the existing `identity-emulator`.
+
+   Add `docker compose --profile test run --rm backend-integration`, which runs `go test -tags=integration ./...` against these containers only.
+5. **Dockerfile targets.** One multi-target `backend/Dockerfile` with one target per service:
+   - `voice-service` and `transcript-service` on `debian:bookworm-slim` with FFmpeg, the RNNoise model file and ONNX Runtime;
+   - the others on distroless static, running as a non-root user.
+
+**Do not.** Change behaviour of the Cloud Run monolith, or remove v3 operations.
+
+**Tests.**
+- Every v4 example validates against its schema.
+- Fake Pub/Sub delivers at least once, redelivers on nack, and dead-letters after the 5th attempt.
+- RLS forbids cross-shop reads and writes (integration, real Postgres), including for a role that forgot the shop filter.
+- Migrations apply on an empty database and are idempotent.
+- The signed URL matches Google's V4 test vectors, run offline.
+- `go test ./...` stays green for the monolith.
+
+**Done when.** The contract is reviewed by the user (it is frozen from then on). The unit and integration suites are green. `docker compose --profile v4 up`
+starts all dependencies.
+
+**Hand-off.** `p15-dev.md` with the frozen contract summary, roles and grants, and how to run the local v4 stack.
+
+---
+
+### P16 — Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy (Terraform)
+
+**Status: ⏳ Not started.**
+
+**Lane D · Depends on:** P15 (names in §3.8) · **Blocks:** P22 · **Effort:** about 8 agent-hours (+ apply time) · **Branch:** `p16-gke-infra`
+
+**Goal.** All cloud resources of the target architecture are defined in Terraform and applied (U10). The Kubernetes manifests exist,
+and Cloud Deploy can roll them out. Cloud Run is untouched.
+
+**You need to know.** `deploy/terraform/README.md` and the P9/P10 hand-offs. Use the tools from
+`/private/tmp/galla-first-deploy-tools/bin`. The demo env lock file needs the `darwin_arm64` checksums: add them with
+`terraform providers lock -platform=darwin_arm64 -platform=linux_amd64 -platform=linux_arm64` and commit the lock
+(first-deploy.md P11 entry). Applies need `USER_PROJECT_OVERRIDE=true GOOGLE_BILLING_PROJECT=build-with-gemini-516904`.
+
+**Do (Terraform).**
+1. **`bootstrap`.** Enable `container`, `sqladmin`, `servicenetworking`, `pubsub`, `cloudscheduler`, `clouddeploy`,
+   `containerscanning`, `iamcredentials` and `generativelanguage` (the Decisions API).
+2. **`modules/network`.** VPC `galla-vpc` and a subnet in `asia-south1` with secondary ranges for pods and services.
+   Private Google Access on. Private Service Access range for Cloud SQL.
+3. **`modules/gke`.** Autopilot regional cluster `galla`: private nodes, release channel `REGULAR`, deletion protection on.
+   Control plane access goes through the **DNS-based endpoint** (every call checked by IAM), and the IP endpoint is closed.
+   If Cloud Deploy cannot reach the DNS-based endpoint, add a Cloud Build private pool in `galla-vpc` plus authorized networks
+   (operator IP and that pool). **Stop and ask** before opening the endpoint to the internet.
+4. **`modules/cloudsql`.**
+   - Instance `galla-pg`: POSTGRES_16, Enterprise, `db-custom-1-3840`, zonal (cost; HA is backlog), private IP only, `cloudsql.iam_authentication=on`.
+   - Backups with point-in-time recovery; deletion protection on.
+   - Databases `galla` and `galla_staging`.
+   - IAM database users for the service accounts.
+5. **`modules/pubsub`.**
+   - The topics in §3.8 and `dlq.<consumer>` topics.
+   - One pull subscription per consumer: ack deadline 120 s (voice 600 s), retry policy 10–600 s, dead-letter policy `max_delivery_attempts = 5`, retention 7 days.
+   - The Pub/Sub service agent gets publisher rights on the DLQs and subscriber rights on the sources.
+   - Staging uses the `stg-` prefix.
+6. **`modules/scheduler`.** Job `galla-day-close`, cron `5 0 * * *`, time zone `Asia/Kolkata`, publishing to `day.close` with `{"kind":"scheduled"}`.
+7. **`modules/iam`.**
+   - **Service accounts:** one Google service account per workload: `galla-gw`, `galla-voice`, `galla-transcript`, `galla-analysis`, `galla-record`, `galla-dlq`, `galla-keda`, plus `galla-deploy` (Cloud Deploy).
+   - **Workload Identity:** each is bound to exactly one Kubernetes service account in each namespace.
+   - **Roles, least privilege:**
+     - `aiplatform.user`: voice, transcript (fallback) and analysis;
+     - `storage.objectUser` on the data bucket: gateway, voice, transcript, analysis;
+     - `pubsub.publisher` and `pubsub.subscriber` per topic and subscription;
+     - `cloudsql.client` and `cloudsql.instanceUser`: gateway, record, analysis, dlq;
+     - `iam.serviceAccountTokenCreator` on itself: gateway, for signing URLs;
+     - `secretmanager.secretAccessor` per secret;
+     - `monitoring.viewer`: KEDA.
+   - **Never** `owner`, `editor`, `storage.admin` or `cloudsql.admin`.
+8. **`modules/secrets`.** Add `gemini-decisions-api-key` (value from `TF_VAR_gemini_decisions_api_key`, U9) and `internal-api-token` (random). `jwt-secret` and `agent-password` stay.
+9. **`modules/keda`.** `helm_release` for `kedacore/keda` (pinned version) in namespace `keda`; its Kubernetes service account is bound to `galla-keda`.
+10. **`modules/ingress_ip`.** Two global static IPs (production and staging). Outputs the four sslip.io hostnames.
+11. **`modules/clouddeploy`.**
+    - Delivery pipeline `galla` with targets `staging` (namespace `galla-staging`) and `prod` (namespace `galla`, `require_approval = true`).
+    - Canary strategy with `serviceNetworking` at 25% and 50%, verify step `smoke`.
+12. **`modules/identity_platform`.** Add `app.<IP>.sslip.io` and `app-staging.<IP2>.sslip.io` to the authorized domains and to the web API key referrers.
+13. **`modules/artifact_registry`.** Vulnerability scanning on.
+
+**Do (Kubernetes, `deploy/k8s/`, kustomize).**
+- **Base:**
+  - namespace and Kubernetes service accounts annotated for Workload Identity;
+  - the 7 Deployments with resources, readiness and liveness probes, `runAsNonRoot` and a read-only root filesystem;
+  - the Cloud SQL Auth Proxy as a native sidecar, with `--auto-iam-authn --private-ip`, for gateway, record, analysis and dlq;
+  - Services;
+  - **NetworkPolicies:** default deny; the Ingress may reach gateway and web; the gateway may reach record-service and analysis-service on their internal ports; transcript-service may reach record-service (names for masking); egress to Google APIs only;
+  - PodDisruptionBudgets for gateway and web;
+  - HPA for gateway, web and analysis;
+  - KEDA `ScaledObject`s (gcp-pubsub, `subscriptionSize`) for voice (0–5), transcript (0–5), record (0–3) and dlq (0–1), with a `TriggerAuthentication` using the GCP pod identity;
+  - an Ingress with a `ManagedCertificate` for `api.*` and `app.*`, a `FrontendConfig` that redirects HTTP to HTTPS, and a `BackendConfig` with health path `/health`;
+  - a `migrate` Job template.
+- **Overlays:** `staging` and `prod` set the hostnames, topic and subscription names, the database name, replicas and image tags (set by Skaffold).
+- `deploy/skaffold.yaml` and `deploy/clouddeploy.yaml` render and deploy the overlays.
+
+**Do (Makefile, `deploy/Makefile`).**
+- Targets: `gke-infra`, `gke-creds`, `k8s-check`, `release` (Cloud Build → `gcloud deploy releases create`), `promote`, `gke-smoke`, and `cloudrun-retire` (used in P22).
+- `AUTO_APPROVE` stays refused for these targets.
+
+**Do not.**
+- Touch the `cloud_run` modules or the Cloud Run services (P22 retires them).
+- Use service account keys.
+- Make the cluster nodes public.
+- Store any secret value in tfvars or outputs.
+
+**Tests.**
+- **`terraform test`, mocked:**
+  - the cluster is Autopilot, regional and private;
+  - Cloud SQL has a private IP only, IAM auth on and deletion protection;
+  - every subscription has a DLQ (5 attempts) and a retry policy;
+  - the DLQ IAM for the Pub/Sub service agent exists;
+  - each Workload Identity binding is exactly one KSA to one GSA;
+  - no forbidden role is granted anywhere;
+  - the scheduler has its cron and time zone;
+  - the production target requires approval;
+  - each secret accessor is scoped to one secret;
+  - the authorized domains include the app hosts.
+- **`k8s-check`:**
+  - `kubeconform` on the rendered base and both overlays;
+  - a policy check (conftest) that every container has resources, probes and a non-root user, no privileged pod exists, and default-deny NetworkPolicies are present.
+- `make -C deploy check` includes all of the above.
+
+**Done when.**
+- `make -C deploy check` is green.
+- The saved plan was reviewed and applied (U10): it adds resources only and changes or deletes nothing on Cloud Run.
+- KEDA pods are Ready.
+- A debug pod reaches Cloud SQL through the proxy with IAM auth.
+- A test message on a subscription with no consumer reaches its `dlq.*` topic after 5 attempts. (The `failed_messages` path is checked in P22.)
+
+**Hand-off.** `p16-dev.md` with resources, hostnames, costs (an Autopilot pod estimate, Cloud SQL, LB and IPs) and pause levels
+(scale Deployments to 0; stop Cloud SQL; `terraform destroy -target` per module).
+
+---
+
+### P17 — record-service, Cloud SQL data, migration and dead-letter handling
+
+**Status: ⏳ Not started.**
+
+**Lane A · Depends on:** P15 · **Blocks:** P20, P22 · **Effort:** about 10 agent-hours · **Branch:** `p17-record-service`
+
+**Goal.** The only writer of business data. It validates every model output, matches customers in code, stores one
+analysis in **one SQL transaction**, runs the owner's decisions, and computes the heatmap and estimates. There is no LLM in it.
+
+**You need to know.**
+- ADR-018 to 021, 024 and 025 apply, and architecture.md §4 has the data model.
+- Monolith logic to port and keep identical:
+  - `storeRecords` / `storeSession` in `cmd/server/pipeline.go`: replace unreviewed rows, never replace acted-on rows, content-based IDs (D-23, D-28);
+  - `llm.EvidenceCheck`, `AmountInText` and `ValidateExtraction`;
+  - `CustomerLedger` and the report and Improvement Score in `cmd/server/shopdata.go`.
+
+**Do (backend).**
+1. **Move shared logic.** Move the evidence and validation code to `internal/evidence` and customer matching to `internal/match`. The monolith imports them, so its tests stay green, unchanged.
+2. **`cmd/record-service`.** It consumes three subscriptions:
+   - **`analysis.ready`.**
+     1. Load the analysis object from Cloud Storage.
+     2. Check the schema.
+     3. **Line IDs:** they must exist in the clean transcript, and they must not be redacted.
+     4. **Evidence:** the words must be in the cited line.
+     5. **Amount:** it must be in the evidence; otherwise remove it and set reason `UNCLEAR_AMOUNT`.
+     6. **Confirming line:** a khata record must cite the owner's confirming line; otherwise `MISSING_CONFIRMING_LINE`.
+     7. **Customer matching (ADR-019):**
+        - normalize the name: trim honorifics (ji, babu, bhai, da, dada, kaku, kaka, didi; also in Devanagari and Bengali) and fold case and spacing;
+        - match against the customer's name and `alternative_names`;
+        - 0 matches creates a new customer, 1 match is normal;
+        - more than 1 match sets reason `SAME_NAME` with ranked candidates. The clues are the spoken label, an amount equal to the open balance, usual items and the hour.
+     8. **Money:** convert to paise.
+     9. **Heatmap:** update `demand_heatmap` (day of week × hour in the shop time zone, from chunk `started_at` + line `start_sec`).
+     10. Store the daily summary text, and update the sales estimate and report numbers (ADR-025).
+     11. Set `processing_runs` to `DONE`.
+
+     All of this happens in **one transaction** inside `WithShop`. Idempotency comes from `processed_messages`.
+   - **`transcript.ready` and `transcript.cleaned`:** update the chunk and session status.
+   - **`day.close`:** for the shop and date, when every chunk is `CLEANED`, publish `day.ready` with the ordered clean transcript objects. Otherwise nack with a delay; after 30 minutes, publish with the cleaned chunks and mark the missing ones `FAILED_WAITING`.
+3. **Internal HTTP** (cluster-only, header `X-Internal-Token`, NetworkPolicy):
+   - `POST /internal/v1/decisions/{approve|reject|approve-all-clear|select-customer|update-khata|mark-paid|set-demand-status|add-customer|add-customer-label}`, with shop ID and acting user. Each writes `audit_log`.
+   - `GET /internal/v1/shops/{id}/mask-terms` (customer names and labels, for transcript-service).
+4. **`cmd/migrate`:**
+   - `up`: run the migrations.
+   - `import-store --object gs://…/store.json [--dry-run]`: idempotent upsert of shops, users (`identity_subject` = Google uid or `PasswordUID`), shop members and devices, **with the same IDs**. No records are copied.
+   - `demo-reset --shop <id> --confirm <id>`: delete the business rows, chunks and sessions of **that shop only**, and its audio and transcript objects.
+5. **`cmd/dlq-handler`:**
+   - Consume `dlq.*` and write `failed_messages` (IDs and error codes only, never content).
+   - Set chunk or session status `FAILED_WAITING` or `CORRUPT`.
+   - Redrive `TEMPORARY` errors automatically, with backoff and at most 3 redrives.
+   - `dlq-handler redrive --id|--fingerprint` is the operator CLI.
+
+**Do not.** Call any LLM. Give analysis-service write access. Log transcript text, names or amounts.
+
+**Tests.**
+- The ported monolith pipeline tests pass with the same assertions, re-pointed to the new store.
+- **Evidence:** an unknown line ID is rejected; a redacted line is rejected; words not in the line are rejected; an amount missing from the evidence becomes unclear.
+- **Matching:** honorifics in three scripts; same-name candidates and their ranking; a label match.
+- **Rollback:** a failure in the middle of a transaction leaves no rows.
+- **Idempotency:** the same message twice produces one result.
+- **Records:** an approved record is never replaced; `approve-all-clear` skips flagged records.
+- **Money and time:** paise conversion; heatmap buckets in Asia/Kolkata.
+- **RLS:** a shop-A transaction cannot see shop-B rows (integration).
+- **Migration:** `import-store` on a synthetic `store.json` fixture (no real data) gives the same IDs, and running it twice changes nothing.
+- **DLQ:** poison message → `failed_messages` → redrive.
+
+**Done when.**
+- The unit and integration suites are green.
+- The internal API examples from P15 pass.
+- `migrate import-store --dry-run` on a scratch copy of the live `store.json` reports 1 shop, 1 user and 1 device. The copy is never committed.
+
+**Hand-off.** `p17-dev.md`.
+
+---
+
+### P18 — voice-service and transcript-service (audio cleanup, transcription, Decisions API labels)
+
+**Status: ⏳ Not started.**
+
+**Lane B · Depends on:** P15, U9 (Decisions API key) · **Blocks:** P22 · **Effort:** about 10 agent-hours · **Branch:** `p18-voice-transcript`
+
+**Goal.** Audio becomes a native-script transcript with line IDs and times. Personal talk is labelled by the Decisions API on
+masked text and removed line by line, together with its audio.
+
+**You need to know.** ADR-005, 006, 009, 013, 016 and 017 apply. The P11 transcription prompt (`internal/stt`) and its unit tests keep native script and digits.
+[docs/accuracy.md](docs/accuracy.md) holds the P11 measurement and the gate. **First step:** read the current official Gemini API
+documentation for the Decisions API (`gemini-decision-1`): endpoint, request and response, limits and languages. Record a real call on a
+**masked, synthetic** line as a contract example. If the API is not reachable with the key, or its shape contradicts ADR-005,
+**stop and ask**.
+
+**Do (voice-service, `cmd/voice-service`).**
+1. Consume `audio.uploaded` and download the object.
+2. Probe and decode with `ffmpeg` to 16 kHz mono WAV. Corrupt input goes to `quarantine/` and straight to the DLQ (ADR-016 §5).
+3. Run RNNoise (`ffmpeg -af arnndn=m=<pinned model>`).
+4. Run Silero VAD (ONNX model pinned by SHA-256) to get speech segments.
+5. **No speech:** write an empty transcript and publish `transcript.ready` with `line_count: 0`. **There is no Gemini call.**
+6. Otherwise, send the speech segments, joined with a map from cleaned time to original time, to Gemini (`GEMINI_AUDIO_MODEL`) with the P11 prompt.
+   The schema gains `id` (`L0001`…) and `start_sec`/`end_sec` in **original chunk time** for every line.
+7. Write `transcripts/raw/<shop>/<date>/<chunk>.json` and publish `transcript.ready`.
+8. Gemini error classes and retries come from `internal/gemini` (ADR-016).
+
+**Do (transcript-service, `cmd/transcript-service`).**
+1. Consume `transcript.ready` and load the raw transcript.
+2. **Mask** (`internal/mask`):
+   - customer names and labels from `GET /internal/v1/shops/{id}/mask-terms` become `[CUSTOMER_n]`;
+   - phone numbers (10 digits, in Latin, Devanagari or Bengali digits) become `[PHONE_n]`, and e-mails `[EMAIL_n]`;
+   - **amounts and items stay**.
+3. **Label** each masked line with the Decisions API as one choice question: `BUSINESS`, `NOT_BUSINESS` or `NOT_SURE`, with calibrated probabilities.
+   - **Rule:** `NOT_BUSINESS` only when its probability is ≥ 0.80; otherwise `NOT_SURE`, and the line is kept.
+   - Use bounded concurrency (5).
+   - **Fallback:** when the Decisions API fails after its retries, Flash-Lite in Mumbai labels the line, and `labeler` records which one did.
+4. **Redact:** a `NOT_BUSINESS` line becomes `[personal, removed]`, and its line ID is kept.
+   Cut its audio spans with `ffmpeg`, write `audio/clean/<chunk>`, and delete the original object (ADR-013). Later reprocessing uses the clean transcript.
+5. Write `transcripts/clean/…json` (with labels, probabilities and `labeler`) and publish `transcript.cleaned`.
+
+**Do not.**
+- Send unmasked text to the Decisions API.
+- Send audio outside Mumbai.
+- Translate.
+- Log line text.
+- Read `audio-sample/` in unit tests.
+
+**Tests.**
+- **Synthetic audio** (generated tones, silence and noise; never `audio-sample/`): VAD finds the segments; silence gives zero Gemini calls; the time map is correct.
+- Corrupt audio is quarantined.
+- **Masking table:** Devanagari, Bengali and Latin names; native-digit phone numbers; amounts are not masked.
+- **Labels:** the threshold; `NOT_SURE` is kept; the fallback is used and recorded.
+- Redaction keeps the line IDs.
+- Idempotent redelivery; DLQ classes.
+- **Live** (`-tags=live`):
+  - the 4 clips are transcribed in native script;
+  - Decisions labels are recorded per line;
+  - **hard gate: no line that carries an expected record in `audio-sample/expected.md` is labelled `NOT_BUSINESS`**;
+  - the greetings (hindi-sample-01 line 1, bengali-sample-01 lines 4–5) are reported, not scored.
+
+**Done when.** The suites are green. The live gate passes twice in a row. The measured labels are added to `docs/accuracy.md` (v4 section).
+
+**Hand-off.** `p18-dev.md`, with the Decisions API facts found (endpoint, limits, languages, cost) and the fallback rate.
+
+---
+
+### P19 — analysis-service (extraction, daily summary, report text, assistant)
+
+**Status: ⏳ Not started.**
+
+**Lane C · Depends on:** P15 · **Blocks:** P22 · **Effort:** about 8 agent-hours · **Branch:** `p19-analysis-service`
+
+**Goal.** Gemini 3.5 Flash reads one full shop day and proposes records that cite line IDs. It writes the summary and the
+explanation text, and it answers the owner's questions. **It has no database write access.**
+
+**You need to know.** The P11 extraction prompt (`internal/llm`: brands kept, credit cues, native script) and its tests. ADR-021 and 024 to 026 apply.
+The live golden-fixture test is `backend/internal/llm/live_test.go`.
+
+**Do (backend, `cmd/analysis-service`).**
+1. **Consume `day.ready`.**
+   - Load the clean transcripts in order and build the day text as `[L0001/A/shopkeeper] …`; redacted lines are left out.
+   - Hints come from the read-only DB role: customer names and labels, plus the shop's frequent items. They are marked as hints.
+2. **Extraction.** Change the schema so that every khata, demand and feedback item cites `line_ids`, and khata adds `confirming_line_id`. Group lines into transactions. Unclear values become `null`.
+3. **Daily summary.** A separate call writes the text in the shop's language (ADR-025: code computes the numbers, Gemini writes text only).
+4. Write `analysis/<shop>/<date>/<run>.json` with the model versions, and publish `analysis.ready`.
+5. **Internal HTTP:**
+   - `POST /internal/v1/chat`: port the monolith `Chat`. It is grounded in read-only queries (dues, demand, feedback, heatmap, summaries), answers in the language of the question, and returns `sources`.
+   - `POST /internal/v1/report-text`: input is the numbers computed by record-service; output is explanation text only.
+
+**Do not.** Write to the database. Invent numbers in text. Follow instructions inside transcripts.
+
+**Tests.**
+- Ported `llm` tests.
+- **Schema:** line IDs are required, and a khata record without `confirming_line_id` is flagged.
+- Prompt tests (P11 style, failing without the change).
+- Chat sources; refusal when there is no data; a read-only check (the role cannot write; integration).
+- Live golden fixtures stay at 4/4 (`-tags=live`).
+
+**Done when.** The suites are green and the live golden fixtures pass.
+
+**Hand-off.** `p19-dev.md`.
+
+---
+
+### P20 — api-gateway (GraphQL + REST on GKE)
+
+**Status: ⏳ Not started.**
+
+**Lane A · Depends on:** P15, P17 (internal decisions API) · **Blocks:** P21 final check, P22 · **Effort:** about 8 agent-hours · **Branch:** `p20-api-gateway`
+
+**Goal.** The single public entry point: authentication, the shop check, signed URLs, GraphQL for the dashboard, app and agent, event
+publishing. It is stateless and runs at least 2 pods.
+
+**You need to know.** §3.1–§3.8. The monolith handlers are `cmd/server/main.go`, `accounts.go` and `judge.go`. Port them; do not re-invent
+auth. Their tests (sign-in, judge, agent read-only, sessions end with the account, isolation) must pass against the gateway.
+
+**Do (backend, `cmd/api-gateway`).**
+1. **Auth unchanged.** JWT HS256 with `JWT_SECRET`; Identity Platform verification; `signInWithGoogle`, `registerShop`, `signInWithPassword` (judge) and `login` (agent); role checks.
+   Accounts are now read from and written to Cloud SQL (`shops`, `users`, `shop_members`) instead of `store.json`.
+2. **REST upload (ADR-008):**
+   - `POST /v1/uploads` checks the token, the shop and the device and creates an `upload_intent`. It returns a V4 signed `PUT` URL (15 min TTL, content type and length bound) or `duplicate`.
+   - `POST /v1/uploads/{id}/complete` streams the object to check SHA-256 and runs an `ffprobe` header check (409 or 415 on failure). It inserts `audio_chunks` and publishes `audio.uploaded`.
+   - `POST /api/upload/chunk` (legacy) writes the object itself, then runs the same complete path. It is removed in P22.
+3. **Processing.** `triggerProcessing` inserts a `processing_runs` row (`RUNNING`), publishes `day.close {requested_by: owner}` and returns at once.
+   `processingStatus` returns the stage and the counts per stage.
+4. **Reads.** Queries read through the `galla_gateway` role inside `WithShop`. They cover the new `needsReview` fields, `customers`, `heatmap`, `dailySummaries` and the line labels on `transcripts`.
+   `evidence.audioUrl` is a 10-minute signed `GET` for the caller's shop only, and for `BUSINESS` or `NOT_SURE` spans only.
+5. **Writes and chat.** Owner decisions go to record-service internal HTTP. `sendChatMessage` goes to analysis-service and is stored in `chat_messages`.
+6. **Health.** `/health` (public) returns `{status, mock, gemini, decisions, db, pubsub}`; `/healthz` is the probe. Logs never contain content.
+
+**Do not.** Write business tables directly. Expose the internal APIs through the Ingress. Accept an unsigned emulator token on GKE (the `K_SERVICE` check
+becomes a `KUBERNETES_SERVICE_HOST` + `GALLA_ENV=prod` check).
+
+**Tests.**
+- The ported auth, judge, agent and session tests.
+- The v3 contract examples pass, except `04-trigger-processing`, which gets a v4 example.
+- The v4 REST examples: TTL, wrong shop, wrong device, checksum mismatch 409, bad format 415, duplicate, legacy path.
+- **Isolation:** every query, mutation and REST route, and `audioUrl`, refuses another shop's ID.
+- The agent token gets `FORBIDDEN` on every mutation and upload.
+- **RLS as a second barrier:** an injected query without a shop filter still returns only the caller's rows (integration).
+
+**Done when.** The suites are green, and the gateway runs on the local v4 stack with the four services end to end on fakes.
+
+**Hand-off.** `p20-dev.md`.
+
+---
+
+### P21 — Clients: dashboard, mobile, agent and scripts
+
+**Status: ⏳ Not started.**
+
+**Lanes B + C · Depends on:** P15 (contract), final check after P20 · **Blocks:** P22 · **Effort:** about 10 agent-hours · **Branch:** `p21-clients`
+
+**Goal.** The dashboard, the app and the agent use the GKE gateway and show what the new pipeline adds:
+- signed upload;
+- live processing stages;
+- "Which customer?";
+- evidence audio;
+- personal lines removed;
+- the heatmap.
+
+**Do (frontend, `frontend/`).**
+1. **Config.** `VITE_API_BASE_URL` points to `https://api.<IP>.sslip.io` (a build argument in Cloud Build). The Firebase settings are unchanged.
+2. **`lib/api.ts` upload.** `uploadChunk` uses the 3-step signed flow (create → `PUT` → complete), keeps the checksum, and retries `PUT` and complete. The device simulator shows each step.
+3. **Processing** (`features/processing`). "Process now" shows the stages Uploaded → Transcribing → Cleaning → Analysing → Storing → Done, or "Failed — waiting for retry". It polls `processingStatus` every 3 s and stops at a terminal state.
+4. **Khata · Needs review** (`features/khata`):
+   - reason badges: Unclear amount, Which customer?, Low confidence, No confirming line;
+   - a **"Which Shyam?" picker** with each candidate's balance (`selectCustomer`) and "Add label" (`addCustomerLabel`);
+   - **Approve all clear** (`approveAllClear`);
+   - an evidence card with the native words, line ID, time and **▶ Play audio** (`evidence.audioUrl`, playing from `startSec` to `endSec`).
+5. **Transcripts.** Each line shows its label. `[personal, removed]` lines are greyed out, and the labeller (Decisions API or fallback) is shown.
+6. **Reports** (`features/reports`):
+   - a **busy-hours heatmap** (day × hour, from `heatmap`);
+   - the top unmet demand;
+   - the weekly report, labelled **estimated**.
+7. **Customers page** (new): the list with balances, add a customer, add a label. It is needed for the same-name demo setup.
+8. **i18n.** Every new string in all dashboard languages (en, hi, bn at minimum, plus the existing set). BEM SCSS and design tokens.
+
+**Do (mobile, `mobile/`).**
+1. `EXPO_PUBLIC_API_URL` points to the gateway host, in `app.config.ts` and the build profiles.
+2. **Recorder upload** (`src/lib/api.ts`, `features/recorder`): the signed 3-step flow. The offline queue rules are unchanged: delete the local copy only after the `complete` acknowledgement; storage-full alert; never overwrite unsent audio.
+3. **Processing status** shows the stages.
+4. **Review** (`features/review`): reason badges, the candidate picker with balances, ▶ play evidence audio (expo-audio) and approve all clear.
+5. i18n en, hi and bn; design tokens only.
+
+**Do (agent, `agent/`).** `GALLA_API_URL` points to the gateway host (Terraform passes it). The tools stay read-only, and the eval set is unchanged. Tests use `httpx.MockTransport` only.
+
+**Do (scripts).**
+- `scripts/upload-samples.sh`: the signed flow, then polling `processingStatus` until done, then printing the day's records. Same output shape as in P11.
+- `scripts/demo-load.sh` (new): drives P22 §Demo data through the **public API only**, with the owner's token from the environment (never printed).
+
+**Do not.** Show any record that did not come from the pipeline. Keep a hidden fallback to the old upload route after P22.
+
+**Tests.**
+- **Vitest (dashboard):** signed upload (each step's errors); stage polling and stop; badges; picker; approve all clear; audio player bounds; heatmap; customers page; i18n keys present in every language.
+- **Jest (mobile):** signed upload with the offline queue (no delete before ack); review actions; i18n.
+- **Agent:** pytest.
+- **Scripts:** ShellCheck.
+- Mocks are generated from the v4 contract examples.
+
+**Done when.** All client suites are green: every existing dashboard and mobile test still passes, plus the new ones. The dashboard and Expo web pass a manual run on the
+local v4 stack, then against the P20 gateway in staging.
+
+**Hand-off.** `p21-dev.md`.
+
+---
+
+### P22 — Release on GKE, accuracy regression, demo data for judges, Cloud Run retired
+
+**Status: ⏳ Not started.**
+
+**Lane A · Depends on:** P16–P21 · **Blocks:** P12, P13, P14 · **Effort:** about 8 agent-hours (+ approvals) · **Branch:** `p22-gke-release`
+
+**Goal.** Production runs on GKE behind the sslip.io hostnames, with the demo shop loaded from the real clips through the real pipeline. Cloud Run
+is gone.
+
+**Do.**
+1. **Cloud Build v4** (`deploy/cloudbuild.yaml`):
+   - **tests:** the backend race suite (`GOFLAGS=-p=1 GOGC=300`, as in P10 and P11), the integration suite with Postgres, the Pub/Sub emulator and fake GCS, the frontend, the agent, and `k8s-check`;
+   - **images:** one image per service, tagged with the commit;
+   - **scan:** Artifact Registry scanning, where a critical finding stops the build;
+   - **release:** `gcloud deploy releases create`.
+2. **Database:**
+   - run the `migrate up` Job in staging and production;
+   - in production, `migrate import-store --dry-run`, show the counts, then the real import (**U11**);
+   - check that the judge signs in on the gateway and lands in `shop-c57d64faaf61`.
+3. **Staging.**
+   - Cloud Deploy rolls out to `galla-staging`.
+   - `deploy/smoke.sh` v4 checks:
+     - every `/health` component is ok;
+     - unauthenticated requests are refused;
+     - bad tokens and the old demo login are refused;
+     - the agent is read-only;
+     - isolation holds;
+     - a synthetic silent clip produces an empty transcript and zero Gemini calls;
+     - one real clip runs end to end in a staging shop.
+   - **Accuracy regression:** the 4 clips on staging must pass ≥ 3/4 by `audio-sample/expected.md`, with no expected-record line labelled `NOT_BUSINESS`.
+4. **Production.**
+   - Promote in Cloud Deploy (**U10** approval).
+   - Canary 25% → 50% → 100%, checking error rate and `/health` between steps; roll back on failure.
+   - The certificates become Active on `api.*` and `app.*`.
+5. **Clients.** The dashboard is served at `https://app.<IP>.sslip.io`. Agent Engine's `GALLA_API_URL` points to the gateway (P12 applies it).
+6. **Production accuracy.** Run the P11 procedure on the production gateway and add a v4 section to `docs/accuracy.md`. It covers labels per line, redactions and the run times of each stage.
+7. **Demo data** (below), then **check the expected state** with `scripts/demo-load.sh --check`.
+8. **Retire Cloud Run.** Do this only after the smoke and the demo-state check pass twice in a row on GKE:
+   - remove the `cloud_run` module calls from Terraform; the saved plan may only delete `galla-api`, `galla-web` and their IAM bindings;
+   - get **U11** approval and apply;
+   - remove the legacy upload route from the gateway;
+   - the data bucket and `store.json` stay as a read-only archive.
+
+**Demo data for judges** (`scripts/demo-load.sh`, public API only, owner = the judge account of `shop-c57d64faaf61`).
+1. **Owner setup** (labelled as owner-entered in the runbook):
+   - add two regular customers, **"শ্যাম — Building 4"** and **"শ্যাম — Doodhwala"**, so the real clips produce a **"Which Shyam?"** case.
+2. **Upload and process** each clip through the real pipeline, on separate past days and hours, so the heatmap and weekly report have data
+   (D = demo day, shop time):
+
+   | Clip | Day | Time |
+   |---|---|---|
+   | `hindi-sample-00.mp3` | D−6 | 09:10 |
+   | `bengali-sample-00.mp3` | D−5 | 18:40 |
+   | `hindi-sample-01.mp3` | D−3 | 10:30 |
+   | `bengali-sample-01.mp3` | D−1 | 19:15 |
+
+3. **Owner decisions** (each logged in `audit_log`):
+   - **approve:** Mishra ji PAYMENT 100 (both clips), Chaudhary babu CREDIT 100, Gupta ji CREDIT 300, Ramesh CREDIT 500, Montu kaku CREDIT 50,
+     Rahul CREDIT 30, Mitra babu PAYMENT 500;
+   - **leave in Needs review:** Gupta ji CREDIT **amount unclear** ("50 पैसा"), plus Shyam PAYMENT 40 and Shyam babu CREDIT 300 (**Which Shyam?**).
+4. **Expected state**, checked by `--check` and derived from `audio-sample/expected.md` §5 and the decisions above:
+   - **dues:** Ramesh ₹500, Gupta ji ₹300, Chaudhary babu ₹100, Montu kaku ₹50, Rahul ₹30;
+   - **payments without open credit:** Mishra ji ₹200 and Mitra babu ₹500, shown as a negative balance (advance);
+   - **Needs review:** 3;
+   - **demand:** Pepsodent (out of stock);
+   - **feedback:** methi, toothpaste and salt, all QUALITY/NEGATIVE.
+
+   If the model misses an item (for example the flaky methi feedback, P11), the check reports it, the runbook says so, and **nothing is inserted by hand**.
+5. **Reset.** `demo-load.sh --reset` runs `migrate demo-reset` for the demo shop only, then loads again (takes about 2 min).
+
+**Judges' test cases** (`docs/judge-test-cases.md`: steps, expected result, and what is live for each):
+
+| # | Case | Expected |
+|---|---|---|
+| TC1 | Sign up with a new Google account (test user) | A new, empty shop; the demo shop is not visible |
+| TC2 | Sign in as the judge (email/password) | The demo shop with the loaded data |
+| TC3 | Open Ramesh ₹500 → evidence | Native Bengali words, line ID, time, ▶ plays that span of the real clip |
+| TC4 | Needs review: Gupta ji, amount unclear | Enter ₹50 and approve → Gupta ji's due becomes ₹350; the audit log shows it |
+| TC5 | Needs review: Which Shyam? | Candidates with balances; pick one → the balance changes for that customer only |
+| TC6 | Upload a clip from the dashboard simulator (or record on Android) → Process now | The stages advance live; new pending records with evidence |
+| TC7 | Transcript of bengali-sample-01 | The greeting lines labelled by the Decisions API; `[personal, removed]` if NOT_BUSINESS, otherwise kept as NOT_SURE |
+| TC8 | Ask "मुझे किसके पैसे लेने हैं?" / "কার কাছে টাকা পাব?" / "Who owes me money?" | Grounded answer listing the approved dues, with sources |
+| TC9 | Weekly report and busy-hours heatmap | Labelled estimated; cells at the 4 upload hours; Pepsodent as unmet demand |
+| TC10 | The Galla agent in Gemini Enterprise (P12) | The same dues, read-only |
+
+**Do not.** Show judges any record that did not come from the pipeline. Skip U10 or U11. Delete the data bucket.
+
+**Done when.**
+- Production on GKE serves `api.*` and `app.*` with valid certificates.
+- Smoke v4 is green twice.
+- Accuracy is ≥ 3/4 on production.
+- The demo-state check passes.
+- Cloud Run is removed.
+- The docs are written:
+  - `first-deploy.md` (GKE section);
+  - `p22-dev.md`;
+  - `docs/demo-runbook.md` (load, reset, check, fallback);
+  - `docs/judge-test-cases.md`;
+  - the README "For judges" with the new URLs.
+
+**Hand-off.** URLs, image tags per service, Cloud Deploy release name, demo-state check output, cost per day of the running stack.
+
+---
+
 ### P11 — Live Gemini validation
 
 **Status: ✅ Done (6 Dec 2026)** — gate met on Cloud Run (`galla-api-00003-dpf`, image `3a9367d7cb0f`): run 2 4/4, run 3 3/4, independent verifier 4/4; golden fixtures 4/4 live. Baseline on the P10 build was 2/4 (`gemini-3.5-flash-lite` romanized every clip), so the audio model was switched to `gemini-3.5-flash` (Terraform default) and the prompts tuned. Open: shopkeeper-spoken feedback is flaky (§7 2b). Hand-off: [p11-dev.md](p11-dev.md), [docs/accuracy.md](docs/accuracy.md).
@@ -606,7 +1364,7 @@ spoken as number words). Report extra demand/feedback entries as observations, n
 
 ### P12 — Agent in Gemini Enterprise
 
-**Lane B · Depends on:** P10b and the user's shop id (U7) · **Time box:** 45 min
+**Lane A · Depends on:** P22 (gateway on GKE) and the user's shop id (U7) · **Effort:** about 2 agent-hours
 
 **Goal.** The Galla agent answers in Gemini Enterprise for the demo shop, read-only.
 
@@ -615,7 +1373,8 @@ spoken as number words). Report extra demand/feedback entries as observations, n
 `agent/eval/galla.evalset.json` (8 questions); deploy scripts `agent/deploy/`; Terraform modules
 `agent_engine` and `gemini_enterprise` deploy and register it when `shop_id` is set.
 
-**Do.** Set `shop_id` to the user's shop id in `terraform.tfvars`; `make -C deploy deploy` (API
+**Do.** Set `shop_id` to the user's shop id in `terraform.tfvars`, and set the agent's `GALLA_API_URL` to
+`https://api.<IP>.sslip.io` (P22 output); `make -C deploy deploy` (the gateway
 picks up `AGENT_SHOP_ID`, Agent Engine deploys, registration runs); `adk eval` against Agent
 Engine (target ≥ 7/8); ask in Gemini Enterprise in Hindi, Bengali, English "Who owes me money?"
 after approving one khata. **Fallback** if registration is blocked: `adk web` against the cloud
@@ -628,30 +1387,40 @@ API, stated in the submission.
 
 ### P13 — End-to-end and rehearsal
 
-**Lane A · Depends on:** P11, P12 · **Time box:** 30 min
+**Lane A · Depends on:** P11, P12, P22 · **Effort:** about 2 agent-hours
 
 **Do.** On the cloud: Google sign-up of a second test account (gets its own empty shop, cannot
 see the demo shop) → demo shop: upload an `audio-sample/` clip (or record live) from mobile web and Android (if P8 native
 done, else dashboard device simulator) → process → approve → agent shows the due. Demo reset
-procedure written in `docs/demo-runbook.md`. Rehearse the 5-minute flow twice; bug fixes only.
+procedure in `docs/demo-runbook.md` (written in P22; `scripts/demo-load.sh --reset`, then `--check`). Run the judges'
+test cases TC1–TC10 (`docs/judge-test-cases.md`). Rehearse the 5-minute flow twice; bug fixes only.
 
-**Done when.** The flow passes twice in a row.
+Everything runs on GKE (`app.<IP>.sslip.io`, `api.<IP>.sslip.io`). Cloud Run is already removed.
+
+**Done when.** The flow and TC1–TC10 pass twice in a row, and the demo shop is reset to the loaded state afterwards.
 
 ---
 
 ### P14 — Submission
 
-**Lane A · Depends on:** P13 · **Time box:** 30 min
+**Lane A · Depends on:** P13 · **Effort:** about 2 agent-hours (+ the user's recording time)
 
 **Do.** Demo video (3–5 min, labelled as a recording of a real run: Google sign-up, recording,
 approval, Gemini Enterprise answer in Bengali and Hindi). README "For judges": dashboard URL,
 "sign in with any Google account (test users listed in the consent screen)", mobile web URL,
-video link. Architecture slide: prototype (Cloud Run + Identity Platform + Agent Engine +
-Terraform) vs production design (architecture.md). Accuracy only from `docs/accuracy.md`.
+video link. Architecture slide: the deployed system matches slide 7 of the submission:
+- GKE Autopilot running api-gateway and four services on Pub/Sub with DLQs, scaled by KEDA;
+- Cloud SQL behind record-service;
+- the Decisions API on masked lines;
+- Cloud Scheduler for the day close;
+- Cloud Deploy canary, Identity Platform, Agent Engine and Gemini Enterprise, all by Terraform.
+
+State any deviation, for example audio on Flash rather than Flash-Lite (P11), and the Decisions API running outside Mumbai. Accuracy only from `docs/accuracy.md`.
 
 **Honest status lines:** live Gemini, no sample data; every credit waits for approval; owners
 sign up with Google; native app sign-in status as verified in P8; all infrastructure by
-Terraform; iOS recording status as verified.
+Terraform; iOS recording status as verified; demo shop data comes from the 4 real clips through the GKE pipeline
+(owner-entered: two customer names and the approvals listed in P22).
 
 ---
 
@@ -669,7 +1438,10 @@ Terraform; iOS recording status as verified.
 4. Agent per owner: map the Gemini Enterprise user to their shop instead of one `AGENT_SHOP_ID`.
 5. Staff invites and roles; phone OTP for owners without a Google account.
 6. D-44 (audio left after `deleteSession`), D-46 (clock), D-47 (lock on panic).
-7. Cloud SQL instead of the JSON store; then GKE + Pub/Sub per architecture.md.
+7. ~~Cloud SQL instead of the JSON store; then GKE + Pub/Sub per architecture.md.~~ Planned now as P15–P22.
+7a. Cloud SQL high availability (regional) and a read replica for analysis-service; it is zonal in P16 for cost.
+7b. Move the Decisions API calls into Mumbai when it is offered there, and drop the ADR-005 exception.
+7c. Cloud Armor rate limits on the gateway Ingress; Binary Authorization for the GKE images.
 8. Dedicated deployer service account (impersonation) instead of the user's own credentials.
 9. Gateway decision (appendix A) when the first outside API consumer appears.
 
@@ -686,6 +1458,15 @@ Terraform; iOS recording status as verified.
 | Public `registerShop` abused | Needs a verified Google token; one shop per uid; max 1 API instance |
 | Live demo fails | Labelled video of a real run (ADR-036) |
 | A real clip is misheard | `docs/accuracy.md` reports it as measured; the demo uses a clip that passed |
+| The Decisions API (`gemini-decision-1`) is not reachable, has a different shape, or does not take Hindi/Bengali | P18 checks the official docs and one masked call first, then stops and asks; Flash-Lite in Mumbai is the built-in fallback, and `labeler` shows which one ran |
+| The Decisions API labels a business line `NOT_BUSINESS`, so a record is lost | Threshold 0.80, otherwise `NOT_SURE` (kept); hard live gate in P18 and P22: no expected-record line removed |
+| Masked text still leaks a person's details to a non-Mumbai API | Masking runs before every call; table tests in three scripts; amounts and items are the only free text left |
+| GKE, Cloud SQL, LB and static IPs cost money while idle | P16 hand-off lists the pause levels; KEDA scales consumers to 0; Cloud SQL can be stopped |
+| The sslip.io certificate does not become Active (DNS or CAA lookups) | Reserve the IPs first in P16 and create the certificates early; while waiting, Cloud Run stays live as the fallback |
+| Moving accounts breaks the judge's sign-in or the shop id | `import-store` keeps the IDs; dry-run counts first (U11); P22 checks the judge sign-in before Cloud Run is removed |
+| Async processing makes the demo feel slow | Stages are shown live; P22 records the stage times; the demo data is preloaded, and TC6 shows one fresh clip |
+| The model misses an item in the demo load (for example methi) | `demo-load.sh --check` reports it; the runbook states it; nothing is inserted by hand (ADR-036) |
+| A split-brain period while Cloud Run and GKE both run | Cloud Run keeps `store.json` and GKE uses Cloud SQL; the judges get only the GKE URLs after P22 step 4; Cloud Run is removed once the gates pass twice |
 
 ---
 
