@@ -12,19 +12,19 @@ import {
 } from "@testing-library/react-native";
 import React from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import Review from "./review";
-import { SessionProvider } from "../../src/features/auth/session";
-import { api } from "../../src/lib/client";
-import { LanguageProvider } from "../../src/lib/i18n";
-import { MemoryStorage } from "../../src/lib/storage";
-import { ToastProvider } from "../../src/components/ui/Toast";
+import Review from "../../../app/(shop)/review";
+import { SessionProvider } from "../../../src/features/auth/session";
+import { api } from "../../../src/lib/client";
+import { LanguageProvider } from "../../../src/lib/i18n";
+import { MemoryStorage } from "../../../src/lib/storage";
+import { ToastProvider } from "../../../src/components/ui/Toast";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: () => "/review",
 }));
 
-jest.mock("../../src/lib/client", () => ({
+jest.mock("../../../src/lib/client", () => ({
   api: {
     healthz: jest.fn(async () => ({
       status: "ok",

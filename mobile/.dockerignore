@@ -3,3 +3,6 @@ node_modules
 dist
 coverage
 *.log
+# Generated native projects (expo prebuild / run:android / run:ios)
+android
+ios

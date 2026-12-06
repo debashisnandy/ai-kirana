@@ -29,8 +29,10 @@ import { buildChunkMeta, ChunkSequencer } from "../../lib/chunker";
 import { api } from "../../lib/client";
 import { config } from "../../lib/config";
 import { shopDate } from "../../lib/dates";
+import { resolveDeviceId } from "../../lib/deviceId";
 import {
   chunkFileName,
+  queueFileName,
   recorderOptionsFor,
   type AudioRecorder,
   type FinishedChunk,
@@ -87,7 +89,11 @@ export interface RecorderSessionDeps {
   clock: Clock;
   recorder: AudioRecorder;
   platform: RecorderPlatform;
-  deviceId: string;
+  /**
+   * This install's deviceId, or a loader for it (production resolves
+   * the stored per-install id; see lib/deviceId). Loaded once.
+   */
+  deviceId: string | (() => Promise<string>);
   /** Used only until the session knows the logged-in shop. */
   fallbackShopId: string;
   /** Already clamped 30-60 (config.chunkSeconds). */
@@ -100,7 +106,15 @@ export interface RecorderSessionDeps {
   writeTempFile?: (bytes: Uint8Array) => Promise<string>;
   /** clientChunkId source; defaults to {@link newClientChunkId}. */
   newId?: () => string;
+  /**
+   * Retry timer for the queue (production: setTimeout). Omitted in
+   * tests, where drain() waits out backoff on the fake Clock instead.
+   */
+  scheduleRetry?: (run: () => void, ms: number) => void;
 }
+
+/** How many acknowledged ("Stored") rows the Record screen keeps. */
+export const MAX_STORED_ROWS = 20;
 
 /** Immutable view the Record screen renders from (R17). */
 export interface RecorderSessionView {
@@ -211,11 +225,18 @@ export class RecorderSession {
   /** The one upload queue (Process Now gates on it via W5's seam). */
   readonly queue: UploadQueue;
   private readonly newId: () => string;
-  private cachedSequencer: { tz: string; seq: ChunkSequencer } | null = null;
+  private cachedSequencer: {
+    tz: string;
+    deviceId: string;
+    seq: ChunkSequencer;
+  } | null = null;
+  private deviceIdPromise: Promise<string> | null = null;
   private readonly sizes = new Map<string, number>();
   private readonly listeners = new Set<Listener>();
   private drainChain: Promise<void> = Promise.resolve();
   private entries: QueueEntry[] = [];
+  /** Acknowledged this app session, newest first (files already deleted). */
+  private stored: QueueEntry[] = [];
   private recorderState: RecorderState;
   private shopOpen = true;
   private recorderError: string | null = null;
@@ -233,8 +254,17 @@ export class RecorderSession {
       files: deps.files,
       clock: deps.clock,
       onPaused: deps.onPaused,
+      // Always upload bytes: web chunks live in IndexedDB, and on native
+      // expo/fetch rejects React Native {uri} file parts.
+      uploadAsBytes: true,
+      scheduleRetry: deps.scheduleRetry,
       onChange: (entries) => {
         this.entries = entries;
+        this.notify();
+      },
+      onUploaded: (entry) => {
+        // Server acknowledged (201 / 200 duplicate): show it as Stored.
+        this.stored = [entry, ...this.stored].slice(0, MAX_STORED_ROWS);
         this.notify();
       },
     });
@@ -244,13 +274,19 @@ export class RecorderSession {
         this.notify();
       });
     });
+    deps.recorder.setErrorHandler?.((error) => {
+      // Rotation/MediaRecorder failure: the recorder has stopped itself.
+      this.recorderError = error.message;
+      this.recorderState = deps.recorder.state;
+      this.notify();
+    });
   }
 
   /** Current immutable view for the screen. Side effects: none. */
   getView(): RecorderSessionView {
     return {
       recorderState: this.recorderState,
-      entries: this.entries,
+      entries: this.rows(),
       shopOpen: this.shopOpen,
       recorderError: this.recorderError,
       hasPending: this.queue.hasPending(),
@@ -263,6 +299,23 @@ export class RecorderSession {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  /**
+   * Rows for the screen: queue entries plus this session's Stored
+   * (acknowledged) chunks, oldest first. Side effects: none.
+   */
+  private rows(): QueueEntry[] {
+    if (this.stored.length === 0) return this.entries;
+    const live = new Set(this.entries.map((e) => e.id));
+    return [
+      ...this.entries,
+      ...this.stored.filter((e) => !live.has(e.id)),
+    ].sort(
+      (a, b) =>
+        Date.parse(a.meta.startedAt) - Date.parse(b.meta.startedAt) ||
+        a.seq - b.seq,
+    );
   }
 
   /** Current queue entries, oldest first. Side effects: none. */
@@ -329,6 +382,8 @@ export class RecorderSession {
       await this.deps.recorder.start();
     } catch (error) {
       this.recorderError = errorMessage(error);
+      // The screen shows a translated summary; keep the cause for logs.
+      console.warn("Recorder start failed:", this.recorderError);
     }
     this.recorderState = this.deps.recorder.state;
     this.notify();
@@ -399,10 +454,13 @@ export class RecorderSession {
    */
   async handleFinishedChunk(chunk: FinishedChunk): Promise<QueueEntry> {
     const shop = this.shop();
-    const seq = await this.sequencer(shop.timezone).next(chunk.startedAt);
+    const deviceId = await this.deviceId();
+    const seq = await this.sequencer(shop.timezone, deviceId).next(
+      chunk.startedAt,
+    );
     const bytes = await this.deps.files.readBytes(chunk.uri);
     const meta = buildChunkMeta({
-      deviceId: this.deps.deviceId,
+      deviceId,
       shopId: shop.id,
       chunkSeq: seq,
       startedAt: chunk.startedAt,
@@ -415,7 +473,8 @@ export class RecorderSession {
     });
     const entry = await this.queue.enqueue({
       tempUri: chunk.uri,
-      fileName: chunkFileName(seq, this.deps.platform),
+      // Unique per chunk (seq restarts daily): never overwrite a kept file.
+      fileName: queueFileName(seq, this.deps.platform, meta.clientChunkId),
       meta,
     });
     this.sizes.set(entry.id, bytes.byteLength);
@@ -472,6 +531,7 @@ export class RecorderSession {
   /** Detach the chunk sink (provider teardown). Side effects: none else. */
   dispose(): void {
     this.deps.recorder.setChunkHandler?.(null);
+    this.deps.recorder.setErrorHandler?.(null);
   }
 
   private shop(): { id: string; timezone: string } {
@@ -482,32 +542,43 @@ export class RecorderSession {
     };
   }
 
+  /** This install's deviceId, loaded once (a failed load is retried). */
+  private deviceId(): Promise<string> {
+    const d = this.deps.deviceId;
+    if (typeof d === "string") return Promise.resolve(d);
+    this.deviceIdPromise ??= d().catch((e: unknown) => {
+      this.deviceIdPromise = null;
+      throw e;
+    });
+    return this.deviceIdPromise;
+  }
+
   /**
    * The one sequencer for the shop's current time zone. The counter
    * state itself lives in Storage, so a new instance after a zone
    * change still continues the persisted sequence (R12); corrupt
    * state recovers from today's queued seqs (BUG-B2-1 provider).
    */
-  private sequencer(timeZone: string): ChunkSequencer {
-    if (!this.cachedSequencer || this.cachedSequencer.tz !== timeZone) {
+  private sequencer(timeZone: string, deviceId: string): ChunkSequencer {
+    if (
+      !this.cachedSequencer ||
+      this.cachedSequencer.tz !== timeZone ||
+      this.cachedSequencer.deviceId !== deviceId
+    ) {
       const queue = this.queue;
       this.cachedSequencer = {
         tz: timeZone,
-        seq: new ChunkSequencer(
-          this.deps.storage,
-          this.deps.deviceId,
-          timeZone,
-          () => {
-            const today = shopDate(timeZone).iso;
-            return queue
-              .snapshot()
-              .filter(
-                (e) =>
-                  shopDate(timeZone, new Date(e.meta.startedAt)).iso === today,
-              )
-              .map((e) => e.seq);
-          },
-        ),
+        deviceId,
+        seq: new ChunkSequencer(this.deps.storage, deviceId, timeZone, () => {
+          const today = shopDate(timeZone).iso;
+          return queue
+            .snapshot()
+            .filter(
+              (e) =>
+                shopDate(timeZone, new Date(e.meta.startedAt)).iso === today,
+            )
+            .map((e) => e.seq);
+        }),
       };
     }
     return this.cachedSequencer.seq;
@@ -576,11 +647,19 @@ export function buildProductionDeps(ctx: {
             chunkSeconds: config.chunkSeconds,
           }),
     platform,
-    deviceId: config.deviceId,
+    deviceId: () =>
+      resolveDeviceId(asyncStorage, {
+        base: config.deviceId,
+        fixed: config.deviceIdFixed,
+        platform,
+      }),
     fallbackShopId: config.shopId,
     chunkSeconds: config.chunkSeconds,
     getShop: ctx.getShop,
     onPaused: ctx.onPaused,
+    scheduleRetry: (run, ms) => {
+      setTimeout(run, ms);
+    },
   };
 }
 

@@ -4,6 +4,7 @@
  * Must never: use emoji, icon fonts, or any other icon set.
  */
 import React from "react";
+import { Platform } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { color } from "../../design/tokens";
 
@@ -111,8 +112,14 @@ export function Icon({
       strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
-      accessibilityElementsHidden={!label}
-      importantForAccessibility={label ? "yes" : "no-hide-descendants"}
+      // react-native-svg forwards props to the <svg> DOM node on web,
+      // where the iOS/Android-only hide props are unknown attributes.
+      {...(Platform.OS === "web"
+        ? { "aria-hidden": !label }
+        : {
+            accessibilityElementsHidden: !label,
+            importantForAccessibility: label ? "yes" : "no-hide-descendants",
+          })}
       accessibilityLabel={label}
     >
       {PATHS[name].map((d) => (

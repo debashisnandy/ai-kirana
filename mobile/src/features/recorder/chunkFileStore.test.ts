@@ -7,6 +7,7 @@
  * Must never: touch the network, a native module, or real IndexedDB.
  */
 import type { ChunkFileStore } from "../../lib/uploadQueue";
+import { queueFileName } from "../../lib/recorder";
 import {
   createExpoChunkFileStore,
   type ChunkFsBackend,
@@ -35,10 +36,7 @@ class MemoryChunkFs implements ChunkFsBackend {
     return this.queueDir;
   }
 
-  async moveIntoQueueDir(
-    tempUri: string,
-    fileName: string,
-  ): Promise<string> {
+  async moveIntoQueueDir(tempUri: string, fileName: string): Promise<string> {
     const bytes = this.files.get(tempUri);
     if (!bytes) throw new Error(`missing source ${tempUri}`);
     const uri = `${this.queueDir}${fileName}`;
@@ -281,5 +279,57 @@ describe("WebChunkFileStore (IndexedDB)", () => {
       /Invalid chunk file name/,
     );
     expect(db.entries.size).toBe(0);
+  });
+});
+
+// Protects (P1 audio loss): a queued chunk is never overwritten, even
+// when a new chunk arrives with the same name (e.g. seq-only names
+// after the daily seq reset). The older, unacknowledged bytes stay.
+describe("queued chunks are never overwritten", () => {
+  const OLD = new Uint8Array([1, 1, 1]);
+  const NEW = new Uint8Array([2, 2, 2]);
+
+  it("native: a second move to an existing name is refused and the old bytes stay", async () => {
+    const { fs, store } = expoSetup();
+    const first = await store.moveIntoQueue(
+      fs.seedTemp("a.webm", OLD),
+      "chunk-0.webm",
+    );
+    const temp2 = fs.seedTemp("b.webm", NEW);
+    await expect(store.moveIntoQueue(temp2, "chunk-0.webm")).rejects.toThrow(
+      /Refusing to overwrite/,
+    );
+    await expect(store.readBytes(first)).resolves.toEqual(OLD);
+    expect(await fs.exists(temp2)).toBe(true);
+  });
+
+  it("web: a second move to an existing name is refused and the old bytes stay", async () => {
+    const { temps, store } = webSetup();
+    temps.set("blob:a", OLD);
+    temps.set("blob:b", NEW);
+    const first = await store.moveIntoQueue("blob:a", "chunk-0.webm");
+    await expect(store.moveIntoQueue("blob:b", "chunk-0.webm")).rejects.toThrow(
+      /Refusing to overwrite/,
+    );
+    await expect(store.readBytes(first)).resolves.toEqual(OLD);
+  });
+});
+
+// Protects: queue file names are unique per chunk, safe path segments.
+describe("queueFileName", () => {
+  it("includes seq and the clientChunkId, so day-2 seq 0 cannot reuse day-1's name", () => {
+    const a = queueFileName(
+      0,
+      "android",
+      "11111111-aaaa-4bbb-8ccc-000000000001",
+    );
+    const b = queueFileName(
+      0,
+      "android",
+      "22222222-aaaa-4bbb-8ccc-000000000002",
+    );
+    expect(a).toBe("chunk-0-11111111-aaaa-4bbb-8ccc-000000000001.webm");
+    expect(a).not.toBe(b);
+    expect(queueFileName(5, "ios", "x/../y")).toBe("chunk-5-xy.wav");
   });
 });

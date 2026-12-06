@@ -2,6 +2,8 @@
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
+# postinstall applies patches/ (expo-audio Android Opus encoder).
+COPY patches ./patches
 RUN npm ci
 COPY . .
 

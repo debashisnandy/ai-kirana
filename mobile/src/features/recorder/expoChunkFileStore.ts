@@ -63,10 +63,7 @@ interface ExpoLegacyLike {
   ): Promise<void>;
   moveAsync(options: { from: string; to: string }): Promise<void>;
   getInfoAsync(uri: string): Promise<{ exists: boolean }>;
-  deleteAsync(
-    uri: string,
-    options?: { idempotent?: boolean },
-  ): Promise<void>;
+  deleteAsync(uri: string, options?: { idempotent?: boolean }): Promise<void>;
   readAsStringAsync(
     uri: string,
     options?: { encoding?: string },
@@ -173,10 +170,7 @@ function createExpoBackend(): ChunkFsBackend {
       throw new Error("expo-file-system document directory is unavailable");
     },
 
-    async moveIntoQueueDir(
-      tempUri: string,
-      fileName: string,
-    ): Promise<string> {
+    async moveIntoQueueDir(tempUri: string, fileName: string): Promise<string> {
       const api = await newApi();
       if (api) {
         const dir = await queueDir();
@@ -186,7 +180,12 @@ function createExpoBackend(): ChunkFsBackend {
           throw new Error(`Chunk source file not found: ${tempUri}`);
         }
         const destination = new api.File(dir, fileName);
-        if (destination.exists) destination.delete();
+        if (destination.exists) {
+          // Never replace a queued file: it may hold unacknowledged audio.
+          throw new Error(
+            `Refusing to overwrite queued chunk file: ${destination.uri}`,
+          );
+        }
         source.move(destination);
         return destination.uri;
       }
@@ -280,15 +279,23 @@ export class ExpoChunkFileStore implements ChunkFileStore {
   /**
    * Move a finished recording into the queue directory.
    * Inputs: temp file URI, plain file name (no separators).
-   * Output: the permanent queue URI. Errors: invalid name, or a
-   * clear "not found" error when the temp file is missing; the temp
-   * file no longer exists after a successful move.
+   * Output: the permanent queue URI. Errors: invalid name, a clear
+   * "not found" error when the temp file is missing, or a refusal when
+   * a queued file already has this name (it is never overwritten); the
+   * temp file no longer exists after a successful move.
    */
   async moveIntoQueue(tempUri: string, fileName: string): Promise<string> {
     assertValidFileName(fileName);
     const backend = this.files();
     if (!(await backend.exists(tempUri))) {
       throw new Error(`Cannot queue chunk: source file not found: ${tempUri}`);
+    }
+    const destination = joinUri(await backend.queueDirUri(), fileName);
+    if (await backend.exists(destination)) {
+      // A queued file may hold audio the server never acknowledged (R11).
+      throw new Error(
+        `Refusing to overwrite queued chunk file: ${destination}`,
+      );
     }
     return backend.moveIntoQueueDir(tempUri, fileName);
   }

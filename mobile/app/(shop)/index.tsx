@@ -306,9 +306,10 @@ export default function Today(): React.JSX.Element {
                 {t("dash.noDemand")}
               </Text>
             ) : (
-              d.topDemand.map((x) => (
+              d.topDemand.map((x, i) => (
                 <View
-                  key={x.itemName}
+                  // Item names can repeat (e.g. different units).
+                  key={`${x.itemName}-${i}`}
                   style={{
                     flexDirection: "row",
                     justifyContent: "space-between",

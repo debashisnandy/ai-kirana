@@ -295,3 +295,125 @@ describe("recorder session: bootstrap", () => {
     expect(h.session.snapshot()).toHaveLength(0);
   });
 });
+
+// Protects: the run-time fixes that make the session work for real on
+// each platform (web byte uploads, Stored rows, unique queue file
+// names, recorder failures reaching the screen).
+describe("platform wiring", () => {
+  // Pre-fix native sent a {uri} part, which expo/fetch (SDK 58's global
+  // fetch) rejects: chunks never left an Android phone.
+  it("every platform uploads the queued bytes, never a bare file URI", async () => {
+    const web = makeHarness({ platform: "web" });
+    const w = web.files.seedTemp("w.webm", new Uint8Array([5, 6]));
+    await web.session.handleFinishedChunk(finishedChunk(w));
+    await web.session.whenIdle();
+    expect(web.api.uploadCalls[0]?.file.uri).toBeUndefined();
+    expect(Array.from(web.api.uploadCalls[0]?.file.bytes ?? [])).toEqual([
+      5, 6,
+    ]);
+
+    for (const platform of ["android", "ios"] as const) {
+      const native = makeHarness({ platform });
+      const n = native.files.seedTemp("n.webm", new Uint8Array([7]));
+      await native.session.handleFinishedChunk(finishedChunk(n));
+      await native.session.whenIdle();
+      expect(native.api.uploadCalls[0]?.file.uri).toBeUndefined();
+      expect(Array.from(native.api.uploadCalls[0]?.file.bytes ?? [])).toEqual([
+        7,
+      ]);
+    }
+  });
+
+  // Pre-fix every install sent the fixed "mobile-1", so a second
+  // install's chunk 0 was refused as CHUNK_CONFLICT and never stored.
+  it("sends the loaded per-install deviceId, loading it only once", async () => {
+    const load = jest.fn(async () => "mobile-1-android-ab12cd34");
+    const h = makeHarness({ platform: "android", deviceId: load });
+    for (const name of ["a.webm", "b.webm"]) {
+      const uri = h.files.seedTemp(name, new Uint8Array([1]));
+      await h.session.handleFinishedChunk(finishedChunk(uri));
+    }
+    await h.session.whenIdle();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(
+      h.api.uploadCalls.map((c) => [c.meta.deviceId, c.meta.chunkSeq]),
+    ).toEqual([
+      ["mobile-1-android-ab12cd34", 0],
+      ["mobile-1-android-ab12cd34", 1],
+    ]);
+  });
+
+  it("an acknowledged chunk stays visible as Stored (uploaded), not pending", async () => {
+    const h = makeHarness();
+    const uri = h.files.seedTemp("s.webm", new Uint8Array([1]));
+    const entry = await h.session.handleFinishedChunk(finishedChunk(uri));
+    await h.session.whenIdle();
+    const view = h.session.getView();
+    expect(view.entries.map((e) => [e.id, e.state])).toEqual([
+      [entry.id, "uploaded"],
+    ]);
+    expect(view.hasPending).toBe(false);
+    expect(h.files.files.has(entry.fileUri)).toBe(false);
+  });
+
+  it("a failed upload is never shown as Stored", async () => {
+    const h = makeHarness();
+    h.api.scriptUploads({
+      ok: false,
+      status: 415,
+      code: "UNSUPPORTED_CODEC",
+      error: "bad",
+    });
+    const uri = h.files.seedTemp("f.webm", new Uint8Array([1]));
+    await h.session.handleFinishedChunk(finishedChunk(uri));
+    await h.session.whenIdle();
+    expect(h.session.getView().entries.map((e) => e.state)).toEqual(["failed"]);
+  });
+
+  it("queue file names are unique per chunk, so a daily seq reset cannot overwrite", async () => {
+    const h = makeHarness({ platform: "android" });
+    h.api.scriptUploads({ ok: false, code: "NETWORK", error: "down" });
+    const day1 = h.files.seedTemp("d1.webm", new Uint8Array([1]));
+    const a = await h.session.handleFinishedChunk(finishedChunk(day1));
+    const day2 = h.files.seedTemp("d2.webm", new Uint8Array([2]));
+    const b = await h.session.handleFinishedChunk({
+      ...finishedChunk(day2),
+      startedAt: new Date("2026-12-07T04:30:00.000Z"),
+    });
+    expect(a.seq).toBe(0);
+    expect(b.seq).toBe(0);
+    expect(a.fileName).not.toBe(b.fileName);
+    expect(a.fileName).toContain(a.id);
+    expect(Array.from(await h.files.readBytes(a.fileUri))).toEqual([1]);
+    expect(Array.from(await h.files.readBytes(b.fileUri))).toEqual([2]);
+  });
+
+  it("a recorder failure outside a call reaches the view and its stopped state", async () => {
+    let fail: ((e: Error) => void) | null = null;
+    const h = makeHarness();
+    const rec = h.recorder as typeof h.recorder & {
+      setErrorHandler: (fn: ((e: Error) => void) | null) => void;
+    };
+    rec.setErrorHandler = (fn) => {
+      fail = fn;
+    };
+    const session = new RecorderSession({
+      api: h.api,
+      storage: h.storage,
+      files: h.files,
+      clock: h.clock,
+      recorder: rec,
+      platform: "web",
+      deviceId: "mobile-1",
+      fallbackShopId: "shop-1",
+      chunkSeconds: 30,
+      getShop: () => SHOP,
+    });
+    await session.start();
+    expect(session.getView().recorderState).toBe("recording");
+    rec.state = "stopped";
+    fail!(new Error("WebAudioRecorder: chunk rotation failed: boom"));
+    expect(session.getView().recorderError).toMatch(/rotation failed/);
+    expect(session.getView().recorderState).toBe("stopped");
+  });
+});
