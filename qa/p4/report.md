@@ -260,7 +260,7 @@ W1/W2 native .d.ts note: host node_modules absent per dev; Docker tsc PASS again
 | Check | Result |
 |---|---|
 | Targeted `jest useRecorderSession.test + record.w3 --coverage=false` | PASS 2 suites 14/14 (9 session + 5 screen) |
-| Full gate `docker compose --profile test run --rm mobile-test` | PASS 31 suites 349/349, eslint+tsc exit 0 (final clean run; see BUG-B5-6) |
+| Full gate `docker compose --profile test run --rm mobile-test` | PASS 31 suites 349/349, eslint+tsc exit 0 (one clean run observed; intermittent under host load, see BUG-B5-6) |
 | Web export `docker build --target web -t galla-mobile-web ./mobile` | PASS |
 | Base comparison (stash W3, full gate at ad1ab3f) | PASS 335/335 — intermittent timeouts below are parallel-load, not a W3 regression |
 
@@ -275,7 +275,7 @@ and after login (resume); onPaused(401) routes to /login.
 |---|---|---|---|
 | BUG-B3-7 | P3 | record.tsx / deriveDeviceStatus | RESOLVED in 7163fcc — Start disabled while shop off, switch-off stops+finishes+drains, sticker from deriveDeviceStatus(shopOpen, recording, queue.hasPending()) |
 | BUG-B3-4 | P3 | record.tsx fixture | RESOLVED in 7163fcc — fixture writes FIXTURE:hi-credit-suresh to a temp file and runs sequencer→buildChunkMeta→enqueue→drain; two taps seq 0 then 1, fresh UUID per chunk |
-| BUG-B5-6 | P3 | full gate under parallel load (b3-fix.test.tsx:128, review.w7) | Intermittent 5s test-timeout failures (1-2 suites) on 2 of 4 full-gate runs with W3's 31 suites; same class as BUG-B5-3. Both suites PASS targeted (7/7) and the final full-gate run is clean 349/349; base (29 suites) run clean. No assertion changed (R24). OPEN P3: raise per-test timeouts or reduce worker parallelism in a future QA pass if it recurs. |
+| BUG-B5-6 | P3 | full gate under parallel load (b3-fix.test.tsx:128, review.w7) | Intermittent 5s test-timeout failures (1-3 suites: today/b3-fix/review.w7 only, never W3 suites) on 5 of 6 full-gate runs with W3's 31 suites under host load 7-9 (Time Machine active); same class as BUG-B5-3. One full-gate run clean 349/349 eslint+tsc exit 0; the three suites PASS together targeted (12/12) and base (29 suites) run clean. No assertion changed (R24). OPEN P3: raise per-test timeouts or reduce worker parallelism in a future QA pass if it recurs. |
 | BUG-B5-5 | P3 | (shop)/_layout / AppShell | Still OPEN (unchanged): Process Now logical gate now works end-to-end via the real queue; visual disabled still needs an AppShell prop. |
 
 W3 .d.ts note: host node_modules absent; package-lock versions read
