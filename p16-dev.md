@@ -1,6 +1,6 @@
 # P16 — GKE infrastructure (Terraform, Kubernetes, Cloud Deploy): hand-off
 
-**Status: 🟡 Built and checked (6 Dec 2026), not applied.** Branch `p16-gke-infra` (from `p15-contract-v4`), not committed.
+**Status: 🟡 Built and checked (6 Dec 2026), not applied.** Branch `p16-gke-infra` (on main `38831a3`), pushed as `ce51433`.
 `make -C deploy check` is green. Two items are open: **U9**, the Decisions API key, and **U10**, your review and apply of the plan.
 After the apply, the remaining "Done when" checks are: KEDA Ready, a pod reaching Cloud SQL, and a message reaching its DLQ after 5 attempts.
 
@@ -127,4 +127,4 @@ Still to verify after the apply (the P16 "Done when" items):
 
 - U9 (key in the Keychain, then `make decisions-key`) and U10 (review `make gke-plan`, then `make gke-infra`), followed by the three post-apply checks above.
 - The old `cloudbuild.yaml` structure check is skipped on this Mac because PyYAML is not installed. `cloudbuild-gke.yaml` was checked in a container.
-- Not committed.
+- Pushed on `p16-gke-infra` (`ce51433`), not merged to main.

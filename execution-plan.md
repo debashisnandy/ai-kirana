@@ -773,7 +773,7 @@ monolith and the GKE services therefore run the same evidence, matching and prom
 
 ### P15 — Contract v4, database schema and shared packages
 
-**Status: ✅ Done (6 Dec 2026)** — events, Pub/Sub, Cloud Storage (V4 signing matches 18 Google conformance vectors), Decisions API client and fake, Cloud SQL schema with forced RLS and per-service roles, per-service config, v4 contract (18 schemas, 40 examples), local v4 stack. The full backend race suite and the integration suite (Postgres 16, Pub/Sub emulator, fake-gcs-server) pass. **Open: your review of the v4 contract**, which freezes it. Pushed on `p15-contract-v4` (`0ad2e19`). Hand-off: [p15-dev.md](p15-dev.md).
+**Status: ✅ Done (6 Dec 2026)** — events, Pub/Sub, Cloud Storage (V4 signing matches 18 Google conformance vectors), Decisions API client and fake, Cloud SQL schema with forced RLS and per-service roles, per-service config, v4 contract (18 schemas, 40 examples), local v4 stack. The full backend race suite and the integration suite (Postgres 16, Pub/Sub emulator, fake-gcs-server) pass. **Open: your review of the v4 contract**, which freezes it. On main as `38831a3` (branch `p15-contract-v4`, `0ad2e19`). Hand-off: [p15-dev.md](p15-dev.md).
 
 **Lane A · Depends on:** P11 (done) · **Blocks:** P16–P21 · **Effort:** about 6 agent-hours · **Branch:** `p15-contract-v4`
 
