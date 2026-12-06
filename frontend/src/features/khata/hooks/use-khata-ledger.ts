@@ -1,3 +1,4 @@
+import { showLocalExamples } from "@/lib/api-config";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { errorMessage } from "@/lib/errors";
@@ -94,7 +95,8 @@ export function useKhataLedger() {
     },
   );
   const { rows, isDemo } =
-    data ?? (error ? DEMO_LEDGER : { rows: [], isDemo: false });
+    data ??
+    (error && showLocalExamples ? DEMO_LEDGER : { rows: [], isDemo: false });
   const dues = useMemo(() => computeCustomerDues(rows), [rows]);
 
   // `start` only touches refs and state setters, so these stay stable.

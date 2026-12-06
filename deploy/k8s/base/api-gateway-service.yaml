@@ -11,6 +11,7 @@ metadata:
 spec:
   type: ClusterIP
   selector:
+    app: api-gateway
     app.kubernetes.io/name: api-gateway
   ports:
     - name: http

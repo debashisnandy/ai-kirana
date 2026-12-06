@@ -133,6 +133,47 @@ type createUploadRequest struct {
 	SizeBytes     int64   `json:"sizeBytes"`
 }
 
+type storedUpload struct {
+	chunkID, object, codec, date string
+	startedAt                    time.Time
+	needsPublish                 bool
+}
+
+// findStoredUpload returns the persisted metadata even if a prior request retried for a
+// different time. A RECEIVED row alone does not prove that the broker accepted its event.
+func findStoredUpload(ctx context.Context, tx pgx.Tx, shopID, deviceID, checksum string) (*storedUpload, error) {
+	var stored storedUpload
+	err := tx.QueryRow(ctx, `
+		SELECT c.id, c.storage_path, c.codec, to_char(c.shop_date, 'YYYY-MM-DD'), c.started_at,
+		       c.status = 'RECEIVED' AND NOT EXISTS (
+		           SELECT 1 FROM upload_intents u
+		           WHERE u.shop_id = c.shop_id AND u.device_id = c.device_id
+		             AND u.checksum = c.checksum AND u.object = c.storage_path
+		             AND u.completed_at IS NOT NULL)
+		FROM audio_chunks c
+		WHERE c.shop_id = $1 AND c.device_id = $2 AND c.checksum = $3`, shopID, deviceID, checksum).
+		Scan(&stored.chunkID, &stored.object, &stored.codec, &stored.date, &stored.startedAt, &stored.needsPublish)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &stored, err
+}
+
+// markUploadComplete follows publication. A failed marker write can cause a safe
+// republication with the same event ID; it cannot leave an unqueued chunk acknowledged.
+func (s *Service) markUploadComplete(ctx context.Context, shopID, deviceID, object, uploadID string, now time.Time) {
+	_ = db.WithScope(ctx, s.DB, s.scope(shopID), func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			UPDATE upload_intents SET completed_at = $1
+			WHERE shop_id = $2 AND device_id = $3 AND (object = $4 OR id = $5) AND completed_at IS NULL`,
+			now, shopID, deviceID, object, uploadID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE devices SET last_seen_at = $1 WHERE shop_id = $2 AND id = $3`, now, shopID, deviceID)
+		return err
+	})
+}
+
 // handleCreateUpload serves POST /v1/uploads (ADR-008, contract r01/r02/r07/r08/r09).
 func (s *Service) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 	if cors(w, r) {
@@ -216,7 +257,7 @@ func (s *Service) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	expiresAt := now.Add(s.uploadTTL())
 	var (
-		dupChunkID string
+		duplicate  *storedUpload
 		uploadID   string
 		objectPath string
 		deviceOK   bool
@@ -233,12 +274,8 @@ func (s *Service) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		deviceOK = true
 
-		// Check duplicate by (shop_id, device_id, checksum).
-		if err := tx.QueryRow(ctx, `
-			SELECT id FROM audio_chunks WHERE shop_id = $1 AND device_id = $2 AND checksum = $3 LIMIT 1`,
-			claims.ShopID, req.DeviceID, req.Checksum).Scan(&dupChunkID); err == nil {
-			return nil
-		} else if !errors.Is(err, pgx.ErrNoRows) {
+		duplicate, err = findStoredUpload(ctx, tx, claims.ShopID, req.DeviceID, req.Checksum)
+		if err != nil || duplicate != nil {
 			return err
 		}
 
@@ -284,8 +321,16 @@ func (s *Service) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 		restErr(w, http.StatusForbidden, "FORBIDDEN", "device not registered to this shop")
 		return
 	}
-	if dupChunkID != "" {
-		jw(w, http.StatusOK, map[string]any{"duplicate": true, "chunkId": dupChunkID})
+	if duplicate != nil {
+		if duplicate.needsPublish {
+			if err := s.publishAudioUploaded(ctx, claims.ShopID, duplicate.chunkID, req.DeviceID,
+				duplicate.date, duplicate.object, duplicate.codec, duplicate.startedAt.UTC()); err != nil {
+				restErr(w, http.StatusBadGateway, "CONFLICT", "failed to publish upload event")
+				return
+			}
+			s.markUploadComplete(ctx, claims.ShopID, req.DeviceID, duplicate.object, "", now)
+		}
+		jw(w, http.StatusOK, map[string]any{"duplicate": true, "chunkId": duplicate.chunkID})
 		return
 	}
 
@@ -483,6 +528,7 @@ func (s *Service) handleCompleteUpload(w http.ResponseWriter, r *http.Request, u
 	chunkID := chunkIDFromObject(intent.Object)
 	now := s.now()
 
+	var duplicate *storedUpload
 	// Step 1: persist audio_chunks before publishing (record-service needs the row), leaving
 	// upload_intents.completed_at NULL until Pub/Sub accepts audio.uploaded so retries re-publish.
 	err = db.WithScope(ctx, s.DB, s.scope(claims.ShopID), func(tx pgx.Tx) error {
@@ -498,9 +544,12 @@ func (s *Service) handleCompleteUpload(w http.ResponseWriter, r *http.Request, u
 			return err
 		}
 		if tag.RowsAffected() == 0 {
-			if err := tx.QueryRow(ctx, `SELECT id FROM audio_chunks WHERE shop_id = $1 AND device_id = $2 AND checksum = $3`,
-				claims.ShopID, intent.DeviceID, intent.Checksum).Scan(&chunkID); err != nil {
+			duplicate, err = findStoredUpload(ctx, tx, claims.ShopID, intent.DeviceID, intent.Checksum)
+			if err != nil {
 				return err
+			}
+			if duplicate == nil {
+				return fmt.Errorf("conflicting audio chunk disappeared")
 			}
 		}
 		return nil
@@ -510,21 +559,21 @@ func (s *Service) handleCompleteUpload(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 
-	// Step 2: publish audio.uploaded (deterministic MessageID makes retries idempotent).
-	if err := s.publishAudioUploaded(ctx, claims.ShopID, chunkID, intent.DeviceID, shopDate, intent.Object, intent.Codec, intent.StartedAt.UTC()); err != nil {
-		restErr(w, http.StatusBadGateway, "CONFLICT", "failed to publish upload event")
-		return
+	// Publish with the stored row's metadata if a concurrent request stored the same bytes.
+	stored := storedUpload{chunkID: chunkID, object: intent.Object, codec: intent.Codec,
+		date: shopDate, startedAt: intent.StartedAt, needsPublish: true}
+	if duplicate != nil {
+		stored = *duplicate
 	}
-
-	// Step 3: mark intent completed and device last_seen_at after publish succeeds.
-	_ = db.WithScope(ctx, s.DB, s.scope(claims.ShopID), func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE upload_intents SET completed_at = $1 WHERE shop_id = $2 AND id = $3`, now, claims.ShopID, intent.ID); err != nil {
-			return err
+	if stored.needsPublish {
+		if err := s.publishAudioUploaded(ctx, claims.ShopID, stored.chunkID, intent.DeviceID,
+			stored.date, stored.object, stored.codec, stored.startedAt.UTC()); err != nil {
+			restErr(w, http.StatusBadGateway, "CONFLICT", "failed to publish upload event")
+			return
 		}
-		_, err := tx.Exec(ctx, `UPDATE devices SET last_seen_at = $1 WHERE shop_id = $2 AND id = $3`, now, claims.ShopID, intent.DeviceID)
-		return err
-	})
-	jw(w, http.StatusCreated, map[string]any{"chunkId": chunkID, "status": "RECEIVED"})
+	}
+	s.markUploadComplete(ctx, claims.ShopID, intent.DeviceID, stored.object, intent.ID, now)
+	jw(w, http.StatusCreated, map[string]any{"chunkId": stored.chunkID, "status": "RECEIVED"})
 }
 
 // handleLegacyUpload serves legacy POST /api/upload/chunk (kept until P22; writes object to GCS,

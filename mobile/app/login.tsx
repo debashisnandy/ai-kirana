@@ -2,10 +2,10 @@
  * Login route. Google sign-in can set up a new shop. Password sign-in opens
  * an existing shop for a provisioned Identity Platform account.
  */
+import { APP_NAME } from "../src/components/ui/AppLogo";
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { DECORATIVE } from "../src/design/decorative";
 import { font } from "../src/design/fonts";
 import { hardShadow } from "../src/design/shadow";
 import { border, color, fs, radius, space } from "../src/design/tokens";
@@ -134,21 +134,10 @@ export default function Login(): React.JSX.Element {
         <View
           style={{
             flexDirection: "row",
-            justifyContent: "space-between",
+            justifyContent: "flex-end",
             alignItems: "center",
           }}
         >
-          <Text
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={{
-              fontFamily: font("bangla", 400),
-              fontSize: fs[20],
-              color: color.credit,
-            }}
-          >
-            {DECORATIVE.haalKhata}
-          </Text>
           <LanguageSelect />
         </View>
         <Text
@@ -159,7 +148,7 @@ export default function Login(): React.JSX.Element {
             color: color.text,
           }}
         >
-          Voice Book Keeper
+          {APP_NAME}
         </Text>
         {registration ? (
           <RegisterShopForm

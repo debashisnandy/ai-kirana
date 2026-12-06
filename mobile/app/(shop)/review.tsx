@@ -24,6 +24,7 @@ import {
 } from "../../src/features/review/actions";
 import {
   KhataLine,
+  customerName,
   type KhataEntry,
 } from "../../src/features/review/KhataLine";
 import { api } from "../../src/lib/client";
@@ -78,6 +79,31 @@ export default function Review(): React.JSX.Element {
     },
     onError: (e: Error) =>
       toast.error(t("khata.dismissFailed", { error: e.message })),
+  });
+  const refreshReview = async () => {
+    await Promise.all(
+      ["review", "dashboard", "dues"].map((key) =>
+        qc.invalidateQueries({ queryKey: [key] }),
+      ),
+    );
+  };
+  const amend = useMutation({
+    mutationFn: (
+      action: { id: string } & ({ customerId: string } | { amount: number }),
+    ) =>
+      "customerId" in action
+        ? api.gql(OPS.selectCustomer, {
+            entryId: action.id,
+            customerId: action.customerId,
+          })
+        : api.gql(OPS.updateKhata, { id: action.id, amount: action.amount }),
+    onSuccess: refreshReview,
+    onError: () => toast.error(t("review.saveFailed")),
+  });
+  const approve = useMutation({
+    mutationFn: () => api.gql(OPS.approveAllClear, { shopId }),
+    onSuccess: refreshReview,
+    onError: () => toast.error(t("review.saveFailed")),
   });
   const items = q.data?.needsReview ?? [];
   const dismissEntry = items.find((x) => x.id === dismissId);
@@ -149,6 +175,13 @@ export default function Review(): React.JSX.Element {
       {!q.isLoading && !q.isError && items.length === 0 ? (
         <EmptyState title={t("khata.empty")} icon="check" />
       ) : null}
+      {items.some((entry) => entry.reviewReasons?.length === 0) ? (
+        <Button
+          label={t("review.approveAll")}
+          loading={approve.isPending}
+          onPress={() => approve.mutate()}
+        />
+      ) : null}
       {items.length > 0 ? (
         <Ledger label={t("khata.reviewTitle")}>
           {items.map((entry) => (
@@ -159,7 +192,20 @@ export default function Review(): React.JSX.Element {
               <KhataLine
                 entry={entry}
                 lang={lang}
-                busy={busyId === entry.id}
+                busy={
+                  busyId === entry.id || approve.isPending || amend.isPending
+                }
+                onSelect={(id, customerId) => amend.mutate({ id, customerId })}
+                onAmount={(id, amount) => amend.mutate({ id, amount })}
+                refreshEvidence={async () => {
+                  const result = await api.gql<ReviewData>(OPS.needsReview, {
+                    shopId,
+                  });
+                  return (
+                    result.needsReview.find(({ id }) => id === entry.id)
+                      ?.evidence ?? undefined
+                  );
+                }}
                 onConfirm={(id) => confirm.mutate(id)}
                 onDismiss={(id) => setDismissId(id)}
               />
@@ -184,9 +230,9 @@ export default function Review(): React.JSX.Element {
             {dismissEntry
               ? t("khata.askDismissBody", {
                   customer:
-                    typeof dismissEntry.customer === "string"
-                      ? dismissEntry.customer
-                      : dismissEntry.customer.name,
+                    customerName(dismissEntry.customer) ||
+                    dismissEntry.spokenName ||
+                    t("review.unknownCustomer"),
                   amount:
                     dismissEntry.amount === null ||
                     dismissEntry.amount === undefined ||

@@ -1,4 +1,4 @@
-# Galla mobile app (P4)
+# Galla AI mobile app
 
 Expo SDK 58.1.1, React Native 0.88.1 and TypeScript strict. Screens:
 Login, Today, Record, Review and Dues. The backend contract and web

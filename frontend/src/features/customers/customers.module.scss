@@ -1,0 +1,28 @@
+.customers,
+.customers__list {
+  display: grid;
+  gap: var(--space-4);
+}
+.customers__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.customers__form,
+.customers__row {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.customers__row {
+  align-items: center;
+  justify-content: space-between;
+  border-top: var(--border);
+  padding-block-start: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.customers__form label {
+  display: grid;
+  gap: var(--space-1);
+}

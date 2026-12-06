@@ -7,6 +7,7 @@ import { formatINR } from "@/lib/helpers";
 import { useLanguage } from "@/lib/i18n";
 import type { KhataEntry } from "@/lib/types";
 import type { AskedAction } from "../hooks/use-khata-ledger";
+import { ReviewDetails } from "./review-details";
 import s from "./khata-line.module.scss";
 
 interface Props {
@@ -57,7 +58,7 @@ export const KhataLine = memo(function KhataLine({
         {e.dueHint ? ` · ${t("common.due")}: ${e.dueHint}` : ""}
       </span>
       {/* The words the entry came from: the owner can check the AI. */}
-      <q className={s["khata-line__said"]}>{e.excerpt}</q>
+      {e.evidence ? null : <q className={s["khata-line__said"]}>{e.excerpt}</q>}
       <span className={s["khata-line__foot"]}>
         <ConfidenceSticker c={e.confidence} />
         <span className={s["khata-line__actions"]}>
@@ -67,6 +68,7 @@ export const KhataLine = memo(function KhataLine({
                 size="sm"
                 icon="check"
                 loading={busy}
+                disabled={!!e.reviewReasons?.length}
                 aria-describedby={whoId}
                 onClick={() => onConfirm(e.id)}
               >
@@ -107,6 +109,9 @@ export const KhataLine = memo(function KhataLine({
           ) : null}
         </span>
       </span>
+      {e.evidence || e.reviewReasons?.length ? (
+        <ReviewDetails entry={e} />
+      ) : null}
     </div>
   );
 });

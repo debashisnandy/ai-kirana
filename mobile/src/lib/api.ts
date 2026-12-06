@@ -47,12 +47,10 @@ export interface RegisterShopInput {
   timezone: string;
 }
 
-/** A recorded chunk file ready for upload. Exactly one of uri/bytes. */
+/** Recorded bytes to send to the signed URL. Native and web file stores read the bytes before upload. */
 export interface ChunkFile {
   /**
-   * Device file URI (legacy React Native FormData file part). Expo's
-   * fetch (the global fetch since SDK 52) rejects URI parts, so the app
-   * uploads bytes on every platform.
+   * File reference used by earlier callers. A signed upload requires bytes.
    */
   uri?: string;
   /** Raw bytes of the chunk. */
@@ -61,7 +59,7 @@ export interface ChunkFile {
   name: string;
 }
 
-/** Upload metadata (contract example 03 multipart fields). */
+/** Signed upload metadata (v4 create-upload request). */
 export interface ChunkMeta {
   deviceId: string;
   shopId: string;
@@ -160,13 +158,11 @@ export interface ApiClientDeps {
   fetchFn?: FetchFn;
   /** Fired after the token is cleared on UNAUTHENTICATED (go to Login). */
   onUnauthenticated?: () => void;
-  /**
-   * How chunk bytes go into the multipart body. "blob" (default) for
-   * browsers and tests. "bytes" for iOS/Android: React Native's Blob
-   * cannot be built from bytes, and expo/fetch reads any part that has
-   * a bytes() method.
-   */
-  binaryPart?: "blob" | "bytes";
+  /** Maps the install id in persisted queue entries to an active gateway device. */
+  resolveUploadDevice?: (
+    meta: ChunkMeta,
+    gql: ApiClient["gql"],
+  ) => Promise<string>;
 }
 
 /**
@@ -188,8 +184,13 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     query: string,
     variables: Record<string, unknown> = {},
     withAuth = true,
+    capturedToken?: string | null,
   ): Promise<T> {
-    const token = withAuth ? await deps.tokenStore.getToken() : null;
+    const token = withAuth
+      ? capturedToken === undefined
+        ? await deps.tokenStore.getToken()
+        : capturedToken
+      : null;
     let r: Response;
     try {
       r = await doFetch(`${base}/graphql`, {
@@ -220,6 +221,51 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       throw new ApiError(e.message, e.code, r.status);
     }
     return (j as { data: T }).data;
+  }
+
+  // Read JSON errors only from the gateway. Storage responses can contain signed request details.
+  async function request(
+    url: string,
+    init: RequestInit,
+    attempts = 1,
+    gateway = true,
+  ) {
+    for (let attempt = 1; ; attempt++) {
+      let response: Response;
+      try {
+        response = await doFetch(url, init);
+      } catch (error) {
+        if (attempt < attempts) continue;
+        const cause =
+          gateway && error instanceof Error ? ` (${error.message})` : "";
+        const destination = gateway ? base : "audio storage";
+        throw new ApiError(
+          `Cannot reach ${destination}${cause} — chunk was NOT stored`,
+          "NETWORK",
+        );
+      }
+      if (
+        (response.status >= 500 ||
+          response.status === 408 ||
+          response.status === 429) &&
+        attempt < attempts
+      )
+        continue;
+      if (response.ok) return response;
+      const fallback = `Upload failed (HTTP ${response.status})`;
+      const e = serverMessage(
+        gateway ? await response.json().catch(() => null) : null,
+        fallback,
+      );
+      if (gateway && (e.code === "UNAUTHENTICATED" || response.status === 401))
+        await handleUnauthenticated();
+      // Storage authorization errors may be expired URLs. Let the queue request a fresh intent.
+      throw new ApiError(
+        e.message,
+        e.code,
+        gateway ? response.status : undefined,
+      );
+    }
   }
 
   return {
@@ -288,85 +334,107 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
 
     gql,
 
-    /** Upload one chunk. Never throws; ok only on a real ack. */
+    /** Send bytes to storage and acknowledge them through the gateway before returning success. */
     async uploadChunk(file: ChunkFile, meta: ChunkMeta): Promise<UploadResult> {
       const token = await deps.tokenStore.getToken().catch(() => null);
-      const fd = new FormData();
-      if (file.bytes && deps.binaryPart === "bytes") {
-        // Native: expo/fetch encodes parts that expose bytes().
-        const bytes = file.bytes;
-        fd.append("file", {
-          name: file.name,
-          type: meta.codec,
-          bytes: async () => bytes,
-        } as unknown as Blob);
-      } else if (file.bytes) {
-        // Blob part (web/tests). Uint8Array view → BlobPart via copy.
-        const blob = new Blob([new Uint8Array(file.bytes)], {
-          type: meta.codec,
-        });
-        fd.append("file", blob, file.name);
-      } else {
-        // React Native file part; cast through unknown for DOM lib types.
-        fd.append("file", {
-          uri: file.uri ?? "",
-          name: file.name,
-          type: meta.codec,
-        } as unknown as Blob);
-      }
-      fd.append("deviceId", meta.deviceId);
-      fd.append("shopId", meta.shopId);
-      fd.append("chunkSeq", String(meta.chunkSeq));
-      fd.append("startedAt", meta.startedAt);
-      fd.append("durationSec", String(meta.durationSec));
-      fd.append("sampleRate", String(meta.sampleRate));
-      fd.append("codec", meta.codec);
-      fd.append("checksum", meta.checksum);
-      fd.append("clientChunkId", meta.clientChunkId);
-      let r: Response;
-      try {
-        r = await doFetch(`${base}/api/upload/chunk`, {
-          method: "POST",
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: fd,
-        });
-      } catch (err) {
-        const cause = err instanceof Error ? ` (${err.message})` : "";
+      const auth = token ? { Authorization: `Bearer ${token}` } : undefined;
+      const bytes = file.bytes;
+      if (!bytes?.length)
         return {
           ok: false,
-          error: `Cannot reach server at ${base}${cause} — chunk was NOT stored`,
-          code: "NETWORK",
+          code: "BAD_AUDIO",
+          error: "Chunk has no audio bytes",
         };
+      try {
+        const deviceId = deps.resolveUploadDevice
+          ? await deps.resolveUploadDevice(meta, (query, variables) =>
+              gql(query, variables, true, token),
+            )
+          : meta.deviceId;
+        const create = await request(`${base}/v1/uploads`, {
+          method: "POST",
+          headers: { ...auth, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...meta,
+            deviceId,
+            sizeBytes: bytes.byteLength,
+          }),
+        });
+        const intent = await create.json().catch(() => null);
+        if (
+          create.status === 200 &&
+          intent?.duplicate === true &&
+          intent.chunkId
+        )
+          return {
+            ok: true,
+            status: 200,
+            duplicate: true,
+            chunkId: intent.chunkId,
+          };
+        if (
+          create.status !== 201 ||
+          !intent?.uploadId ||
+          !intent.url ||
+          intent.method !== "PUT" ||
+          !intent.headers
+        )
+          throw new ApiError(
+            "Invalid upload intent",
+            "INTERNAL",
+            create.status,
+          );
+
+        const put = await request(
+          intent.url,
+          {
+            method: "PUT",
+            body: new Uint8Array(bytes),
+            headers: intent.headers,
+            credentials: "omit",
+            redirect: "error",
+          },
+          3,
+          false,
+        );
+        if (put.status !== 200)
+          throw new ApiError(
+            "Storage did not acknowledge the upload",
+            "INTERNAL",
+            put.status,
+          );
+        const complete = await request(
+          `${base}/v1/uploads/${encodeURIComponent(intent.uploadId)}/complete`,
+          {
+            method: "POST",
+            headers: auth,
+          },
+          3,
+        );
+        const ack = await complete.json().catch(() => null);
+        if (
+          complete.status !== 201 ||
+          ack?.status !== "RECEIVED" ||
+          !ack.chunkId
+        )
+          throw new ApiError(
+            "Gateway did not acknowledge the chunk",
+            "INTERNAL",
+            complete.status,
+          );
+        return {
+          ok: true,
+          status: 201,
+          duplicate: false,
+          chunkId: ack.chunkId,
+        };
+      } catch (error) {
+        const e =
+          error instanceof ApiError
+            ? error
+            : new ApiError("Could not upload chunk");
+        return { ok: false, status: e.status, error: e.message, code: e.code };
       }
-      const j: unknown = await r.json().catch(() => null);
-      if (r.ok) {
-        const o = j as { duplicate?: boolean; chunkId?: string } | null;
-        // Only 201 (new) or 200 duplicate:true acknowledge storage (§7.4).
-        const ack =
-          r.status === 201 || (r.status === 200 && o?.duplicate === true);
-        return ack
-          ? {
-              ok: true,
-              status: r.status,
-              duplicate: !!o?.duplicate,
-              chunkId: o?.chunkId,
-            }
-          : {
-              ok: false,
-              status: r.status,
-              error: `Unexpected upload response (HTTP ${r.status}) — chunk was NOT stored`,
-              code: "INTERNAL",
-            };
-      }
-      const e = serverMessage(
-        j,
-        `Upload failed (HTTP ${r.status}) — chunk was NOT stored`,
-      );
-      if (e.code === "UNAUTHENTICATED" || r.status === 401)
-        await handleUnauthenticated();
-      return { ok: false, status: r.status, error: e.message, code: e.code };
     },
   };
 }

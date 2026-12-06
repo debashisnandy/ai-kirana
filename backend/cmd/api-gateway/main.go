@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"log"
 	"net/http"
@@ -34,6 +36,12 @@ func main() {
 	}
 
 	auth.Secret = []byte(gauth.JWTSecret)
+	if cfg.Env == config.EnvStaging {
+		// A staging session cannot authenticate on production or the Cloud Run fallback.
+		mac := hmac.New(sha256.New, auth.Secret)
+		_, _ = mac.Write([]byte("galla-api-gateway/staging"))
+		auth.Secret = mac.Sum(nil)
+	}
 	if gauth.DevSecret {
 		log.Print("WARNING: JWT_SECRET is a dev secret (set JWT_SECRET in staging/prod)")
 	}
@@ -105,30 +113,34 @@ func main() {
 	}
 
 	svc := &Service{
-		DB:                 pool,
-		GCS:                st,
-		Signer:             signer,
-		PubSub:             ps,
-		Identity:           verifier,
-		Judge:              gauth.Judge,
-		Agent:              gauth.Agent,
-		Bucket:             cfg.Storage.Bucket,
-		UploadURLTTL:       cfg.Signing.UploadURLTTL,
-		AudioURLTTL:        cfg.Signing.AudioURLTTL,
-		TopicPrefix:        cfg.PubSub.TopicPrefix,
-		InternalToken:      cfg.InternalToken,
-		RecordServiceURL:   gauth.RecordServiceURL,
-		AnalysisServiceURL: gauth.AnalysisServiceURL,
-		HTTP:               hc,
-		Now:                time.Now,
-		GeminiBackend:      gemBackend,
-		DecisionsMode:      "fallback",
+		DB:                   pool,
+		GCS:                  st,
+		Signer:               signer,
+		PubSub:               ps,
+		Identity:             verifier,
+		Judge:                gauth.Judge,
+		Agent:                gauth.Agent,
+		Bucket:               cfg.Storage.Bucket,
+		UploadURLTTL:         cfg.Signing.UploadURLTTL,
+		AudioURLTTL:          cfg.Signing.AudioURLTTL,
+		TopicPrefix:          cfg.PubSub.TopicPrefix,
+		InternalToken:        cfg.InternalToken,
+		RecordServiceURL:     gauth.RecordServiceURL,
+		AnalysisServiceURL:   gauth.AnalysisServiceURL,
+		HTTP:                 hc,
+		Now:                  time.Now,
+		GeminiBackend:        gemBackend,
+		DecisionsMode:        "fallback",
+		RequireImportedJudge: cfg.Env == config.EnvProd,
 	}
 
 	if judgeShop, err := svc.EnsureJudge(ctx); err != nil {
 		log.Fatalf("api-gateway: judge account: %v", err)
 	} else if judgeShop != "" {
 		log.Printf("api-gateway: judge account ready for shop %s", judgeShop)
+		if cfg.Env == config.EnvStaging && svc.Agent.ShopID == "staging-judge" {
+			svc.Agent.ShopID = judgeShop
+		}
 	}
 	if status, err := svc.EnsureAgent(ctx); err != nil {
 		log.Fatalf("api-gateway: agent account: %v", err)

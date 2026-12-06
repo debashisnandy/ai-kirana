@@ -1,3 +1,4 @@
+import { example } from "./v4-example.test-helper";
 /**
  * Api tests (guide §9.2): auth headers, error-code parsing, honesty.
  * Must never: send auth to healthz/login or fake an upload ack.
@@ -326,16 +327,30 @@ describe("uploadChunk honesty", () => {
   };
   const file = { bytes: new Uint8Array([1, 2, 3]), name: "chunk-1.webm" };
 
+  const rest = (name: string) =>
+    example<{ response: object; status: number }>(name);
+  const response = ({ response, status }: ReturnType<typeof rest>) =>
+    jsonResponse(response, status);
+  const created = rest("r01-create-upload");
+  const complete = rest("r03-complete-upload");
   it.each([
-    [{ chunkId: "chunk-9", duplicate: false }, 201, true],
-    [{ chunkId: "chunk-9", duplicate: true }, 200, true],
-    [{ chunkId: "chunk-9", duplicate: false }, 200, false],
-  ])("ack rule for body %j status %s → ok=%s", async (body, status, want) => {
-    const fetchFn = (async () => jsonResponse(body, status)) as typeof fetch;
+    [rest("r02-create-upload-duplicate"), true],
+    [
+      { response: { chunkId: "ch-0001", duplicate: false }, status: 200 },
+      false,
+    ],
+    [
+      { response: { chunkId: "ch-0001", status: "RECEIVED" }, status: 201 },
+      false,
+    ],
+  ])("create %j can only acknowledge a duplicate", async (reply, want) => {
+    const fetchFn = jest.fn().mockResolvedValueOnce(response(reply));
     const { client } = await seeded(fetchFn);
-    const r = await client.uploadChunk(file, meta);
-    expect(r.ok).toBe(want);
-    expect(r.status).toBe(status);
+    expect(await client.uploadChunk(file, meta)).toMatchObject({
+      ok: want,
+      status: reply.status,
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   // Protects: HTTP 500 returns ok:false with the server message.
@@ -366,64 +381,48 @@ describe("uploadChunk honesty", () => {
     expect(r.error).toContain(BASE);
   });
 
-  // Protects: upload sends multipart fields + Bearer header.
-  it("sends checksum/codec/seq fields with Bearer", async () => {
-    let body: FormData | undefined;
-    let auth: string | null = null;
-    const fetchFn = (async (_url: string, init?: RequestInit) => {
-      body = init?.body as FormData;
-      auth =
-        ((init?.headers ?? {}) as Record<string, string>).Authorization ?? null;
-      return jsonResponse({ chunkId: "chunk-1", duplicate: false }, 201);
-    }) as typeof fetch;
+  it("sends JSON metadata and raw native-compatible PUT bytes, then authenticates completion", async () => {
+    const fetchFn = jest
+      .fn()
+      .mockResolvedValueOnce(response(created))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(response(complete));
     const { client } = await seeded(fetchFn);
-    await client.uploadChunk(file, meta);
-    expect(auth).toBe("Bearer tok-1");
-    expect(body?.get("checksum")).toBe("abc");
-    expect(body?.get("codec")).toBe("audio/webm");
-    expect(body?.get("chunkSeq")).toBe("1");
-    expect(body?.get("clientChunkId")).toBe("c-1");
+    const result = await client.uploadChunk(file, meta);
+    const create = fetchFn.mock.calls[0][1] as RequestInit;
+    expect(create.headers).toHaveProperty("Authorization", "Bearer tok-1");
+    expect(JSON.parse(String(create.body))).toEqual({ ...meta, sizeBytes: 3 });
+    const put = fetchFn.mock.calls[1][1] as RequestInit;
+    expect(put.method).toBe("PUT");
+    expect(put.body).toEqual(file.bytes);
+    expect(put.body).not.toBeInstanceOf(Blob);
+    expect(put.headers).not.toHaveProperty("Authorization");
+    expect(fetchFn.mock.calls[2][1].headers).toHaveProperty(
+      "Authorization",
+      "Bearer tok-1",
+    );
+    expect(result).toEqual({
+      ok: true,
+      status: 201,
+      duplicate: false,
+      chunkId: "ch-0001",
+    });
   });
 
-  // Protects: native uploads reach expo/fetch as a part with bytes(),
-  // the only non-Blob file part it encodes (a {uri} part throws
-  // "Unsupported FormDataPart implementation" — pre-fix behaviour).
-  it('binaryPart "bytes" sends a named, typed part whose bytes() are the chunk', async () => {
-    // Node's FormData stringifies non-Blob values; Expo's patched React
-    // Native FormData keeps them as-is, so model that here.
-    class NativeLikeFormData {
-      parts: [string, unknown][] = [];
-      append(name: string, value: unknown): void {
-        this.parts.push([name, value]);
-      }
-    }
-    const realFormData = globalThis.FormData;
-    globalThis.FormData = NativeLikeFormData as unknown as typeof FormData;
-    let part: unknown;
-    const fetchFn = (async (_url: string, init?: RequestInit) => {
-      const body = init?.body as unknown as NativeLikeFormData;
-      part = body.parts.find(([n]) => n === "file")?.[1];
-      return jsonResponse({ chunkId: "chunk-1", duplicate: false }, 201);
-    }) as typeof fetch;
-    let r;
-    try {
-      const { client } = await seeded(fetchFn, { binaryPart: "bytes" });
-      r = await client.uploadChunk(file, meta);
-    } finally {
-      globalThis.FormData = realFormData;
-    }
-    expect(r.ok).toBe(true);
-    const p = part as {
-      name?: string;
-      type?: string;
-      bytes?: () => Promise<Uint8Array>;
-    };
-    expect(typeof p.bytes).toBe("function");
-    expect(Array.from((await p.bytes?.()) ?? [])).toEqual([1, 2, 3]);
-    expect(p.type).toBe("audio/webm");
-    expect(p).not.toHaveProperty("uri");
-    // React Native's Blob cannot be built from bytes, so never a Blob.
-    expect(p).not.toBeInstanceOf(Blob);
+  it("retries a lost PUT and returns failure for a bad completion", async () => {
+    const fetchFn = jest
+      .fn()
+      .mockResolvedValueOnce(response(created))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(response(rest("r04-complete-checksum-mismatch")));
+    const { client } = await seeded(fetchFn);
+    expect(await client.uploadChunk(file, meta)).toMatchObject({
+      ok: false,
+      status: 409,
+      code: "CHECKSUM_MISMATCH",
+    });
+    expect(fetchFn.mock.calls[1]).toEqual(fetchFn.mock.calls[2]);
   });
 
   // Protects: the network error keeps its cause so a field failure is

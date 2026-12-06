@@ -9,10 +9,10 @@
 | Team            | CyBorg                                                                                         |
 | Event           | Build with Google Gemini hackathon                                                             |
 | Document status | Accepted for the hackathon submission                                                          |
-| Last updated    | 4 December 2026                                                                                |
+| Last updated    | 6 December 2026                                                                                |
 | AI              | Google Gemini on Google Cloud (Gemini Enterprise Agent Platform)                               |
 | Platform        | GKE Autopilot, Pub/Sub, Cloud SQL, Cloud Storage, Cloud Build, Artifact Registry, Cloud Deploy |
-| Data location   | Mumbai (`asia-south1`), with one stated exception (ADR-005)                                    |
+| Data location   | Mumbai (`asia-south1`) for GKE, storage, Pub/Sub, Cloud SQL, and model inference                  |
 
 ---
 
@@ -40,19 +40,33 @@
 
 ## 1. System overview
 
+### Deployment status
+
+The Mumbai GKE cluster, Cloud SQL, Pub/Sub, KEDA, and both static ingress IPs are provisioned. P22 is rolling out the workloads and verifying the clients against staging. The current Cloud Run services serve as the fallback until the GKE release has passed the production checks and the operator has approved retirement. [Deployment journal](first-deploy.md) · [Release hand-off](p22-dev.md)
+
+| Surface | Production hostname | GKE workload |
+| --- | --- | --- |
+| Owner dashboard | `galla-ai.in`, `www.galla-ai.in` | `web`, a Vite-built React app served by nginx |
+| Mobile web | `m.galla-ai.in` | `mobile-web`, an Expo web export served by nginx |
+| GraphQL and signed upload API | `api.galla-ai.in` | `api-gateway` |
+
+The production GKE Ingress routes by hostname and uses a Google-managed certificate for the four custom names. The `sslip.io` production names have a separate certificate. Staging uses the `app-staging`, `m-staging`, and `api-staging` names on its own ingress IP. The same browser images select the staging or production API by the page's hostname. Identity Platform authorizes the browser origins, and Cloud Storage CORS permits signed audio requests from those origins.
+
 ```mermaid
 flowchart LR
     subgraph SHOP["Shop"]
         APP["Android app<br/>recorder · VAD · private mode"]
         HW["ESP32-S3 device<br/>2 I2S mics · SD card · LED · private button"]
-        WEB["Owner dashboard<br/>React"]
+        WEB["Browser<br/>dashboard or mobile web"]
         POS["POS / UPI terminal<br/>(future, read-only)"]
     end
 
     subgraph MUM["Google Cloud · Mumbai (asia-south1)"]
         IDP["Identity Platform"]
         GCS[("Cloud Storage<br/>audio · transcripts")]
+        IN["GKE HTTPS Ingress<br/>galla-ai.in · m.galla-ai.in · api.galla-ai.in"]
         subgraph GKE["GKE Autopilot · one regional cluster · KEDA"]
+            UI["web · mobile-web<br/>dashboard · Expo web"]
             API["api-gateway<br/>GraphQL + REST"]
             S1["1 voice-service"]
             S2["2 transcript-service"]
@@ -63,24 +77,23 @@ flowchart LR
         PS{{"Pub/Sub + dead-letter topics"}}
         SCH["Cloud Scheduler"]
         SQL[("Cloud SQL PostgreSQL<br/>RLS per shop")]
-        GEM["Gemini 3.5 Flash-Lite<br/>Gemini 3.5 Flash"]
+        GEM["Vertex AI Gemini<br/>Flash for audio and analysis<br/>Flash-Lite for masked line labels"]
     end
 
-    DEC["Gemini Decisions API<br/>outside Mumbai · masked lines only"]
+    AGENT["Gemini Enterprise Agent Engine<br/>P12 registration"]
 
-    APP --> API
-    HW --> API
-    WEB --> API
-    POS -. future .-> API
+    APP & HW & WEB --> IN
+    POS -. future .-> IN
+    AGENT -. read-only gateway access .-> IN
+    IN --> UI & API
     API -. token .-> IDP
-    APP -- signed URL --> GCS
-    HW -- signed URL --> GCS
+    APP & HW & WEB -- signed URL --> GCS
     API --> PS
     SCH --> PS
     PS <--> S1 & S2 & S3 & S4
     S1 --> GEM
     S3 --> GEM
-    S2 -- masked text --> DEC
+    S2 -- masked text --> GEM
     S1 & S2 & S3 <--> GCS
     S4 --> SQL
     API --> SQL
@@ -93,9 +106,9 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    U["audio.uploaded"] --> S1["1 voice-service<br/>noise reduction · VAD · Flash-Lite transcription<br/>speaker labels · overlap marked"]
+    U["audio.uploaded"] --> S1["1 voice-service<br/>FFmpeg decode · voice activity detection<br/>Flash transcription · speaker labels"]
     S1 --> T1["transcript.ready"]
-    T1 --> S2["2 transcript-service<br/>mask names & numbers → Decisions API labels lines<br/>personal lines redacted · audio spans deleted"]
+    T1 --> S2["2 transcript-service<br/>mask names and numbers · label lines in Mumbai<br/>redact personal lines and audio spans"]
     S2 --> T2["transcript.cleaned"]
     T2 --> W["end of shop day (00:05 default) or Process now"]
     W --> T3["day.ready"]
@@ -121,7 +134,7 @@ flowchart TD
 | ADR-002 | Gemini on Google Cloud is the AI provider; Mumbai region                                                  | Accepted                               |
 | ADR-003 | Model selection: Flash for audio (was Flash-Lite until P11), Flash for analysis                          | Accepted (amended 6 Dec 2026)          |
 | ADR-004 | Model names are configuration behind a Provider interface                                                 | Accepted                               |
-| ADR-005 | Line classification uses the Gemini Decisions API, with masking first                                     | Accepted (interim residency exception) |
+| ADR-005 | Masked line classification in Mumbai using Vertex AI Flash-Lite                                          | Amended for the GKE release           |
 | ADR-006 | No translation step; native script is the source of truth                                                 | Accepted                               |
 | ADR-007 | Android app first, ESP32 device second, one upload API                                                    | Accepted                               |
 | ADR-008 | Direct-to-storage upload with signed URLs and checksums                                                   | Accepted                               |
@@ -179,14 +192,14 @@ Each decision states its context, the decision, its consequences, and the altern
 
 - **Context.** The hackathon is built on Gemini. Shop audio contains personal data of customers.
 - **Decision.** Use Gemini models on **Gemini Enterprise Agent Platform** through the **Mumbai regional endpoint (`asia-south1`)**. Do not use the global endpoint, because it gives no data residency guarantee.
-- **Consequences.** Audio, transcription, analysis, and the assistant stay in India. The only exception is ADR-005.
+- **Consequences.** Transcription, line classification, extraction, and assistant model calls from GKE use the Mumbai endpoint. P12 registers the agent in Gemini Enterprise after the GKE release.
 
 #### ADR-003 — Model selection
 
 | Task                                        | Model                                                          | Reason                                               |
 | ------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
 | Transcription, speaker labels               | Gemini 3.5 Flash (Flash-Lite until P11)                        | Accepts audio, available in Mumbai; writes native script (P11) |
-| Line labels                                 | Gemini Decision 1 (Decisions API), with Flash-Lite as fallback | Calibrated probabilities; no output tokens (ADR-005) |
+| Line labels                                 | Gemini 3.5 Flash-Lite on Vertex AI                            | Mumbai residency and masked input (ADR-005)          |
 | Analysis, summaries, report text, assistant | Gemini 3.5 Flash                                               | Long context, structured output, available in Mumbai |
 
 - **Amendment (6 Dec 2026, P11).** On the real Hindi and Bengali recordings, Flash-Lite romanized every
@@ -204,23 +217,12 @@ Each decision states its context, the decision, its consequences, and the altern
 - **Decision.** Services call models through a small `Provider` interface. Model names are configuration values.
 - **Consequences.** A model can change without code changes in the services. Every change must pass the regression tests of the quality gate (ADR-033).
 
-#### ADR-005 — Line classification uses the Gemini Decisions API, with masking first
+#### ADR-005 — Masked line classification uses Vertex AI Flash-Lite in Mumbai
 
-- **Context.** transcript-service labels each line `BUSINESS`, `NOT_BUSINESS`, or `NOT_SURE`. The original plan was Flash-Lite first, then a fine-tuned MuRIL classifier. The Decisions API returns calibrated probabilities for a typed choice question. It also generates no output tokens and needs no training data.
-- **Decision.**
-  - **Classifier.** Use the **Gemini Decisions API (`gemini-decision-1`)** with one choice question per line: BUSINESS, NOT_BUSINESS, or NOT_SURE.
-  - **Masking first.** Before any call, mask customer names and phone numbers (for example `[CUSTOMER_1]`). Amounts and items stay, because the classifier needs them.
-  - **MuRIL.** Removed from the plan.
-  - **Fallback.** Gemini 3.5 Flash-Lite in Mumbai stays available behind the Provider interface.
-- **Residency exception.**
-  - **Current availability.** On 1 December 2026, the Decisions API was documented only on the Gemini Developer API (v1beta). Google Cloud and Mumbai were not mentioned.
-  - **What leaves Mumbai.** Masked transcript lines are processed outside Mumbai.
-  - **When it ends.** The exception ends when the API is available in `asia-south1`.
-  - **Public wording:** "Audio, transcription and analysis stay in Mumbai. Masked transcript lines are labelled by the Gemini Decisions API; this moves to Mumbai when it becomes available there."
-- **Consequences.**
-  - The Decisions API is not supported by the Batch API, so the batch discount does not apply to this step.
-  - Its supported languages are not documented, so Indian-language accuracy must be measured before launch.
-  - Legal review must cover the cross-region step.
+- **Decision.** In P18, the operator moved line classification to Vertex AI `gemini-3.5-flash-lite` in `asia-south1`. The GKE transcript-service uses that model for every classification and records the existing v4 labeller value `fallback`. [P18 decision and live probe](p18-dev.md)
+- **Masking first.** Transcript-service replaces customer names and labels, phone numbers, and email addresses before each classification call. Amounts and items remain available to the model.
+- **Redaction.** The classifier returns `BUSINESS`, `NOT_BUSINESS`, or `NOT_SURE` and a probability for personal speech. A `NOT_BUSINESS` line must reach 0.80 to be removed. Any lower-confidence personal classification becomes `NOT_SURE` and is kept.
+- **Decision history.** The original design called the Gemini Decisions API outside Mumbai with masked text. P18's decision removed that data path from the implementation.
 
 #### ADR-006 — No translation step; native script is the source of truth
 
@@ -257,10 +259,10 @@ Each decision states its context, the decision, its consequences, and the altern
 1. The device sends chunk metadata to `api-gateway`: device, shop, sequence number, start time, codec, and SHA-256 checksum.
 2. `api-gateway` checks the identity and the shop, then returns a short-life signed URL.
 3. The device uploads the audio directly to Cloud Storage.
-4. The device reports that the upload is complete. `api-gateway` checks the checksum **and the audio format (a quick ffprobe header check)**, then publishes `audio.uploaded`. If either check fails, the device uploads again from its local copy (ADR-016).
+4. The device reports that the upload is complete. `api-gateway` streams the checksum and validates the media header before publishing `audio.uploaded`. FFmpeg decodes the audio in voice-service, outside the gateway.
 5. The device deletes its local copy only after it receives the acknowledgement.
 
-- **Idempotency.** A chunk is identified by device + sequence number, and duplicates are ignored.
+- **Idempotency.** Upload intents are keyed by the shop, device, and client chunk ID. The gateway also deduplicates matching audio checksums for the same shop and device.
 - **Messages.** Pub/Sub messages carry identifiers and file locations, never audio.
 
 #### ADR-009 — On-device VAD and overlapping chunks
@@ -330,15 +332,15 @@ Each decision states its context, the decision, its consequences, and the altern
 | Service                 | Responsibility                                                                               | Uses LLM                            |
 | ----------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `api-gateway`           | Auth, shop check, signed URLs, GraphQL/REST                                                  | No                                  |
-| `voice-service`         | Decode, noise reduction (RNNoise), VAD (Silero), transcription with speaker labels           | Flash-Lite                          |
-| `transcript-service`    | Mask private data, label lines, remove personal talk                                         | Decisions API (Flash-Lite fallback) |
+| `voice-service`         | FFmpeg decode to 16 kHz PCM, energy-based VAD, optional RNNoise, timed transcription          | Gemini 3.5 Flash                    |
+| `transcript-service`    | Mask private data, label lines, remove personal talk                                         | Gemini 3.5 Flash-Lite               |
 | `analysis-service`      | Transactions, extraction, daily summary, report text, assistant                              | Gemini 3.5 Flash                    |
 | `record-service`        | Validate, match customers, de-duplicate, store, compute heatmap, reports, and sales estimate | **No** (Go)                         |
 | `dlq-handler` (support) | Persist dead-lettered messages, update statuses, redrive (ADR-016)                           | No (Go)                             |
 
 - **Rules.**
   - **Single responsibility.** Each service is a Kubernetes Deployment.
-  - **Communication.** Services communicate only through Pub/Sub.
+  - **Communication.** Pub/Sub carries the pipeline events. Cluster-internal HTTP carries immediate record decisions, assistant requests, and mask-term lookups.
   - **Idempotency.** Every step is idempotent (`processed_messages` table).
   - **Immutable files.** Each step writes a new file; the redaction in ADR-013 is the only exception.
 
@@ -346,11 +348,12 @@ Each decision states its context, the decision, its consequences, and the altern
 
 - **Decision.**
   - **During the day.** Services 1 and 2 run as audio arrives.
-  - **After the shop day.** Services 3 and 4 run at **00:05 local time** by default, or when the owner selects **Process now**.
-  - **Shop day.** It follows the shop's `closing_time` and shifts. For example, a dosa stall's day can end at 11:00.
+  - **After the shop day.** Cloud Scheduler publishes `day.close` at **00:05 Asia/Kolkata**. Record-service checks the previous calendar date in each shop's timezone. The owner can request a specific shop date with **Process now**.
+  - **Shop hours.** Per-shop closing-time schedules and shifts are design targets.
 - **Consequences.**
   - **Full context.** Analysis sees the whole day.
-  - **Late audio.** Cloud Scheduler runs the day check; late audio triggers reprocessing without changing approved records.
+  - **Late audio.** The owner can run processing again for the affected date. Reprocessing preserves approved records.
+  - **Progress.** The gateway exposes processing status by shop and date. Clients poll every three seconds through upload, transcription, cleaning, analysis, storage, and terminal states.
 
 #### ADR-016 — Failure handling: classify, retry, dead-letter, redrive
 
@@ -377,36 +380,24 @@ Each decision states its context, the decision, its consequences, and the altern
   - **Gemini:** at most 2 extra tries, only for 429/503, after the wait that the response asks for.
   - **Cloud SQL:** at most 3 quick retries.
   - **Invalid JSON from Gemini:** 1 retry (ADR-021).
-- **Pub/Sub (across attempts):** exponential backoff and a dead-letter policy on each subscription. These are starting values; tune them with load tests.
-
-| Subscription         | Max delivery attempts | Backoff (min → max) | Approx. retry window\* | Reason                                                   |
-| -------------------- | --------------------- | ------------------- | ---------------------- | -------------------------------------------------------- |
-| `voice-service`      | 10                    | 10 s → 600 s        | ~40 min                | Daytime; waits out a short Gemini outage                 |
-| `transcript-service` | 10                    | 10 s → 600 s        | ~40 min                | Same                                                     |
-| `analysis-service`   | 15                    | 30 s → 600 s        | ~1 h 45 min            | Night run; still finishes before the 07:00 report target |
-| `record-service`     | 5 (the minimum)       | 10 s → 120 s        | ~2.5 min               | Plain code; repeated failures are usually bugs           |
-
-\* **How the window is calculated.** Waits only, assuming the wait doubles each time and stops at the maximum. N attempts have N − 1 waits.
-
-- **voice-service:** 10 + 20 + 40 + 80 + 160 + 320 + 600 + 600 + 600 = 2,430 s ≈ 40 min.
-- **analysis-service:** 30 + 60 + 120 + 240 + 480 + 9 × 600 = 6,330 s ≈ 1 h 45 min.
-- **record-service:** 10 + 20 + 40 + 80 = 150 s.
-- **Why these are rough.** Pub/Sub does not document the exact growth factor, the backoff is best-effort, and attempt counts are approximate. The real window also includes the processing time of each failed attempt.
-
-- **Acknowledgement deadlines.** analysis-service sends a full shop day to Gemini, so its acknowledgement deadline is set to the maximum (600 s), and the client library extends the lease while work continues. Otherwise Pub/Sub redelivers a message that is still in progress.
+- **Pub/Sub (across attempts).** The seven source subscriptions use five delivery attempts and exponential backoff between 10 and 600 seconds. Pub/Sub delivery timing is best-effort. Measure the live retry window in staging.
+- **Acknowledgement deadlines.** The voice and analysis subscriptions begin at 600 seconds. The transcript and record subscriptions begin at 120 seconds.
 - **IAM is required.** Pub/Sub counts delivery attempts only when the dead-letter topic is configured with the correct IAM permissions. The Pub/Sub service agent needs the publisher role on each DLQ topic and the subscriber role on each source subscription. Without them, messages retry indefinitely.
 
 ##### 3. Dead-letter queues
 
-| Source subscription  | DLQ topic        | DLQ subscription         |
-| -------------------- | ---------------- | ------------------------ |
-| `voice-service`      | `dlq.voice`      | `dlq.voice.handler`      |
-| `transcript-service` | `dlq.transcript` | `dlq.transcript.handler` |
-| `analysis-service`   | `dlq.analysis`   | `dlq.analysis.handler`   |
-| `record-service`     | `dlq.record`     | `dlq.record.handler`     |
+| Source subscription | DLQ topic | DLQ subscription |
+| --- | --- | --- |
+| `voice` | `dlq.voice` | `dlq-voice` |
+| `transcript` | `dlq.transcript` | `dlq-transcript` |
+| `record-status` | `dlq.record-status` | `dlq-record-status` |
+| `record-status-cleaned` | `dlq.record-status-cleaned` | `dlq-record-status-cleaned` |
+| `record-day` | `dlq.record-day` | `dlq-record-day` |
+| `analysis` | `dlq.analysis` | `dlq-analysis` |
+| `record` | `dlq.record` | `dlq-record` |
 
 - **Every DLQ topic has a subscription.** A dead-letter topic without a subscription has nowhere to keep the forwarded messages.
-- **`dlq-handler`** is a small Go deployment that reads all four DLQ subscriptions. For each message, in this order:
+- **`dlq-handler`** is a small Go deployment that reads the seven DLQ subscriptions for its environment. For each message, in this order:
   1. writes a row in `failed_messages` (see Section 4);
   2. sets the affected chunk or session status to `FAILED_WAITING`, or `CORRUPT` for corrupt audio;
   3. acks the DLQ message.
@@ -425,15 +416,15 @@ Each decision states its context, the decision, its consequences, and the altern
 
 | Error class        | Redrive trigger                                                                                                                                           | Limit                                    |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Temporary          | **Automatic.** Cloud Scheduler runs a redrive job every 15 minutes, only when the dependency is healthy again (for example, a Gemini health check passes) | 3 redrives per message, then manual only |
-| Unknown            | **Manual**, after a fix is deployed: `redrive --service <name> --error-code <code> --since <time>`                                                        | Operator decides                         |
+| Temporary          | **Automatic.** DLQ handler republishes the original event after a backoff. | 3 redrives per message |
+| Unknown            | **Manual.** Run `redrive --id <failed-message-id>` or use `--fingerprint` after investigation. | 3 redrives per message |
 | Permanent (poison) | **Never automatic.** Quarantined; redrive only after manual investigation                                                                                 | —                                        |
 
 - **Resolution states** in `failed_messages`: `OPEN` → `REDRIVEN` → `RESOLVED`, or `EXPIRED`, or `DISCARDED` (with a reason, by an operator).
 
 ##### 5. Corrupt input
 
-- **Validate before acknowledging the upload.** At upload completion, `api-gateway` checks the SHA-256 checksum **and** runs a quick format check (ffprobe on the header) before it acknowledges (ADR-008). The device still has its local copy, so it uploads again. Most corrupt audio is stopped here with no data loss.
+- **Validate before acknowledging the upload.** At upload completion, `api-gateway` streams the SHA-256 checksum and validates the media header in Go (ADR-008). The client retains its local copy until acknowledgement. Voice-service uses FFprobe and FFmpeg to probe and decode the file.
 - **Audio that still fails to decode in voice-service:**
   - marked `CORRUPT`;
   - moved to the `quarantine/` prefix in Cloud Storage (kept 30 days for debugging);
@@ -622,27 +613,29 @@ Each decision states its context, the decision, its consequences, and the altern
 #### ADR-028 — Cloud SQL for PostgreSQL with row-level security; separate tables
 
 - **Decision.**
-  - **Database.** Cloud SQL for PostgreSQL.
+  - **Database.** Private-IP Cloud SQL for PostgreSQL 16. Production uses `galla` and staging uses `galla_staging`. The gateway, record, analysis, and dead-letter services use their own IAM database logins over Cloud SQL Auth Proxy sidecars.
   - **Shop separation.** Every business table has `shop_id`. Row-level security is a second barrier between shops, after the API shop check.
   - **Separate tables.** Each data type has its own table (see Section 4).
   - **Files.** Audio and transcripts are in Cloud Storage.
 - **Consequences.** Isolation tests between shops are part of the test suite.
 
-#### ADR-029 — Authentication: Identity Platform for people, device keys for devices
+#### ADR-029 — Authentication uses Identity Platform and shop-scoped gateway sessions
 
 | Actor            | Method                                                             |
 | ---------------- | ------------------------------------------------------------------ |
-| Owner and staff  | Google sign-in through Identity Platform (phone OTP later)         |
-| Android device   | User sign-in + device key in Android Keystore                      |
-| Dedicated device | QR-code pairing, then a device key the owner can revoke            |
+| Owner and staff  | Google sign-in through Identity Platform                          |
+| Judge            | Pre-provisioned Identity Platform email/password account          |
+| Android and web recorders | Signed-in owner session and active registered gateway device |
+| Dedicated device | Planned QR-code pairing and a revocable device key                 |
+| Agent Engine     | A read-only gateway account scoped to one shop, configured in P12 |
 | Services         | Workload Identity Federation for GKE; no service account key files |
 
 - **Decision.**
   - **Checks.** `api-gateway` checks each token, then checks that the user or device belongs to the shop.
   - **Least privilege.** Each service account has only the access it needs.
-  - **Secrets.** Secrets are in Secret Manager, never in the repository.
+  - **Secrets.** Secret Manager mounts credentials into the workloads that use them. Staging and production issue sessions with different signing keys.
   - **Network.** Network policies allow only the necessary connections.
-  - **Encryption.** TLS everywhere, and encryption at rest.
+  - **Encryption.** Public ingress and Cloud SQL proxy connections use TLS. Internal service calls use HTTP with a scoped internal token and network policy. Google Cloud encrypts stored data at rest.
   - **Logs.** Logs never contain transcripts, names, or amounts.
 
 #### ADR-030 — Privacy and consent controls; legal review before commercial use
@@ -654,7 +647,7 @@ Each decision states its context, the decision, its consequences, and the altern
   - **No voiceprints.** The system never identifies people by voice.
   - **Owner rights.** The owner can export or delete shop data and record customer requests to see, correct, or delete data.
   - **Supermarts.** Signs at the entrance and written staff consent; devices only at fixed counters.
-- **Gate.** The main DPDP duties start in **May 2027**. Legal counsel must approve the consent process and the cross-region classification step (ADR-005) before commercial use.
+- **Gate.** Legal counsel must review the consent and retention process before commercial use.
 
 ### H. Platform and delivery
 
@@ -662,35 +655,39 @@ Each decision states its context, the decision, its consequences, and the altern
 
 | Deployment           | Scale signal             | Min pods | Reason                         |
 | -------------------- | ------------------------ | -------- | ------------------------------ |
-| `api-gateway`        | CPU and requests         | 2        | Always available               |
+| `api-gateway`        | CPU                      | 2        | Always available               |
 | `web`                | CPU                      | 2        | Serves the dashboard           |
+| `mobile-web`         | CPU                      | 2        | Serves Expo web                |
 | `voice-service`      | Pub/Sub queue            | 0        | Work only when audio arrives   |
 | `transcript-service` | Pub/Sub queue            | 0        | Work only after transcription  |
-| `analysis-service`   | Queue and requests       | 1        | Answers assistant questions    |
-| `record-service`     | Pub/Sub queue            | 0        | Work mainly after the shop day |
+| `analysis-service`   | CPU                      | 1        | Processes days and answers assistant questions |
+| `record-service`     | Pub/Sub queue            | 1        | Handles owner decisions and mask-term requests |
 | `dlq-handler`        | DLQ subscription backlog | 0        | Work only when something fails |
 
-- **Decision.** KEDA scales on queue length, and maximum pod counts protect the database and the Gemini quota.
+- **Decision.** KEDA scales the background workers on queue length. CPU autoscaling serves the request-facing workloads. The staging workloads run in `galla-staging` and consume `stg-` Pub/Sub topics and subscriptions. Production runs in `galla`. Each environment has a separate ingress and database. The GKE API uses an IAM-authenticated DNS endpoint and private nodes.
 - **Design target.** 10,000 shops. A load test must prove this before any public claim.
 
 #### ADR-032 — CI/CD with Cloud Build, Artifact Registry, and Cloud Deploy
 
 ```mermaid
 flowchart LR
-    GIT["Git push"] --> CB["Cloud Build<br/>unit + integration tests, images"]
-    CB --> AR["Artifact Registry<br/>store + scan"]
-    AR --> CD["Cloud Deploy"]
-    CD --> STG["Staging<br/>smoke + language tests"]
-    STG --> OK{"Human approval"}
-    OK -- yes --> PROD["Production<br/>canary → 100%"]
-    OK -- no --> STOP["Stop"]
+    SOURCE["Release source"] --> CB["Cloud Build<br/>backend, client, agent, and Kubernetes checks"]
+    CB --> AR["Artifact Registry<br/>build, push and scan nine images"]
+    AR --> SCAN{"All scans passed"}
+    SCAN -- yes --> CD["Cloud Deploy release<br/>image digests"]
+    SCAN -- no --> STOP["Stop release"]
+    CD --> STG["Staging<br/>schema Job, smoke, browser and accuracy checks"]
+    STG --> OK{"Production approval"}
+    OK -- yes --> PROD["Production<br/>schema Job and rollout checks"]
+    PROD --> DATA["Approved legacy account import<br/>then load and verify pipeline demo data"]
     PROD -. errors rise .-> RB["Roll back"]
+    DATA --> EXIT["Two successful checks<br/>then approved Cloud Run retirement"]
 ```
 
-- **Decision.**
-  - **Images.** One image per service, tagged with the commit ID.
-  - **Vulnerabilities.** A critical vulnerability stops the release.
-  - **Infrastructure.** Cloud resources are managed with Terraform.
+- **Build.** Cloud Build runs the Go race and integration suites, dashboard, mobile, agent, and manifest checks. It pushes release images to Artifact Registry and binds the release to the scanned digests. Artifact Analysis must finish. A critical effective severity blocks the release, with provider severity used when effective severity is unavailable.
+- **Rollout.** Cloud Deploy rolls out to staging first. After U10 approval, production updates can advance through 25%, 50%, and 100% with verification at each phase. The first production deployment uses the stable phase because there is no GKE baseline to split traffic with. [Cloud Deploy rollout behavior](https://docs.cloud.google.com/deploy/docs/deployment-strategies/manage-rollout)
+- **Migration.** The schema Job applies migrations and grants each Cloud SQL workload login its own database role. The U11-approved import preserves shop, user, membership, and device IDs from `store.json`. The gateway's judge signs in to the imported `shop-c57d64faaf61`. Demo business records come from the four real clips and the owner's recorded review decisions.
+- **Cutover.** Verify the custom-domain certificates, production accuracy, and demo state. Two consecutive production smoke and demo-state passes precede the U11-approved Terraform retirement of Cloud Run. The legacy bucket and `store.json` are preserved as the archive. [Demo runbook](docs/demo-runbook.md)
 
 #### Reliability targets
 
@@ -722,13 +719,13 @@ flowchart LR
 
 - **Status.** These are targets, not measured results. The tests run again before every model or prompt change.
 - **Extra tests.**
-  - Decisions API accuracy on Indian languages (ADR-005).
+  - Masked line-classification accuracy on Indian languages (ADR-005).
   - Noise reduction on vs off.
   - Noise for each business type (for example a dosa stall).
 
 #### ADR-034 — Cost controls and per-shop limits
 
-**Transcription estimate.** Gemini 3.5 Flash-Lite, public API prices on 1 December 2026, no batch discount.
+**Historical transcription estimate.** These 1 December planning figures used Flash-Lite before P11. The release uses Flash. P22 measures the running stack separately.
 
 | Case                        | Cost                              |
 | --------------------------- | --------------------------------- |
@@ -740,8 +737,8 @@ flowchart LR
   1. VAD removes silence before upload and before each model call.
   2. Each chunk is transcribed once and the result is kept.
   3. Services scale to zero where possible.
-  4. The Decisions API is billed for input tokens only (no output tokens), but it has no batch discount.
-  5. Batch prices are tested in Mumbai for Flash-Lite.
+  4. Measure line-label and analysis costs using their Mumbai Vertex AI models.
+  5. Evaluate batch pricing where the feature's latency allows it.
   6. Each shop has a daily limit, with an alert before the limit.
   7. Maximum pod counts protect the quota.
   8. Gemini calls from retries and redrives count toward the per-shop daily limit; consumers pause during a Gemini outage (ADR-016).
@@ -774,10 +771,12 @@ flowchart LR
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `shops`              | id, name, preferred_language, timezone, closing_time, business_profile                                                                                                                                                                                                           |
 | `users`              | id, identity_subject, display_name                                                                                                                                                                                                                                               |
-| `shop_members`       | shop_id, user_id, role (`OWNER`, `STAFF`)                                                                                                                                                                                                                                        |
-| `devices`            | id, shop_id, type (`MOBILE`, `HARDWARE`), public_key, status, last_seen_at                                                                                                                                                                                                       |
+| `shop_members`       | shop_id, user_id, role (`OWNER`, `STAFF`, `AGENT`) |
+| `devices`            | id, shop_id, type (`MOBILE`, `HARDWARE`, `SIMULATOR`), public_key, status, last_seen_at |
+| `upload_intents`    | shop_id, device_id, client_chunk_id, checksum, object, expiry and completion timestamps |
 | `audio_chunks`       | id, shop_id, device_id, sequence, started_at, checksum, storage_path, status                                                                                                                                                                                                     |
 | `sessions`           | id, shop_id, date, languages, raw_transcript_path, clean_transcript_path, status                                                                                                                                                                                                 |
+| `processing_runs`   | shop_id, shop_date, state, stage, counts, started_at, finished_at |
 | `customers`          | id, shop_id, name, alternative_names (owner labels)                                                                                                                                                                                                                              |
 | `khata_entries`      | id, shop_id, customer_id, type (`CREDIT`, `PAYMENT`), items, amount_paise, due_hint, evidence, confidence, status (`PENDING`, `APPROVED`, `REJECTED`)                                                                                                                            |
 | `demand_signals`     | id, shop_id, item_name, normalized_item, count, refused, evidence, confidence, status                                                                                                                                                                                            |
@@ -801,20 +800,19 @@ flowchart LR
 
 ## 5. API surface
 
-GraphQL serves the dashboard and app. A small REST API serves device uploads.
+The dashboard, Expo app, and agent use the gateway's [v4 API contract](docs/api-contract.md). GraphQL handles shop operations and the REST upload flow sends audio directly to Cloud Storage.
 
 | Operation                                                  | Type                    | Purpose                                                |
 | ---------------------------------------------------------- | ----------------------- | ------------------------------------------------------ |
 | `dashboard`, `khataLedger`, `customerDues`                 | Query                   | Shop status and credit                                 |
-| `demandBoard`, `feedbackBoard`, `heatmap`                  | Query                   | Demand, feedback, busy hours                           |
+| `demandBoard`, `feedbackBoard`, `heatmap`                  | Query                   | Demand, feedback, and demand counts by shop hour       |
 | `report`, `dailySummaries`                                 | Query                   | Reports and saved summaries                            |
 | `transcripts`, `needsReview`                               | Query                   | Evidence and pending records                           |
-| `approveExtraction`, `approveAllClear`, `rejectExtraction` | Mutation                | Owner decisions                                        |
-| `selectCustomer`, `addCustomerLabel`, `moveKhataEntry`     | Mutation                | Same-name resolution and corrections                   |
+| `confirmExtraction`, `approveAllClear`, `dismissExtraction` | Mutation              | Owner decisions                                        |
+| `selectCustomer`, `addCustomer`, `addCustomerLabel`         | Mutation                | Customer setup and same-name resolution                |
 | `updateKhataEntry`, `markKhataPaid`                        | Mutation                | Correct a record or record a payment                   |
-| `addOccasion`                                              | Mutation                | Owner-added local event                                |
-| `pairDevice`, `revokeDevice`                               | Mutation                | Device control                                         |
-| `triggerProcessing`                                        | Mutation                | Process now                                            |
+| `registerDevice`                                           | Mutation                | Register an owner recorder                             |
+| `triggerProcessing`, `processingStatus`                    | Mutation, query         | Start and follow a shop-day processing run             |
 | `sendChatMessage`                                          | Mutation                | Ask the assistant                                      |
 | `POST /v1/uploads`                                         | REST                    | Get a signed URL                                       |
 | `POST /v1/uploads/{id}/complete`                           | REST                    | Confirm an upload (checksum + format check)            |
@@ -837,15 +835,15 @@ GraphQL serves the dashboard and app. A small REST API serves device uploads.
 | #   | Item                                                                                                                  | Owner          |
 | --- | --------------------------------------------------------------------------------------------------------------------- | -------------- |
 | 1   | Trademark registry check for "Galla AI"                                                                               | Team lead      |
-| 2   | Gemini Decisions API availability in `asia-south1`; remove the ADR-005 exception when available                       | Technical team |
-| 3   | Decisions API accuracy on Indian languages and mixed speech                                                           | Technical team |
+| 2   | Complete staged browser and live four-clip checks before the production release                                      | Technical team |
+| 3   | Validate the Mumbai line classifier on additional Indian languages and mixed speech                                  | Technical team |
 | 4   | Android: confirm that in-memory drop during private mode keeps the microphone service alive on all supported versions | Mobile         |
 | 5   | Crowded-counter quality results; decide phone vs device guidance                                                      | Technical team |
 | 6   | Full cost estimate with Mumbai regional prices (all services)                                                         | Technical team |
-| 7   | Consent process, retention period, cross-region step (DPDP)                                                           | Legal counsel  |
+| 7   | Consent process and retention period (DPDP)                                                                          | Legal counsel  |
 | 8   | Hackathon judging criteria; three demo languages with a native speaker each                                           | Team           |
 | 9   | Product price and number of target shops                                                                              | Management     |
-| 10  | Terraform for DLQ topics, DLQ subscriptions, and Pub/Sub IAM bindings; measure real retry windows in staging          | Technical team |
+| 10  | Measure live retry windows through the provisioned staging DLQ topics and subscriptions                               | Technical team |
 | 11  | Tune max delivery attempts and backoff with load tests                                                                | Technical team |
 
 ---

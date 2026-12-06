@@ -3,7 +3,12 @@ import { gql, OPS } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
 import { MOCK_KHATA } from "@/lib/mock";
 import { useSession } from "@/lib/session/session-context";
-import type { KhataEntry } from "@/lib/types";
+import type {
+  CustomerCandidate,
+  EvidenceSpan,
+  KhataEntry,
+  ReviewReason,
+} from "@/lib/types";
 
 interface RawEntry {
   id: string;
@@ -16,13 +21,20 @@ interface RawEntry {
   paidAmount?: number;
   dueHint?: string;
   createdAt?: string;
-  customer?: { name?: string };
+  customer?: { name?: string } | null;
+  spokenName?: string | null;
+  reviewReasons?: ReviewReason[];
+  candidates?: CustomerCandidate[];
+  evidence?: EvidenceSpan | null;
   items?: { name: string; quantity?: string }[];
 }
 
-const toEntry = (raw: RawEntry): KhataEntry => ({
+const toEntry = (raw: RawEntry, unknownCustomer: string): KhataEntry => ({
   id: raw.id,
-  customerName: raw.customer?.name || "Customer",
+  customerName: raw.customer?.name || raw.spokenName || unknownCustomer,
+  ...(raw.reviewReasons ? { reviewReasons: raw.reviewReasons } : {}),
+  ...(raw.candidates ? { candidates: raw.candidates } : {}),
+  ...(raw.evidence?.lineIds.length ? { evidence: raw.evidence } : {}),
   items: raw.items || [],
   amount: raw.amount,
   type: raw.type || "CREDIT",
@@ -48,12 +60,16 @@ export const DEMO_LEDGER: LedgerData = { rows: MOCK_KHATA, isDemo: true };
 async function getLedger(
   shopId: string,
   emptyReply: string,
+  unknownCustomer: string,
 ): Promise<LedgerData> {
   const r = await gql<{ khataLedger?: RawEntry[] | null }>(OPS.khata, {
     shopId,
   });
   if (!r || !Array.isArray(r.khataLedger)) throw new Error(emptyReply);
-  return { rows: r.khataLedger.map(toEntry), isDemo: false };
+  return {
+    rows: r.khataLedger.map((row) => toEntry(row, unknownCustomer)),
+    isDemo: false,
+  };
 }
 
 export const ledgerKey = (shopId: string) => ["khata", shopId] as const;
@@ -63,6 +79,7 @@ export function useLedger() {
   const { t } = useLanguage();
   return useQuery({
     queryKey: ledgerKey(shop.id),
-    queryFn: () => getLedger(shop.id, t("common.emptyReply")),
+    queryFn: () =>
+      getLedger(shop.id, t("common.emptyReply"), t("review.unknownCustomer")),
   });
 }

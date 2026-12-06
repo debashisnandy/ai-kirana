@@ -5,6 +5,8 @@ import type { Route } from "@/lib/router/routes";
 import { useRoute } from "@/lib/router/use-route";
 import { useSession } from "@/lib/session/session-context";
 import { ChatRoute } from "./routes/chat";
+import { CustomersRoute } from "./routes/customers";
+import { TranscriptsRoute } from "./routes/transcripts";
 import { DashboardRoute } from "./routes/dashboard";
 import { DemandRoute } from "./routes/demand";
 import { DeviceRoute } from "./routes/device";
@@ -23,6 +25,8 @@ const PAGES: Record<Route, ComponentType> = {
   "/": DashboardRoute,
   "/device": DeviceRoute,
   "/khata": KhataRoute,
+  "/customers": CustomersRoute,
+  "/transcripts": TranscriptsRoute,
   "/demand": DemandRoute,
   "/feedback": FeedbackRoute,
   "/reports": ReportsRoute,

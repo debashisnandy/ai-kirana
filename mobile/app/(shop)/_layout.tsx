@@ -10,6 +10,11 @@ import React, { useCallback, useState } from "react";
 import { AppShell } from "../../src/components/layouts/app-shell/AppShell";
 import { useToast } from "../../src/components/ui/Toast";
 import { useSession } from "../../src/features/auth/session";
+import {
+  isProcessing,
+  processingKey,
+  useProcessingStatus,
+} from "../../src/features/processing/status";
 import { runProcessNow } from "../../src/features/processing/processNow";
 import { api } from "../../src/lib/client";
 import { shopDate } from "../../src/lib/dates";
@@ -22,21 +27,25 @@ export default function ShopLayout(): React.JSX.Element {
   const toast = useToast();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const date = shopDate(shop?.timezone ?? "Asia/Kolkata").iso;
+  const status = useProcessingStatus(shop?.id ?? "", date);
   const onProcessNow = useCallback(() => {
     // Nothing to process without a signed-in shop (the gate is opening Login).
     if (!shop) return;
     const shopId = shop.id;
-    const tz = shop?.timezone ?? "Asia/Kolkata";
-    const date = shopDate(tz).iso;
+
     setBusy(true);
     void runProcessNow({
       api,
       shopId,
       date,
+      onAccepted: (job) => qc.setQueryData(processingKey(shopId, date), job),
       pendingMessage: t("process.pendingUpload"),
       resultMessage: (r) =>
         t("process.result", {
-          state: r.triggerProcessing.state,
+          state: r.triggerProcessing.stage
+            ? t(`stage.${r.triggerProcessing.stage}`)
+            : r.triggerProcessing.state,
           message: r.triggerProcessing.message ?? "",
         }),
       failedMessage: (error) => t("process.failed", { error }),
@@ -47,9 +56,13 @@ export default function ShopLayout(): React.JSX.Element {
         void qc.invalidateQueries({ queryKey: ["dues"] });
       },
     }).finally(() => setBusy(false));
-  }, [shop, t, toast, qc]);
+  }, [shop, date, t, toast, qc]);
   return (
-    <AppShell onProcessNow={onProcessNow} processBusy={busy}>
+    <AppShell
+      onProcessNow={onProcessNow}
+      processBusy={busy || isProcessing(status)}
+      processStatus={status?.stage ? t(`stage.${status.stage}`) : undefined}
+    >
       <Slot />
     </AppShell>
   );

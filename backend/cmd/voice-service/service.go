@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -100,7 +101,9 @@ func (s *Service) HandleAudioUploaded(ctx context.Context, m pubsub.Message) err
 	}
 
 	// No speech detected -> write empty transcript and skip Gemini entirely.
+	geminiCalls := 0
 	if len(segs) > 0 && len(joinedWAV) > 0 {
+		geminiCalls++
 		res, err := s.STT.TranscribeTimed(ctx, joinedWAV, "audio/wav", "")
 		if err != nil {
 			return fmt.Errorf("voice-service: transcribe chunk %s: %w", ev.ChunkID, err)
@@ -151,6 +154,7 @@ func (s *Service) HandleAudioUploaded(ctx context.Context, m pubsub.Message) err
 	if _, err := s.PubSub.Publish(ctx, s.topic(events.TopicTranscriptReady), payload, nil); err != nil {
 		return fmt.Errorf("voice-service: publish transcript.ready: %w", err)
 	}
+	log.Printf("voice transcription completed chunk_id=%s gemini_calls=%d", ev.ChunkID, geminiCalls)
 	return nil
 }
 

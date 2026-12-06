@@ -2,8 +2,7 @@
 
 Reads `terraform show -json <plan>` on stdin. The first GKE apply must only add resources:
   * no delete or replace anywhere (Cloud Run, data bucket, secrets and accounts stay as they are);
-  * in-place updates only on Identity Platform (the GKE dashboard hosts join the authorized
-    domains and the browser key's referrers).
+  * in-place updates only on Identity Platform and the browser CORS rules of the existing data bucket.
 Prints a summary by module and exits 1 with the offending addresses otherwise. It prints
 addresses and actions only, never attribute values.
 """
@@ -28,6 +27,12 @@ def main() -> int:
         if "delete" in actions:
             problems.append(f"{addr}: {'replace' if 'create' in actions else 'delete'}")
         elif actions == ["update"] and not addr.startswith(UPDATABLE):
+            if addr == "module.storage.google_storage_bucket.data":
+                change = rc["change"]
+                before = {k: v for k, v in change["before"].items() if k != "cors"}
+                after = {k: v for k, v in change["after"].items() if k != "cors"}
+                if before == after:
+                    continue
             problems.append(f"{addr}: update")
     for (mod, act), n in sorted(counts.items()):
         print(f"  {act:<7} {n:>4}  {mod}")
@@ -37,7 +42,7 @@ def main() -> int:
             print("  " + p)
         return 1
     print(f"gke-plan: ok, {sum(n for (m, a), n in counts.items() if a == 'create')} to add, "
-          f"{sum(n for (m, a), n in counts.items() if a == 'update')} sign-in updates, nothing removed")
+          f"{sum(n for (m, a), n in counts.items() if a == 'update')} sign-in or CORS updates, nothing removed")
     return 0
 
 

@@ -12,3 +12,5 @@ components:
 configMapGenerator:
   - name: galla-settings
     envs: [settings.env, hosts.env]
+  - name: galla-db-settings
+    envs: [database.env]

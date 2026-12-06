@@ -100,7 +100,7 @@ describe("App", () => {
       ).toMatchObject({ shopId: "shop-7" }),
     );
     logout();
-    await heading("Voice Book Keeper");
+    await heading("Galla AI");
     expect(localStorage.getItem("vbk_token")).toBeNull();
     expect(google.signOut).toHaveBeenCalledTimes(1);
   });

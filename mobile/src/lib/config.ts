@@ -70,13 +70,17 @@ function webHostname(): string | undefined {
  * chunkSeconds is clamped to 30–60 here (guide §7.3) so an invalid
  * EXPO_PUBLIC_CHUNK_SECONDS can never reach the recorder (BUG-B1-2).
  */
+const hostname = Platform.OS === "web" ? webHostname() : undefined;
+const stagingHostname = extra.stagingApiUrl
+  ? new URL(extra.stagingApiUrl).hostname.replace(/^api-staging\./, "")
+  : undefined;
+const stagingUrl =
+  stagingHostname && hostname === `m-staging.${stagingHostname}`
+    ? extra.stagingApiUrl
+    : undefined;
+
 export const config: AppConfig = {
-  apiUrl:
-    extra.apiUrl ||
-    defaultApiUrl(
-      Platform.OS,
-      Platform.OS === "web" ? webHostname() : undefined,
-    ),
+  apiUrl: stagingUrl || extra.apiUrl || defaultApiUrl(Platform.OS, hostname),
   deviceId: extra.deviceId || "mobile-1",
   deviceIdFixed: !!extra.deviceId,
   chunkSeconds: clampChunkSec(extra.chunkSeconds ?? 30),

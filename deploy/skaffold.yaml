@@ -69,6 +69,11 @@ manifests:
     paths: [k8s/overlays/staging]
 deploy:
   kubectl: {}
+  # On a first rollout the gateway starts with the migrate Job and exits until the schema exists
+  # (P22 staging: relation "users" does not exist), so it briefly sits in CrashLoopBackOff.
+  # Keep checking until the deadline instead of failing on the first back-off.
+  statusCheckDeadlineSeconds: 600
+  tolerateFailuresUntilDeadline: true
 profiles:
   - name: staging
     manifests:
@@ -82,9 +87,9 @@ profiles:
           command: ["sh", "-c"]
           args:
             - >-
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api-staging.136.68.87.10.sslip.io/health &&
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app-staging.136.68.87.10.sslip.io/ &&
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://m-staging.136.68.87.10.sslip.io/
+              curl -fsS --retry 120 --retry-all-errors --retry-delay 15 --max-time 15 https://api-staging.136.68.87.10.sslip.io/health &&
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://app-staging.136.68.87.10.sslip.io/ &&
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://m-staging.136.68.87.10.sslip.io/
   - name: prod
     manifests:
       kustomize:
@@ -97,6 +102,6 @@ profiles:
           command: ["sh", "-c"]
           args:
             - >-
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api.136.81.130.241.sslip.io/health &&
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app.136.81.130.241.sslip.io/ &&
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://m.136.81.130.241.sslip.io/
+              curl -fsS --retry 120 --retry-all-errors --retry-delay 15 --max-time 15 https://api.136.81.130.241.sslip.io/health &&
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://app.136.81.130.241.sslip.io/ &&
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://m.136.81.130.241.sslip.io/

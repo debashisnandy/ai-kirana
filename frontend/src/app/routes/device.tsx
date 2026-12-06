@@ -1,3 +1,4 @@
+import { Link } from "@/components/link/link";
 import { useId } from "react";
 import { PageHeader } from "@/components/page-header/page-header";
 import { Button } from "@/components/ui/button/button";
@@ -34,6 +35,7 @@ export function DeviceRoute() {
           </Sticker>
         </span>
       </PageHeader>
+      <Link to="/transcripts">{t("nav.transcripts")}</Link>
       <div className={s.device__cols}>
         <section className={s.device__mic} aria-labelledby={micId}>
           <h2 id={micId} className={s.device__title}>

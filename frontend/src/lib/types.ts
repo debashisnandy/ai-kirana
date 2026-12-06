@@ -7,9 +7,26 @@ export interface Shop {
   preferredLanguage: string;
   timezone: string;
 }
+export type ReviewReason =
+  "UNCLEAR_AMOUNT" | "SAME_NAME" | "LOW_CONFIDENCE" | "MISSING_CONFIRMING_LINE";
+export interface CustomerCandidate {
+  customer: { id: string; name: string; labels: string[] };
+  balance: number;
+}
+export interface EvidenceSpan {
+  sessionId: string;
+  lineIds: string[];
+  words: string;
+  startSec: number | null;
+  endSec: number | null;
+  audioUrl: string | null;
+}
 export interface KhataEntry {
   id: string;
   customerName: string;
+  reviewReasons?: ReviewReason[];
+  candidates?: CustomerCandidate[];
+  evidence?: EvidenceSpan;
   items: { name: string; quantity?: string }[];
   amount: number | null;
   type: "CREDIT" | "PAYMENT";
@@ -47,6 +64,12 @@ export interface ScoreFactor {
   weight: number;
   value: number;
 }
+export interface RecordingHour {
+  dayOfWeek: number;
+  hour: number;
+  count: number;
+}
+
 export interface Report {
   period: Period;
   periodStart: string;
@@ -58,6 +81,7 @@ export interface Report {
     totalRecovered: number;
     topDemand: string[];
     feedbackThemes: string[];
+    recordingHours?: RecordingHour[];
   };
 }
 export interface Dashboard {
@@ -77,6 +101,7 @@ export interface ChunkItem {
   durationSec: number;
   size: number;
   status: "queued" | "uploading" | "uploaded" | "failed" | "recording";
+  uploadStep?: "create" | "put" | "complete";
   blob?: Blob;
   checksum?: string;
 }

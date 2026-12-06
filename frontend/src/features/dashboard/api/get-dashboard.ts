@@ -1,3 +1,4 @@
+import { showLocalExamples } from "@/lib/api-config";
 import { useQuery } from "@tanstack/react-query";
 import { gql, OPS } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
@@ -52,7 +53,7 @@ export function useDashboard() {
     queryFn: () => getDashboard(shop.id, date, t("common.emptyReply")),
   });
   if (data) return { dashboard: data, isDemo: false, loadError: error };
-  if (error)
+  if (error && showLocalExamples)
     return { dashboard: MOCK_DASHBOARD, isDemo: true, loadError: error };
-  return { dashboard: null, isDemo: false, loadError: null };
+  return { dashboard: null, isDemo: false, loadError: error };
 }

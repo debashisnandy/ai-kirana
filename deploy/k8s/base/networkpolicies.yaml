@@ -7,7 +7,11 @@ spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
 ---
-# DNS for every pod (kube-dns in kube-system).
+# DNS for every pod. The cluster runs Cloud DNS with NodeLocal DNSCache, so pods resolve through
+# the node-local cache at 169.254.20.10 (resolv.conf), a host-network pod that a pod selector
+# cannot match. The metadata server (Cloud DNS) and kube-dns stay allowed as fallbacks.
+# Without the cache address, every lookup times out (P22: Cloud SQL Auth Proxy could not resolve
+# sqladmin.googleapis.com).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -17,6 +21,8 @@ spec:
   policyTypes: [Egress]
   egress:
     - to:
+        - ipBlock: {cidr: 169.254.20.10/32}
+        - ipBlock: {cidr: 169.254.169.254/32}
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system

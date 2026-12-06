@@ -129,7 +129,7 @@ describe("fonts", () => {
   // What tiro-bangla-decorative.woff2 was built from (public/fonts/README.md).
   // Rebuild the file, then update both values together.
   const SUBSET = {
-    text: "হালখাতা খাতা জমা আজকের হিসাব আজকের খাতা",
+    text: "খাতা জমা আজকের হিসাব আজকের খাতা",
     sha256: "217b598f7f0486be9d82bbc22e94aa02b18d2993ed60d24ed8be254d13e7af24",
   };
   const tiro = faces.find((f) => f.family === "Tiro Bangla");

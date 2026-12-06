@@ -3,7 +3,7 @@
 Usage (from agent/):
 
     python -m deploy.deploy_agent_engine --project P --location asia-south1 \
-        --staging-bucket gs://B --api-url https://galla-api-xyz.run.app --dry-run
+        --staging-bucket gs://B --api-url https://api.galla-ai.in --dry-run
 
 ``build_plan`` is pure and unit-tested offline. ``apply`` imports the Vertex AI SDK lazily
 (``deploy/requirements-deploy.txt``) and is only run with cloud credentials. The service
@@ -53,7 +53,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     p.add_argument("--project", required=True)
     p.add_argument("--location", default="asia-south1")
     p.add_argument("--staging-bucket", required=True, help="gs://bucket for the Agent Engine package")
-    p.add_argument("--api-url", required=True, help="Cloud Run URL of the Galla API")
+    p.add_argument("--api-url", required=True, help="Public HTTPS URL of the Galla gateway")
     # No defaults (execution-plan v3 P6): there is no default account; pass the backend's
     # AGENT_EMAIL and the shop id it may read (AGENT_SHOP_ID).
     p.add_argument("--email", required=True, help="the agent's service login (backend AGENT_EMAIL)")

@@ -2,6 +2,8 @@ export const ROUTES = [
   "/",
   "/device",
   "/khata",
+  "/customers",
+  "/transcripts",
   "/demand",
   "/feedback",
   "/reports",

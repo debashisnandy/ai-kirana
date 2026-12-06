@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -286,7 +287,12 @@ func TestIntegration_AuthJudgeAgentAndSessionLiveness(t *testing.T) {
 		t.Fatalf("empty db login code = %q, want UNAUTHENTICATED", code)
 	}
 
-	// 2. Judge provisioning (idempotent) + signInWithPassword.
+	// 2. Production waits for the legacy import. Staging can provision its own judge shop.
+	svc.RequireImportedJudge = true
+	if shop, err := svc.EnsureJudge(ctx); err != nil || shop != "" {
+		t.Fatalf("production judge should wait for the import: shop=%q err=%v", shop, err)
+	}
+	svc.RequireImportedJudge = false
 	judgeShop1, err := svc.EnsureJudge(ctx)
 	if err != nil || judgeShop1 == "" {
 		t.Fatalf("EnsureJudge: shop=%q err=%v", judgeShop1, err)
@@ -398,6 +404,18 @@ func TestIntegration_AuthJudgeAgentAndSessionLiveness(t *testing.T) {
 	}
 }
 
+type failUploadPublication struct {
+	*pubsub.Fake
+	blocked bool
+}
+
+func (p *failUploadPublication) Publish(ctx context.Context, topic string, body []byte, attributes map[string]string) (string, error) {
+	if p.blocked {
+		return "", errors.New("test broker unavailable")
+	}
+	return p.Fake.Publish(ctx, topic, body, attributes)
+}
+
 // TestIntegration_UploadsV4AndLegacy_AndContractSchemas exercises r01–r09 + legacy /api/upload/chunk
 // against real Postgres 16 under galla_gateway RLS and validates every response against P15 schemas.
 func TestIntegration_UploadsV4AndLegacy_AndContractSchemas(t *testing.T) {
@@ -420,7 +438,7 @@ func TestIntegration_UploadsV4AndLegacy_AndContractSchemas(t *testing.T) {
 	}
 
 	st := gcs.NewFake()
-	ps := pubsub.NewFake()
+	ps := &failUploadPublication{Fake: pubsub.NewFake()}
 	ps.Subscribe("voice", events.TopicAudioUploaded, events.DLQTopic("voice"), events.MaxDeliveryAttempts)
 
 	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
@@ -543,8 +561,46 @@ func TestIntegration_UploadsV4AndLegacy_AndContractSchemas(t *testing.T) {
 		t.Fatal("r04: mismatched object was not deleted from GCS")
 	}
 
-	// r03: upload matching bytes -> complete returns 201 and publishes audio.uploaded.
+	// A second intent can exist for the same bytes before the first completion.
+	alternate := baseReq()
+	alternate["clientChunkId"] = "parallel-intent"
+	rec = postJSON("/v1/uploads", ownerTok, alternate)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("alternate create: got %d body=%s", rec.Code, rec.Body.String())
+	}
+	var secondIntent struct {
+		UploadID string `json:"uploadId"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &secondIntent); err != nil {
+		t.Fatal(err)
+	}
+	var secondObject string
+	if err := pool.QueryRow(ctx, "SELECT object FROM upload_intents WHERE id = $1", secondIntent.UploadID).Scan(&secondObject); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Put(ctx, secondObject, "audio/mpeg", mp3Bytes)
+
+	// A lost publication leaves a row but must also leave the client responsible for retrying.
 	_ = st.Put(ctx, objPath, "audio/mpeg", mp3Bytes)
+	ps.blocked = true
+	rec = postJSON("/v1/uploads/"+createResp.UploadID+"/complete", ownerTok, nil)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("complete while broker unavailable: got %d", rec.Code)
+	}
+	resumed := baseReq()
+	resumed["startedAt"] = "2026-12-06T09:00:00Z"
+	resumed["clientChunkId"] = "device-restarted"
+	rec = postJSON("/v1/uploads", ownerTok, resumed)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("duplicate while broker unavailable: got %d, want 502 before local audio is removed", rec.Code)
+	}
+	ps.blocked = false
+	rec = postJSON("/v1/uploads", ownerTok, resumed)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("recovered duplicate: got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// r03: the original completion persists its acknowledgement across repeated requests.
 	rec = postJSON("/v1/uploads/"+createResp.UploadID+"/complete", ownerTok, nil)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("r03 status = %d body=%s", rec.Code, rec.Body.String())
@@ -552,12 +608,28 @@ func TestIntegration_UploadsV4AndLegacy_AndContractSchemas(t *testing.T) {
 	if probs := contractv4.Validate("rest/complete-upload.response.json", rec.Body.Bytes()); len(probs) > 0 {
 		t.Fatalf("r03 schema: %v", probs)
 	}
+	secondPath := "/v1/uploads/" + secondIntent.UploadID + "/complete"
+	if r := postJSON(secondPath, ownerTok, nil); r.Code != http.StatusCreated {
+		t.Fatalf("alternate complete: got %d body=%s", r.Code, r.Body.String())
+	}
+	initialNow := now
+	now = now.Add(16 * time.Minute)
+	if r := postJSON(secondPath, ownerTok, nil); r.Code != http.StatusCreated {
+		t.Fatalf("acknowledged alternate should replay after expiry: got %d body=%s", r.Code, r.Body.String())
+	}
+	now = initialNow
+
 	msgs, _ := ps.Pull(ctx, "voice", 5)
 	if len(msgs) != 1 {
 		t.Fatalf("expected 1 audio.uploaded event, got %d", len(msgs))
 	}
 	if probs := contractv4.Validate("events/audio.uploaded.json", msgs[0].Data); len(probs) > 0 {
 		t.Fatalf("audio.uploaded schema: %v", probs)
+	}
+	recovered, err := events.Decode[events.AudioUploaded](msgs[0].Data)
+	if err != nil || recovered.Object != objPath || recovered.ShopDate != "2026-12-05" ||
+		recovered.Codec != "audio/mpeg" || recovered.StartedAt.Format(time.RFC3339) != "2026-12-05T04:40:00Z" {
+		t.Fatalf("event should keep the original upload metadata: %+v, err=%v", recovered, err)
 	}
 
 	// r02: duplicate upload (same device + checksum) -> 200 duplicate.
@@ -673,7 +745,8 @@ func TestIntegration_GraphQLV4_RLSBarrier_AndDecisions(t *testing.T) {
 		`INSERT INTO sessions (id, shop_id, shop_date, device_id, started_at, languages, clean_transcript_path, status) VALUES
 		   ('ses-1','shop-demo01','2026-12-05','dev-01','2026-12-05T05:00:00Z',ARRAY['bn-IN'],'transcripts/clean/shop-demo01/2026-12-05/ch-1.json','DONE')`,
 		`INSERT INTO audio_chunks (id, shop_id, device_id, session_id, chunk_seq, started_at, shop_date, duration_sec, sample_rate, codec, checksum, size_bytes, storage_path, status) VALUES
-		   ('ch-1','shop-demo01','dev-01','ses-1',0,'2026-12-05T05:00:00Z','2026-12-05',30,16000,'audio/mpeg','` + sumA + `',1000,'audio/raw/shop-demo01/2026-12-05/ch-1.mp3','CLEANED')`,
+		   ('ch-1','shop-demo01','dev-01','ses-1',0,'2026-12-05T05:00:00Z','2026-12-05',30,16000,'audio/mpeg','` + sumA + `',1000,'audio/raw/shop-demo01/2026-12-05/ch-1.mp3','CLEANED'),
+		   ('ch-2','shop-demo01','dev-01',NULL,1,'2026-12-01T03:40:00Z','2026-12-01',30,16000,'audio/mpeg','` + strings.Repeat("b", 64) + `',1000,'audio/raw/shop-demo01/2026-12-01/ch-2.mp3','CLEANED')`,
 		`INSERT INTO customers (id, shop_id, name, alternative_names) VALUES
 		   ('cus-ramesh','shop-demo01','রমেশ',ARRAY[]::text[]),
 		   ('cus-shyam-b4','shop-demo01','শ্যাম',ARRAY['Building 4']),
@@ -730,6 +803,17 @@ func TestIntegration_GraphQLV4_RLSBarrier_AndDecisions(t *testing.T) {
 	}
 	h := svc.Routes()
 	tok, _ := auth.Sign(auth.Claims{Sub: "usr-1", Email: "o1@x.com", ShopID: "shop-demo01", Role: auth.RoleOwner})
+
+	report := gqlCall(t, h, tok, `query{report(shopId:"shop-demo01",period:WEEKLY,date:"2026-12-07"){payload}}`, nil)
+	if code := gqlErrCode(report); code != "" {
+		t.Fatalf("recording hours report: %v", report)
+	}
+	payload := report["data"].(map[string]any)["report"].(map[string]any)["payload"].(map[string]any)
+	got, marshalErr := json.Marshal(payload["recordingHours"])
+	want := `[{"count":1,"dayOfWeek":2,"hour":9},{"count":1,"dayOfWeek":6,"hour":10}]`
+	if marshalErr != nil || string(got) != want {
+		t.Fatalf("recording hours = %s (%v), want %s", got, marshalErr, want)
+	}
 
 	// g01 + g02: triggerProcessing -> RUNNING + publishes day.close; processingStatus returns it.
 	r01 := gqlCall(t, h, tok, `mutation($shopId:ID!,$date:Date!){triggerProcessing(shopId:$shopId,date:$date){id state stage totalChunks}}`, map[string]any{"shopId": "shop-demo01", "date": "2026-12-05"})

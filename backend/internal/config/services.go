@@ -174,7 +174,8 @@ func LoadService(s Service, lookup Lookup) (ServiceConfig, error) {
 		}
 	}
 
-	// Decisions API: transcript-service only (U9; Secret Manager gemini-decisions-api-key).
+	// Line classification settings belong to transcript-service. Its Mumbai provider uses
+	// Vertex AI credentials, so the legacy Decisions API key is optional.
 	if s == TranscriptService {
 		d := &Decisions{APIKey: lookup("DECISIONS_API_KEY"), Model: get("DECISIONS_MODEL", DefaultDecisionsModel),
 			Endpoint: strings.TrimRight(get("DECISIONS_ENDPOINT", ""), "/"), Threshold: DefaultDecisionsThreshold}
@@ -184,9 +185,6 @@ func LoadService(s Service, lookup Lookup) (ServiceConfig, error) {
 				return c, fmt.Errorf("config: DECISIONS_THRESHOLD must be 0.50–0.99, got %q", v)
 			}
 			d.Threshold = f
-		}
-		if deployed && d.APIKey == "" {
-			return c, fmt.Errorf("config: DECISIONS_API_KEY is required in %s", c.Env)
 		}
 		if deployed && d.Endpoint != "" {
 			return c, fmt.Errorf("config: DECISIONS_ENDPOINT is refused in %s", c.Env)

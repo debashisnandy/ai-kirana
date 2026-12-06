@@ -123,4 +123,9 @@ run "custom_domain_may_sign_in" {
     condition     = output.gke_domain_hosts.api == "api.galla-ai.in" && contains(module.identity_platform.authorized_domains, "app.34.120.1.2.sslip.io")
     error_message = "domain hosts exported; sslip.io hosts kept"
   }
+  assert {
+    condition     = local.gke_agent_api_url == "https://api.galla-ai.in"
+    error_message = "Agent Engine's GKE endpoint uses the production API custom domain"
+  }
+
 }

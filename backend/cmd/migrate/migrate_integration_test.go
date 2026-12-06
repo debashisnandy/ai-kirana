@@ -110,6 +110,48 @@ func TestIntegration_ImportStore_IdempotentAndNoRecords(t *testing.T) {
 	}
 }
 
+func TestIntegration_CloudSQLWorkloadsInheritOnlyTheirRoles(t *testing.T) {
+	pool := scratchPool(t)
+	ctx := context.Background()
+	random := make([]byte, 4)
+	if _, err := rand.Read(random); err != nil {
+		t.Fatal(err)
+	}
+	project := "migration-" + hex.EncodeToString(random)
+	workloads := map[string]string{
+		"galla-gw": "galla_gateway", "galla-record": "galla_record",
+		"galla-analysis": "galla_analysis", "galla-dlq": "galla_dlq",
+	}
+	for account := range workloads {
+		login := pgx.Identifier{account + "@" + project + ".iam"}.Sanitize()
+		if _, err := pool.Exec(ctx, "CREATE ROLE "+login); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if _, err := pool.Exec(ctx, "DROP ROLE "+login); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	for range 2 {
+		if err := grantCloudSQLRoles(ctx, pool, project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for account, expected := range workloads {
+		for _, role := range workloads {
+			login := account + "@" + project + ".iam"
+			var inherited bool
+			if err := pool.QueryRow(ctx, "SELECT pg_has_role($1::name, $2::name, 'USAGE')", login, role).Scan(&inherited); err != nil {
+				t.Fatal(err)
+			}
+			if inherited != (role == expected) {
+				t.Errorf("%s inherited %s = %t, wants %s only", login, role, inherited, expected)
+			}
+		}
+	}
+}
+
 func TestIntegration_DemoReset_OnlyTargetShop(t *testing.T) {
 	pool := scratchPool(t)
 	ctx := context.Background()

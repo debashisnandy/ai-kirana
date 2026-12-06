@@ -30,7 +30,9 @@ export const ChunkRow = memo(function ChunkRow({
         {formatDurationSec(chunk.durationSec)} · {formatBytes(chunk.size)}
       </span>
       <Sticker tone={TONES[chunk.status]}>
-        {t(`device.chunk.${chunk.status}`)}
+        {chunk.status === "uploading" && chunk.uploadStep
+          ? t(`upload.${chunk.uploadStep}`)
+          : t(`device.chunk.${chunk.status}`)}
       </Sticker>
     </div>
   );

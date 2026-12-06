@@ -1,3 +1,4 @@
+import { pipelineCopy } from "./pipeline-copy";
 /**
  * UI text (guide §6). Responsibility: t(key, vars) over the shipped
  * en-IN/bn-IN/hi-IN dictionaries and the persisted language choice.
@@ -184,7 +185,7 @@ const en: Dict = {
   "device.noChunks":
     "No chunks yet. Press Start Recording — a chunk appears on Stop or every 45s.",
   "device.audioNote":
-    "Audio uploads via REST POST /api/upload/chunk with SHA-256 checksum. Failed uploads stay marked failed — nothing is faked as stored.",
+    "A chunk shows as stored after the gateway verifies its checksum.",
   "device.notStored": "was NOT stored",
   "device.chunkNotStored": "Chunk #{seq} was NOT stored: {error}",
   "device.uploadFailed": "upload failed",
@@ -467,8 +468,7 @@ const bn: Dict = {
   "device.chunksEvery": "প্রতি {sec}সে-তে অংশ (৩০–৬০সে)",
   "device.chunks": "অংশ",
   "device.noChunks": "এখনো কোনো অংশ নেই। রেকর্ড শুরু করুন।",
-  "device.audioNote":
-    "অডিও REST POST /api/upload/chunk দিয়ে SHA-256 সহ আপলোড হয়। ব্যর্থ আপলোড ব্যর্থই থাকে।",
+  "device.audioNote": "গেটওয়ে চেকসাম যাচাই করার পরে রেকর্ডিং সংরক্ষিত দেখায়।",
   "device.notStored": "সংরক্ষিত হয়নি",
   "device.chunkNotStored": "অংশ #{seq} জমা হয়নি: {error}",
   "device.uploadFailed": "আপলোড ব্যর্থ",
@@ -750,7 +750,7 @@ const hi: Dict = {
   "device.noChunks":
     "No chunks yet. Press Start Recording — a chunk appears on Stop or every 45s.",
   "device.audioNote":
-    "Audio uploads via REST POST /api/upload/chunk with SHA-256 checksum. Failed uploads stay marked failed — nothing is faked as stored.",
+    "A chunk shows as stored after the gateway verifies its checksum.",
   "device.notStored": "was NOT stored",
   "device.chunkNotStored": "Chunk #{seq} was NOT stored: {error}",
   "device.uploadFailed": "upload failed",
@@ -889,11 +889,18 @@ const hi: Dict = {
   "device.resume": "फिर शुरू करें",
 };
 
-export const DICTS: Record<string, Dict> = {
+const baseDicts: Record<string, Dict> = {
   "en-IN": en,
   "bn-IN": bn,
   "hi-IN": hi,
 };
+
+export const DICTS: Record<string, Dict> = Object.fromEntries(
+  Object.entries(baseDicts).map(([lang, dict]) => [
+    lang,
+    { ...dict, ...pipelineCopy[lang] },
+  ]),
+);
 
 /**
  * Pure translate. Contract: shipped dict wins, then en, then the key

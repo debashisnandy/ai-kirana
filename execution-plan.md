@@ -69,8 +69,8 @@ is removed. The target layout is in the GKE track introduction (§6, after P10).
 | P18 voice-service + transcript-service (cleanup, line labelling) | ✅ Done — `internal/audio`, `internal/mask`, `internal/stt/timed.go`, `cmd/voice-service`, `cmd/transcript-service` (Vertex AI `gemini-3.5-flash-lite` in `asia-south1`, Decisions API dropped per operator decision); Go 1.22 race suite (28/28), `service-media` builds, and live 4-clip gate ×2 (0/36 false redactions) green | [p18-dev.md](p18-dev.md), [docs/accuracy.md](docs/accuracy.md) |
 | P19 analysis-service | ✅ Done — `internal/llm/day.go`, `internal/evidence` multi-chunk line qualification, `cmd/analysis-service` (`day.ready` → `analysis.ready`, read-only `galla_analysis`, `/internal/v1/chat`, `/internal/v1/report-text`); Go 1.22 race suite (29/29) + Postgres/Pub/Sub/GCS integration (`i11-chat`, `i12-report-text`, read-only & RLS checks) + distroless build + live 4/4 golden fixtures (v3 & v4) green | [p19-dev.md](p19-dev.md), [first-deploy.md](first-deploy.md) |
 | P20 api-gateway | ✅ Done — `cmd/api-gateway` (Cloud SQL auth/judge/agent/session liveness, `r01`–`r09` signed uploads + legacy `/api/upload/chunk`, v3+v4 GraphQL under `galla_gateway` RLS + explicit `shop_id`, 10-min `evidence.audioUrl`, internal proxies to record/analysis-service, GKE emulator refusal); Go 1.22 race suite (30/30) + Postgres/Pub/Sub/GCS integration + distroless build + independent QA/security verifier **PASS** | [p20-dev.md](p20-dev.md), [first-deploy.md](first-deploy.md) |
-| P21 Clients: dashboard, mobile, agent, scripts | ⏳ Not started | — |
-| P22 Release on GKE, demo data, judge test cases, Cloud Run retired | ⏳ Not started; needs U10, U11 | — |
+| P21 Clients: dashboard, mobile, agent, scripts | 🟡 Implemented and verified locally. Staging acceptance pending the first P22 rollout. | [p21-dev.md](p21-dev.md), [first-deploy.md](first-deploy.md) |
+| P22 Release on GKE, demo data, judge test cases, Cloud Run retired | 🟡 In progress. Staging is live on GKE: release `rel-9f83128f4fe0-dirty-20261206181639-ready` SUCCEEDED, `/health` is all ok, and `galla-cert` is Active. Staging acceptance (smoke v4, browser, accuracy), U10 promotion, U11 import and retirement are pending. | [p22-dev.md](p22-dev.md), [first-deploy.md](first-deploy.md) |
 | P12–P14 | ⏳ Now run on GKE after P22 (§6) | P12 waits for U7 and P22 |
 
 ### 1.3 Facts every phase must know (found 6 Dec)
@@ -1194,7 +1194,7 @@ becomes a `KUBERNETES_SERVICE_HOST` + `GALLA_ENV=prod` check).
 
 ### P21 — Clients: dashboard, mobile, agent and scripts
 
-**Status: ⏳ Not started.**
+**Status: 🟡 Implemented and verified locally. Staging acceptance is pending the first P22 rollout.**
 
 **Lanes B + C · Depends on:** P15 (contract), final check after P20 · **Blocks:** P22 · **Effort:** about 10 agent-hours · **Branch:** `p21-clients`
 
@@ -1207,7 +1207,7 @@ becomes a `KUBERNETES_SERVICE_HOST` + `GALLA_ENV=prod` check).
 - the heatmap.
 
 **Do (frontend, `frontend/`).**
-1. **Config.** `VITE_API_BASE_URL` points to `https://api.<IP>.sslip.io` (a build argument in Cloud Build). The Firebase settings are unchanged.
+1. **Config.** Cloud Build supplies `https://api.galla-ai.in` as the production `VITE_API_BASE_URL` and the staging `sslip.io` gateway on the staging browser host. Both builds use the existing Firebase settings.
 2. **`lib/api.ts` upload.** `uploadChunk` uses the 3-step signed flow (create → `PUT` → complete), keeps the checksum, and retries `PUT` and complete. The device simulator shows each step.
 3. **Processing** (`features/processing`). "Process now" shows the stages Uploaded → Transcribing → Cleaning → Analysing → Storing → Done, or "Failed — waiting for retry". It polls `processingStatus` every 3 s and stops at a terminal state.
 4. **Khata · Needs review** (`features/khata`):
@@ -1224,7 +1224,7 @@ becomes a `KUBERNETES_SERVICE_HOST` + `GALLA_ENV=prod` check).
 8. **i18n.** Every new string in all dashboard languages (en, hi, bn at minimum, plus the existing set). BEM SCSS and design tokens.
 
 **Do (mobile, `mobile/`).**
-1. `EXPO_PUBLIC_API_URL` points to the gateway host, in `app.config.ts` and the build profiles.
+1. `EXPO_PUBLIC_API_URL` points to `https://api.galla-ai.in` for the production profile. The Expo web build uses the staging gateway on the staging mobile host.
 2. **Recorder upload** (`src/lib/api.ts`, `features/recorder`): the signed 3-step flow. The offline queue rules are unchanged: delete the local copy only after the `complete` acknowledgement; storage-full alert; never overwrite unsent audio.
 3. **Processing status** shows the stages.
 4. **Review** (`features/review`): reason badges, the candidate picker with balances, ▶ play evidence audio (expo-audio) and approve all clear.
@@ -1248,21 +1248,31 @@ becomes a `KUBERNETES_SERVICE_HOST` + `GALLA_ENV=prod` check).
 **Done when.** All client suites are green: every existing dashboard and mobile test still passes, plus the new ones. The dashboard and Expo web pass a manual run on the
 local v4 stack, then against the P20 gateway in staging.
 
+The local checks and independent review passed. Cloud Deploy has no staging release yet.
+The clients display all seven contract stages. The P22 release adds server-side transitions for
+`TRANSCRIBING` and `STORING`. The staging browser pass is pending.
+
 **Hand-off.** `p21-dev.md`.
 
 ---
 
 ### P22 — Release on GKE, accuracy regression, demo data for judges, Cloud Run retired
 
-**Status: ⏳ Not started.**
+**Status: 🟡 In progress (7 Dec 2026).** Staging runs on GKE: `rel-9f83128f4fe0-dirty-20261206181639-ready` (Cloud Build `52ca8dcf`, 9 scanned digests) rolled out successfully to `galla-staging` (`r181639-ready-staging-0001`). Three blockers were fixed on the way:
+- `allow-dns` now allows NodeLocal DNSCache `169.254.20.10` and the metadata resolver; before, every pod lookup timed out.
+- The failed fixed-name `migrate` Job was cleared after saving its logs.
+- `skaffold.yaml` tolerates the gateway's first-rollout back-off until the schema Job finishes (600 s deadline).
 
-**Lane A · Depends on:** P16–P21 · **Blocks:** P12, P13, P14 · **Effort:** about 8 agent-hours (+ approvals) · **Branch:** `p22-gke-release`
+Next: staging smoke v4, the P21 browser and signed-upload pass, the 4-clip accuracy regression, then **U10** on this release. Keep release suffixes short: the generated rollout ID has a 63-character limit.
 
-**Goal.** Production runs on GKE behind the sslip.io hostnames, with the demo shop loaded from the real clips through the real pipeline. Cloud Run
-is gone.
+**Lane A · Depends on:** P16–P21 · **Blocks:** P12, P13, P14 · **Effort:** about 8 agent-hours (+ approvals) · **Branch:** `p21-clients`
+
+**Goal.** Production runs on GKE at `galla-ai.in`, `www.galla-ai.in`, `m.galla-ai.in` and
+`api.galla-ai.in`, with the sslip.io hosts available as fallbacks. The demo shop is loaded
+from the real clips through the pipeline and Cloud Run is retired.
 
 **Do.**
-1. **Cloud Build v4** (`deploy/cloudbuild.yaml`):
+1. **Cloud Build v4** (`deploy/cloudbuild-gke.yaml`):
    - **tests:** the backend race suite (`GOFLAGS=-p=1 GOGC=300`, as in P10 and P11), the integration suite with Postgres, the Pub/Sub emulator and fake GCS, the frontend, the agent, and `k8s-check`;
    - **images:** one image per service, tagged with the commit;
    - **scan:** Artifact Registry scanning, where a critical finding stops the build;
@@ -1285,8 +1295,9 @@ is gone.
 4. **Production.**
    - Promote in Cloud Deploy (**U10** approval).
    - Canary 25% → 50% → 100%, checking error rate and `/health` between steps; roll back on failure.
-   - The certificates become Active on `api.*` and `app.*`.
-5. **Clients.** The dashboard is served at `https://app.<IP>.sslip.io`. Agent Engine's `GALLA_API_URL` points to the gateway (P12 applies it).
+   - The certificates become Active on the custom domain and sslip.io hosts.
+5. **Clients.** The dashboard is served at `https://galla-ai.in` and Expo web at
+   `https://m.galla-ai.in`. Agent Engine's `GALLA_API_URL` points to `https://api.galla-ai.in` (P12 applies it).
 6. **Production accuracy.** Run the P11 procedure on the production gateway and add a v4 section to `docs/accuracy.md`. It covers labels per line, redactions and the run times of each stage.
 7. **Demo data** (below), then **check the expected state** with `scripts/demo-load.sh --check`.
 8. **Retire Cloud Run.** Do this only after the smoke and the demo-state check pass twice in a row on GKE:

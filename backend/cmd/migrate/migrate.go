@@ -41,6 +41,29 @@ type ImportCounts struct {
 	Devices     int
 }
 
+// Cloud SQL creates the IAM logins. Grant only the corresponding schema role after it exists.
+func grantCloudSQLRoles(ctx context.Context, pool db.Beginner, project string) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	roles := []struct{ role, account string }{
+		{"galla_gateway", "galla-gw"},
+		{"galla_analysis", "galla-analysis"},
+		{"galla_record", "galla-record"},
+		{"galla_dlq", "galla-dlq"},
+	}
+	for _, entry := range roles {
+		login := pgx.Identifier{entry.account + "@" + project + ".iam"}.Sanitize()
+		grant := "GRANT " + pgx.Identifier{entry.role}.Sanitize() + " TO " + login + " WITH INHERIT TRUE"
+		if _, err := tx.Exec(ctx, grant); err != nil {
+			return fmt.Errorf("migrate up: grant %s: %w", entry.role, err)
+		}
+	}
+	return tx.Commit(ctx)
+}
+
 // ResetCounts reports how many rows and storage objects a demo-reset removed.
 type ResetCounts struct {
 	DBRows  int64
@@ -225,6 +248,7 @@ func ImportStore(ctx context.Context, b db.Beginner, m *store.MemStore) (ImportC
 	if err != nil {
 		return ImportCounts{}, fmt.Errorf("migrate: begin users tx: %w", err)
 	}
+	defer tx.Rollback(ctx)
 	for _, u := range prep.Users {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO users (id, email, identity_subject, provider, display_name, pass_hash)
@@ -236,15 +260,11 @@ func ImportStore(ctx context.Context, b db.Beginner, m *store.MemStore) (ImportC
 				display_name = EXCLUDED.display_name,
 				pass_hash = EXCLUDED.pass_hash`,
 			u.ID, u.Email, u.IdentitySubject, u.Provider, u.DisplayName, u.PassHash); err != nil {
-			_ = tx.Rollback(ctx)
 			return ImportCounts{}, fmt.Errorf("migrate: upsert user %s: %w", u.ID, err)
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return ImportCounts{}, fmt.Errorf("migrate: commit users: %w", err)
-	}
 
-	// Group members and devices by shop so each shop writes inside db.WithShop (forced RLS).
+	// Use a savepoint per shop for its RLS scope, within the same import transaction.
 	membersByShop := map[string][]preparedMember{}
 	for _, mem := range prep.Members {
 		membersByShop[mem.ShopID] = append(membersByShop[mem.ShopID], mem)
@@ -268,7 +288,7 @@ func ImportStore(ctx context.Context, b db.Beginner, m *store.MemStore) (ImportC
 		if created.IsZero() {
 			created = time.Now().UTC()
 		}
-		err := db.WithShop(ctx, b, s.ID, func(tx pgx.Tx) error {
+		err := db.WithShop(ctx, tx, s.ID, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO shops (id, name, owner_name, preferred_language, timezone, created_at)
 				VALUES ($1, $2, $3, $4, $5, $6)
@@ -307,6 +327,9 @@ func ImportStore(ctx context.Context, b db.Beginner, m *store.MemStore) (ImportC
 		}
 	}
 
+	if err := tx.Commit(ctx); err != nil {
+		return ImportCounts{}, fmt.Errorf("migrate: commit import: %w", err)
+	}
 	return counts, nil
 }
 

@@ -3,10 +3,15 @@ import { describe, expect, it } from "vitest";
 import { OPS } from "@/lib/api";
 import { MOCK_REPORTS } from "@/lib/mock";
 import { todayISO } from "@/lib/types";
-import { mockGql } from "@/testing/mock-gql";
+import { mockGql as mockQueries } from "@/testing/mock-gql";
 import { renderPage, TEST_SHOP } from "@/testing/render-page";
 import { Reload, reload } from "@/testing/reload";
 import { ReportsRoute } from "./reports";
+
+const mockGql = (replies: Record<string, unknown>) => {
+  replies.heatmap ??= [];
+  return mockQueries(replies);
+};
 
 const never = () => new Promise(() => {});
 const report = (score: number, more: object = {}) => [
@@ -57,7 +62,9 @@ describe("ReportsRoute", () => {
     await score(40);
     fireEvent.click(tab("Weekly"));
     await score(41);
-    expect(calls.map((c) => c.variables)).toEqual([
+    expect(
+      calls.filter((c) => c.field === "report").map((c) => c.variables),
+    ).toEqual([
       { shopId: "shop-9", period: "DAILY", date: todayISO(TEST_SHOP.timezone) },
       {
         shopId: "shop-9",
@@ -102,6 +109,35 @@ describe("ReportsRoute", () => {
     mockGql({ report: report(43)[0] });
     renderPage(<ReportsRoute />);
     await score(43);
+  });
+
+  it("counts recordings without demand in the busy-hours grid", async () => {
+    mockGql({
+      report: report(43, {
+        payload: {
+          recordingHours: [
+            { dayOfWeek: 1, hour: 9, count: 1 },
+            { dayOfWeek: 2, hour: 18, count: 1 },
+            { dayOfWeek: 4, hour: 10, count: 1 },
+            { dayOfWeek: 6, hour: 19, count: 1 },
+          ],
+        },
+      }),
+      heatmap: [
+        { dayOfWeek: 2, hour: 18, item: "Pepsodent", requests: 1, refused: 1 },
+      ],
+    });
+    renderPage(<ReportsRoute />);
+    fireEvent.click(tab("Weekly"));
+    const grid = await screen.findByRole("table", { name: "Busy hours" });
+    expect(
+      within(grid)
+        .getAllByRole("cell")
+        .filter((cell) => cell.textContent === "1"),
+    ).toHaveLength(4);
+    expect(
+      await screen.findByText(/top unmet demand.*Pepsodent/i),
+    ).toBeTruthy();
   });
 
   it("fills fields the server left out with nothing, not demo figures", async () => {

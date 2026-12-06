@@ -25,3 +25,9 @@ jest.mock("expo-secure-store", () => {
     deleteItemAsync: async (k) => store.delete(k),
   };
 });
+
+// The evidence component starts a player only when a test supplies audio.
+jest.mock("expo-audio", () => ({
+  useAudioPlayer: jest.fn(),
+  useAudioPlayerStatus: jest.fn(),
+}));

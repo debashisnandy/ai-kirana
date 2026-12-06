@@ -15,6 +15,17 @@ resource "google_storage_bucket" "data" {
   # Destroying the bucket deletes shop data: only when explicitly allowed (cloud-down keeps it).
   force_destroy = var.force_destroy
 
+  # The XML API checks the browser origin and the headers bound to the signed PUT.
+  dynamic "cors" {
+    for_each = length(var.audio_web_origins) == 0 ? [] : [var.audio_web_origins]
+    content {
+      origin          = cors.value
+      method          = ["GET", "PUT"]
+      response_header = ["Content-Type", "Range", "x-goog-content-length-range"]
+      max_age_seconds = 900
+    }
+  }
+
   lifecycle_rule {
     condition {
       age            = var.audio_retention_days

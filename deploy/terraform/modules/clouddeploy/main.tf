@@ -36,6 +36,13 @@ resource "google_storage_bucket_iam_member" "artifacts" {
   member = "serviceAccount:${each.value}"
 }
 
+# gcloud deploy releases create reads the destination bucket metadata before uploading source.
+resource "google_storage_bucket_iam_member" "build_bucket_viewer" {
+  bucket = google_storage_bucket.artifacts.name
+  role   = "roles/storage.bucketViewer"
+  member = "serviceAccount:${var.build_service_account}"
+}
+
 resource "google_clouddeploy_target" "this" {
   for_each = {
     staging = { approval = false, description = "Galla staging (namespace galla-staging)" }

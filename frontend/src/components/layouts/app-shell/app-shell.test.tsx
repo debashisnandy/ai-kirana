@@ -36,10 +36,9 @@ describe("AppShell", () => {
     expect(stamp?.textContent).toMatch(/[A-Z][a-z]+day/);
   });
 
-  it("hides the decorative Bangla from screen readers", () => {
+  it("omits the hard-coded Bangla header ornament", () => {
     shell();
-    const deco = screen.getByText("হালখাতা");
-    expect(deco.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.queryByText("হালখাতা")).toBeNull();
   });
 
   it("links every page in folder tabs and marks the current one", async () => {
@@ -50,6 +49,7 @@ describe("AppShell", () => {
       "#/",
       "#/device",
       "#/khata",
+      "#/customers",
       "#/demand",
       "#/feedback",
       "#/reports",
@@ -93,6 +93,7 @@ describe("AppShell", () => {
     expect(dialog?.hasAttribute("open")).toBe(true);
     const links = within(dialog as HTMLElement).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "#/customers",
       "#/feedback",
       "#/reports",
       "#/chat",

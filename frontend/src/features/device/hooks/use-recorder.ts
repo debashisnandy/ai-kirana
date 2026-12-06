@@ -51,7 +51,11 @@ export function useRecorder() {
       blob,
     };
     setChunks((prev) => [item, ...prev]);
-    const res = await uploadChunk(blob, item, token);
+    const res = await uploadChunk(blob, item, token, (uploadStep) => {
+      setChunks((prev) =>
+        prev.map((c) => (c.id === item.id ? { ...c, uploadStep } : c)),
+      );
+    });
     if (!res.ok) {
       const message = t("device.chunkNotStored", {
         seq: item.seq,

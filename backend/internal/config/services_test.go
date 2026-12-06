@@ -17,9 +17,6 @@ func prodEnv(s Service) map[string]string {
 	if needsInternal[s] {
 		m["INTERNAL_TOKEN"] = token32
 	}
-	if s == TranscriptService {
-		m["DECISIONS_API_KEY"] = "test-key-not-real"
-	}
 	if s == APIGateway {
 		m["SIGNER_SERVICE_ACCOUNT"] = "galla-gw@build-with-gemini-516904.iam.gserviceaccount.com"
 	}
@@ -77,7 +74,6 @@ func TestLoadService_RefusesWhatAServiceMustNotHave(t *testing.T) {
 		{"fake gemini in prod", VoiceService, map[string]string{"GEMINI_ENDPOINT": "http://fake"}, "GEMINI_ENDPOINT"},
 		{"gemini outside Mumbai", AnalysisService, map[string]string{"GEMINI_LOCATION": "us-central1"}, "GEMINI_LOCATION"},
 		{"fake decisions in prod", TranscriptService, map[string]string{"DECISIONS_ENDPOINT": "http://fake"}, "DECISIONS_ENDPOINT"},
-		{"no decisions key in prod", TranscriptService, map[string]string{"DECISIONS_API_KEY": ""}, "DECISIONS_API_KEY"},
 		{"threshold too low", TranscriptService, map[string]string{"DECISIONS_THRESHOLD": "0.3"}, "DECISIONS_THRESHOLD"},
 		{"short internal token", RecordService, map[string]string{"INTERNAL_TOKEN": "short"}, "INTERNAL_TOKEN"},
 		{"no internal token in prod", APIGateway, map[string]string{"INTERNAL_TOKEN": ""}, "INTERNAL_TOKEN"},
