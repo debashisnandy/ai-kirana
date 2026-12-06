@@ -142,7 +142,6 @@ module "web" {
   port                  = 5173
   service_account_email = module.iam.emails["web"]
   max_instances         = 2
-  memory                = "256Mi"
   labels                = local.labels
 }
 
