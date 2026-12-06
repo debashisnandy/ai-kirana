@@ -32,9 +32,13 @@ export interface LoginResult {
 
 /** A recorded chunk file ready for upload. Exactly one of uri/bytes. */
 export interface ChunkFile {
-  /** Device file URI (React Native FormData file part). */
+  /**
+   * Device file URI (legacy React Native FormData file part). Expo's
+   * fetch (the global fetch since SDK 52) rejects URI parts, so the app
+   * uploads bytes on every platform.
+   */
   uri?: string;
-  /** Raw bytes (tests / web build). */
+  /** Raw bytes of the chunk. */
   bytes?: Uint8Array;
   /** File name, e.g. chunk-3.webm. */
   name: string;
@@ -134,6 +138,13 @@ export interface ApiClientDeps {
   fetchFn?: FetchFn;
   /** Fired after the token is cleared on UNAUTHENTICATED (go to Login). */
   onUnauthenticated?: () => void;
+  /**
+   * How chunk bytes go into the multipart body. "blob" (default) for
+   * browsers and tests. "bytes" for iOS/Android: React Native's Blob
+   * cannot be built from bytes, and expo/fetch reads any part that has
+   * a bytes() method.
+   */
+  binaryPart?: "blob" | "bytes";
 }
 
 /**
@@ -228,8 +239,16 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     async uploadChunk(file: ChunkFile, meta: ChunkMeta): Promise<UploadResult> {
       const token = await deps.tokenStore.getToken().catch(() => null);
       const fd = new FormData();
-      if (file.bytes) {
-        // Blob part (tests/web). Uint8Array view → BlobPart via copy.
+      if (file.bytes && deps.binaryPart === "bytes") {
+        // Native: expo/fetch encodes parts that expose bytes().
+        const bytes = file.bytes;
+        fd.append("file", {
+          name: file.name,
+          type: meta.codec,
+          bytes: async () => bytes,
+        } as unknown as Blob);
+      } else if (file.bytes) {
+        // Blob part (web/tests). Uint8Array view → BlobPart via copy.
         const blob = new Blob([new Uint8Array(file.bytes)], {
           type: meta.codec,
         });
@@ -260,10 +279,11 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
           },
           body: fd,
         });
-      } catch {
+      } catch (err) {
+        const cause = err instanceof Error ? ` (${err.message})` : "";
         return {
           ok: false,
-          error: `Cannot reach server at ${base} — chunk was NOT stored`,
+          error: `Cannot reach server at ${base}${cause} — chunk was NOT stored`,
           code: "NETWORK",
         };
       }

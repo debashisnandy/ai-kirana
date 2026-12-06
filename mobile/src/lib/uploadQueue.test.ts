@@ -179,9 +179,7 @@ describe("acknowledgement rules", () => {
     const asRecord = s.queue as unknown as Record<string, unknown>;
     expect(asRecord["discard"]).toBeUndefined();
     expect(
-      (UploadQueue.prototype as unknown as Record<string, unknown>)[
-        "discard"
-      ],
+      (UploadQueue.prototype as unknown as Record<string, unknown>)["discard"],
     ).toBeUndefined();
     expect(s.queue.snapshot()).toHaveLength(1);
     expect(s.files.files.has(entry.fileUri)).toBe(true);
@@ -320,4 +318,111 @@ describe("failure outcomes", () => {
     await s.queue.drain();
     expect(s.queue.snapshot()).toHaveLength(0);
   });
+});
+
+// Protects: the production retry path — drain() returns right after a
+// retryable failure, the next attempt is scheduled at the backoff delay
+// and runs by itself (no foreground/login/new-chunk trigger needed).
+describe("scheduled retries (scheduleRetry)", () => {
+  function scheduled() {
+    const s = setup();
+    const timers: { run: () => void; ms: number }[] = [];
+    const uploaded: string[] = [];
+    const queue = new UploadQueue({
+      api: s.api,
+      storage: s.storage,
+      files: s.files,
+      clock: s.clock,
+      random: () => 0,
+      scheduleRetry: (run, ms) => timers.push({ run, ms }),
+      onUploaded: (e) => uploaded.push(`${e.id}:${e.state}`),
+    });
+    return { ...s, queue, timers, uploaded };
+  }
+
+  it("returns without sleeping and retries automatically at backoff", async () => {
+    const s = scheduled();
+    s.api.scriptUploads(
+      { ok: false, code: "NETWORK", error: "down" },
+      { ok: true, status: 201, duplicate: false },
+    );
+    const entry = await enqueue(s.queue, s.files, 0);
+    await s.queue.drain();
+    expect(s.clock.sleeps).toEqual([]);
+    expect(s.timers.map((t) => t.ms)).toEqual([1000]);
+    expect(s.queue.snapshot()[0]?.state).toBe("queued");
+    expect(s.files.files.has(entry.fileUri)).toBe(true);
+    s.timers[0]!.run();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    await s.queue.drain();
+    expect(s.api.uploadCalls).toHaveLength(2);
+    expect(s.queue.snapshot()).toHaveLength(0);
+    expect(s.uploaded).toEqual(["c-0:uploaded"]);
+  });
+
+  it("keeps at most one retry timer pending", async () => {
+    const s = scheduled();
+    s.api.scriptUploads({ ok: false, code: "NETWORK", error: "down" });
+    await enqueue(s.queue, s.files, 0);
+    await s.queue.drain();
+    await s.queue.drain();
+    expect(s.timers).toHaveLength(1);
+  });
+});
+
+// Protects (web build): queued web chunks live in IndexedDB, so the
+// upload must carry the file's bytes, not its galla-chunk:// URI.
+describe("uploadAsBytes", () => {
+  function bytesQueue() {
+    const s = setup();
+    const queue = new UploadQueue({
+      api: s.api,
+      storage: s.storage,
+      files: s.files,
+      clock: s.clock,
+      random: () => 0,
+      uploadAsBytes: true,
+    });
+    return { ...s, queue };
+  }
+
+  it("sends the exact queued bytes and no URI", async () => {
+    const s = bytesQueue();
+    await enqueue(s.queue, s.files, 3);
+    await s.queue.drain();
+    const [call] = s.api.uploadCalls;
+    expect(call?.file.uri).toBeUndefined();
+    expect(new TextDecoder().decode(call?.file.bytes)).toBe("chunk-3");
+    expect(call?.file.name).toBe("chunk-3.webm");
+  });
+
+  it("an unreadable file is marked failed, kept, and never uploaded", async () => {
+    const s = bytesQueue();
+    const entry = await enqueue(s.queue, s.files, 0);
+    s.files.files.delete(entry.fileUri);
+    await s.queue.drain();
+    expect(s.api.uploadCalls).toHaveLength(0);
+    const [kept] = s.queue.snapshot();
+    expect(kept?.state).toBe("failed");
+    expect(kept?.lastError).toMatch(/NOT stored/);
+  });
+});
+
+// Protects: oldest-first is by recording time, so yesterday's seq 4 is
+// uploaded before today's seq 0 (seq restarts every shop-local day).
+it("uploads yesterday's chunk before today's lower seq", async () => {
+  const s = setup();
+  const day = (seq: number, startedAt: string) =>
+    s.queue.enqueue({
+      tempUri: s.files.seedTemp(`t-${startedAt}`, new Uint8Array([seq])),
+      fileName: `chunk-${startedAt}.webm`,
+      meta: { ...meta(seq), startedAt, clientChunkId: `c-${startedAt}` },
+    });
+  await day(0, "2026-12-05T09:00:00+05:30");
+  await day(4, "2026-12-04T21:00:00+05:30");
+  await s.queue.drain();
+  expect(s.api.uploadCalls.map((c) => c.meta.startedAt)).toEqual([
+    "2026-12-04T21:00:00+05:30",
+    "2026-12-05T09:00:00+05:30",
+  ]);
 });

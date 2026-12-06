@@ -5,6 +5,8 @@
 import { chunkFileName, RECORDER_OPTIONS } from "../../lib/recorder";
 import {
   ExpoAudioRecorder,
+  expoRecordingOptions,
+  type NativeAudioModule,
   type NativeRecorderLike,
 } from "./expoAudioRecorder";
 
@@ -42,15 +44,47 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 }
 
+/**
+ * expo-audio's JS shim on AudioRecorder.prototype.prepareToRecordAsync
+ * (build/ExpoAudio.js): options given there go through
+ * createRecordingOptions, which keeps the common keys plus only the
+ * nested options[platform] keys; no options = the constructor's.
+ */
+function expoPrepareShim(
+  o: Record<string, unknown>,
+  platform: "android" | "ios",
+): Record<string, unknown> {
+  return {
+    extension: o.extension,
+    sampleRate: o.sampleRate,
+    numberOfChannels: o.numberOfChannels,
+    bitRate: o.bitRate,
+    isMeteringEnabled: o.isMeteringEnabled ?? false,
+    directory: o.directory,
+    fileName: o.fileName,
+    ...(o[platform] as Record<string, unknown> | undefined),
+  };
+}
+
 /** One fake native recording session. */
 class FakeNative implements NativeRecorderLike {
   uri: string | null = null;
-  preparedWith: Record<string, unknown> | null = null;
+  /** Options the native recorder really prepares with (after the shim). */
+  effective: Record<string, unknown> | null = null;
   recordCalls = 0;
   pauseCalls = 0;
-  constructor(private readonly ext: string, private readonly n: number) {}
-  async prepareToRecordAsync(o: Record<string, unknown>): Promise<void> {
-    this.preparedWith = o;
+  released = 0;
+  constructor(
+    private readonly ext: string,
+    private readonly n: number,
+    private readonly ctorOpts: Record<string, unknown>,
+    private readonly platform: "android" | "ios",
+  ) {}
+  async prepareToRecordAsync(o?: Record<string, unknown>): Promise<void> {
+    this.effective = o ? expoPrepareShim(o, this.platform) : this.ctorOpts;
+  }
+  release(): void {
+    this.released++;
   }
   record(): void {
     this.recordCalls++;
@@ -67,7 +101,12 @@ function harness(platform: "android" | "ios", chunkSeconds = 30) {
   const time = new FakeTime();
   const createdOpts: unknown[] = [];
   const natives: FakeNative[] = [];
-  const chunks: { uri: string; fileName: string; durationSec: number; codec: string }[] = [];
+  const chunks: {
+    uri: string;
+    fileName: string;
+    durationSec: number;
+    codec: string;
+  }[] = [];
   const modes: Record<string, unknown>[] = [];
   let keepAwake = 0;
   let keepReleased = 0;
@@ -81,18 +120,27 @@ function harness(platform: "android" | "ios", chunkSeconds = 30) {
     onChunk: (c) => {
       chunks.push(c);
     },
-    loadModule: () => ({
-      createRecorder: (opts) => {
-        createdOpts.push(opts);
-        const n = new FakeNative(opts.extension, natives.length);
-        natives.push(n);
-        return n;
-      },
+    // Same shape as the installed expo-audio 58 index exports: the
+    // recorder class lives on AudioModule, the helpers are top-level.
+    loadModule: (): NativeAudioModule => ({
       AudioModule: {
-        requestRecordingPermissionsAsync: async () => ({ granted }),
-        setAudioModeAsync: async (m) => {
-          modes.push(m);
-        },
+        AudioRecorder: class {
+          constructor(opts: Record<string, unknown>) {
+            createdOpts.push(opts);
+            const n = new FakeNative(
+              String(opts.extension),
+              natives.length,
+              opts,
+              platform,
+            );
+            natives.push(n);
+            return n;
+          }
+        } as unknown as new (o: Record<string, unknown>) => NativeRecorderLike,
+      },
+      requestRecordingPermissionsAsync: async () => ({ granted }),
+      setAudioModeAsync: async (m) => {
+        modes.push(m);
       },
     }),
     loadKeepAwake: () => ({
@@ -164,11 +212,17 @@ describe("ExpoAudioRecorder", () => {
     async (platform) => {
       const h = harness(platform);
       await h.rec.start();
-      expect(h.createdOpts[0]).toEqual(RECORDER_OPTIONS[platform]);
-      expect(h.natives[0]!.preparedWith).toMatchObject({
-        extension: RECORDER_OPTIONS[platform].extension,
+      expect(h.createdOpts[0]).toEqual(expoRecordingOptions(platform));
+      // What native really prepares with must still carry the container
+      // and encoder. Pre-fix the flat options were handed to
+      // prepareToRecordAsync, whose shim dropped them: Android recorded
+      // 3GP/AMR and iOS lost its LPCM/WAV settings.
+      expect(h.natives[0]!.effective).toEqual(expoRecordingOptions(platform));
+      expect(h.natives[0]!.effective).toMatchObject({
+        extension: `.${RECORDER_OPTIONS[platform].extension}`,
         sampleRate: RECORDER_OPTIONS[platform].sampleRate,
-        codec: RECORDER_OPTIONS[platform].codec,
+        numberOfChannels: 1,
+        outputFormat: RECORDER_OPTIONS[platform].outputFormat,
       });
       h.time.advance(30_000);
       await flush();
@@ -176,7 +230,65 @@ describe("ExpoAudioRecorder", () => {
       expect(h.chunks[0]!.fileName).not.toContain("m4a");
       expect(h.modes[0]).toMatchObject({ allowsRecording: true });
       await h.rec.stop();
-      expect(h.chunks[h.chunks.length - 1]!.fileName).toBe(chunkFileName(1, platform));
+      expect(h.chunks[h.chunks.length - 1]!.fileName).toBe(
+        chunkFileName(1, platform),
+      );
     },
   );
+
+  // Protects: the options match what expo-audio's native side parses.
+  // iOS AVFormatIDKey comes from a 4-char code and the file extension
+  // must include the dot; Android needs webm + opus (patched encoder).
+  it("builds expo-audio native options: iOS lpcm .wav, Android webm/opus", () => {
+    expect(expoRecordingOptions("ios")).toMatchObject({
+      extension: ".wav",
+      outputFormat: "lpcm",
+      sampleRate: 16000,
+      numberOfChannels: 1,
+      audioQuality: 127,
+      linearPCMBitDepth: 16,
+      linearPCMIsFloat: false,
+      linearPCMIsBigEndian: false,
+    });
+    expect(String(expoRecordingOptions("ios").outputFormat)).toHaveLength(4);
+    expect(expoRecordingOptions("android")).toMatchObject({
+      extension: ".webm",
+      outputFormat: "webm",
+      audioEncoder: "opus",
+      sampleRate: 48000,
+      numberOfChannels: 1,
+    });
+    for (const p of ["ios", "android"] as const)
+      expect(JSON.stringify(expoRecordingOptions(p))).not.toMatch(
+        /m4a|aac|mpeg4/,
+      );
+  });
+
+  // Protects: a missing recorder class is a clear rejection, never a crash.
+  it("rejects clearly when expo-audio has no AudioModule.AudioRecorder", async () => {
+    const rec = new ExpoAudioRecorder({
+      platform: "ios",
+      chunkSeconds: 30,
+      loadModule: () => ({
+        requestRecordingPermissionsAsync: async () => ({ granted: true }),
+        setAudioModeAsync: async () => undefined,
+      }),
+      loadKeepAwake: () => ({}),
+    });
+    await expect(rec.start()).rejects.toThrow(
+      /AudioModule.AudioRecorder unavailable/,
+    );
+    expect(rec.state).toBe("idle");
+  });
+
+  // Protects: every finished native recorder is released (no leak per chunk).
+  it("releases each native recorder after its chunk is finished", async () => {
+    const h = harness("android", 30);
+    await h.rec.start();
+    h.time.advance(30_000);
+    await flush();
+    await h.rec.stop();
+    expect(h.natives).toHaveLength(2);
+    expect(h.natives.map((n) => n.released)).toEqual([1, 1]);
+  });
 });

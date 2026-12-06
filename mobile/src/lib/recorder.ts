@@ -44,9 +44,18 @@ export type RecorderPlatform = "android" | "ios" | "web";
 
 /** Recording options for one platform (guide §7.2). */
 export interface RecorderOptions {
-  /** expo-audio outputFormat value (web: MediaRecorder mime). */
+  /**
+   * expo-audio outputFormat value: Android `AndroidOutputFormat`
+   * ("webm"); iOS a 4-char Core Audio format code ("lpcm" = Linear
+   * PCM, written as WAV because the file extension is .wav). Web
+   * ignores it (MediaRecorder picks the mime).
+   */
   outputFormat: string;
-  /** expo-audio audioEncoder value. */
+  /**
+   * expo-audio audioEncoder value. Android "opus" needs the
+   * patches/expo-audio+*.patch encoder (stock expo-audio has no Opus,
+   * and WebM accepts only Opus/Vorbis). iOS/web: informational only.
+   */
   audioEncoder: string;
   sampleRate: number;
   channels: 1;
@@ -71,7 +80,7 @@ export const RECORDER_OPTIONS: Record<RecorderPlatform, RecorderOptions> = {
     extension: "webm",
   },
   ios: {
-    outputFormat: "wav",
+    outputFormat: "lpcm",
     audioEncoder: "pcm",
     sampleRate: 16000,
     channels: 1,
@@ -110,6 +119,24 @@ export function chunkFileName(
   return `chunk-${chunkSeq}.${recorderOptionsFor(platform).extension}`;
 }
 
+/**
+ * File name a chunk is stored under in the upload queue, e.g.
+ * chunk-3-6f1c…e2.webm. Inputs: seq, platform, the chunk's unique
+ * clientChunkId. Pure. The id makes the name unique across days and
+ * devices: seq restarts at 0 every shop-local day, so a seq-only name
+ * would let today's chunk-0 overwrite yesterday's unacknowledged
+ * chunk-0 (P1 audio loss). Characters outside [A-Za-z0-9-] are dropped
+ * so the name is always a safe single path segment.
+ */
+export function queueFileName(
+  chunkSeq: number,
+  platform: RecorderPlatform,
+  clientChunkId: string,
+): string {
+  const id = clientChunkId.replace(/[^A-Za-z0-9-]/g, "");
+  return `chunk-${chunkSeq}-${id}.${recorderOptionsFor(platform).extension}`;
+}
+
 /** One finished chunk handed to the upload path (W3). */
 export interface FinishedChunk {
   /** Temp file URI (native file:// or web blob: URL). */
@@ -146,4 +173,10 @@ export interface AudioRecorder {
   finishChunk?(): Promise<FinishedChunk | null>;
   /** Register (or clear with null) the finished-chunk sink. Side effect: replaces any previous handler. */
   setChunkHandler?(handler: ChunkHandler | null): void;
+  /**
+   * Register (or clear) the sink for errors that happen outside a call
+   * (chunk rotation, MediaRecorder errors). After such an error the
+   * recorder has stopped; `state` tells the caller where it ended.
+   */
+  setErrorHandler?(handler: ((error: Error) => void) | null): void;
 }

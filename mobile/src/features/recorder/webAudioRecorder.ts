@@ -99,6 +99,7 @@ export class WebAudioRecorder implements AudioRecorder {
   private accumulatedMs = 0;
   private segmentStartMs = 0;
   private chunkIndex = 0;
+  private errorHandler: ((error: Error) => void) | null = null;
 
   /** Create with injected seams. Side effects: none until start(). */
   constructor(private readonly deps: WebAudioRecorderDeps) {
@@ -125,6 +126,35 @@ export class WebAudioRecorder implements AudioRecorder {
     this.handler = handler;
   }
 
+  /** Register (or clear) the async-error sink. Side effects: replaces the previous one. */
+  setErrorHandler(handler: ((error: Error) => void) | null): void {
+    this.errorHandler = handler;
+  }
+
+  /**
+   * A failure outside a caller's await (rotation, MediaRecorder error):
+   * stop honestly — timer off, recorder and mic tracks stopped, state
+   * stopped — then report. Chunks already handed over stay queued.
+   */
+  private failAsync(err: Error): void {
+    this.cancelTimer();
+    const rec = this.recorder;
+    this.recorder = null;
+    if (rec) {
+      rec.onstop = null;
+      try {
+        if (rec.state !== "inactive") rec.stop();
+      } catch {
+        // Already failing; the error below is what the user sees.
+      }
+    }
+    this.stopTracks();
+    if (this._state === "recording" || this._state === "paused")
+      this._state = transition(this._state, "stop");
+    this.deps.onError?.(err);
+    this.errorHandler?.(err);
+  }
+
   private now(): number {
     return (this.deps.now ?? Date.now)();
   }
@@ -149,7 +179,7 @@ export class WebAudioRecorder implements AudioRecorder {
     this.timer = setFn(
       () => {
         void this.rotate().catch((e: unknown) => {
-          this.deps.onError?.(webRecorderError("chunk rotation failed", e));
+          this.failAsync(webRecorderError("chunk rotation failed", e));
         });
       },
       Math.max(0, remaining),
@@ -180,7 +210,7 @@ export class WebAudioRecorder implements AudioRecorder {
       w?.();
     };
     rec.onerror = (e) => {
-      this.deps.onError?.(webRecorderError("MediaRecorder error", e));
+      this.failAsync(webRecorderError("MediaRecorder error", e));
     };
     this.recorder = rec;
     const t = this.now();

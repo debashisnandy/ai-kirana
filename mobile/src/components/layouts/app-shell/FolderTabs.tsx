@@ -41,7 +41,7 @@ export function FolderTabs({
           <Pressable
             key={item.id}
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            aria-selected={active}
             onPress={() => onNavigate(item.id)}
             style={{
               minHeight: tap.sm,

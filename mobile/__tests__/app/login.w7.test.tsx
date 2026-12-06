@@ -10,21 +10,21 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import React from "react";
-import Login from "./login";
-import { SessionProvider } from "../src/features/auth/session";
-import { api } from "../src/lib/client";
-import { LanguageProvider } from "../src/lib/i18n";
+import Login from "../../app/login";
+import { SessionProvider } from "../../src/features/auth/session";
+import { api } from "../../src/lib/client";
+import { LanguageProvider } from "../../src/lib/i18n";
 import {
   asyncStorage,
   createShopStore,
   MemoryStorage,
-} from "../src/lib/storage";
+} from "../../src/lib/storage";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 
-jest.mock("../src/lib/client", () => ({
+jest.mock("../../src/lib/client", () => ({
   api: {
     healthz: jest.fn(async () => ({
       status: "ok",

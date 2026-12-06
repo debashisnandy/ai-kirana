@@ -1,0 +1,52 @@
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioRecords.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioRecords.kt
+index b6b3b73..2d4d21b 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioRecords.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioRecords.kt
+@@ -96,7 +96,8 @@ enum class AndroidAudioEncoder(val value: String) : Enumerable {
+   AMR_WB("amr_wb"),
+   AAC("aac"),
+   HE_AAC("he_aac"),
+-  AAC_ELD("aac_eld");
++  AAC_ELD("aac_eld"),
++  OPUS("opus");
+ 
+   fun toMediaEncoding() = when (this) {
+     DEFAULT -> MediaRecorder.AudioEncoder.DEFAULT
+@@ -105,6 +106,11 @@ enum class AndroidAudioEncoder(val value: String) : Enumerable {
+     AAC -> MediaRecorder.AudioEncoder.AAC
+     HE_AAC -> MediaRecorder.AudioEncoder.HE_AAC
+     AAC_ELD -> MediaRecorder.AudioEncoder.AAC_ELD
++    OPUS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++      MediaRecorder.AudioEncoder.OPUS
++    } else {
++      throw IllegalStateException("Opus recording requires Android 10 (API 29) or newer")
++    }
+   }
+ }
+ 
+diff --git a/node_modules/expo-audio/build/Audio.types.d.ts b/node_modules/expo-audio/build/Audio.types.d.ts
+index 332b0c2..5f234a3 100644
+--- a/node_modules/expo-audio/build/Audio.types.d.ts
++++ b/node_modules/expo-audio/build/Audio.types.d.ts
+@@ -330,7 +330,7 @@ export type AndroidOutputFormat = 'default' | '3gp' | 'mpeg4' | 'amrnb' | 'amrwb
+  *
+  * @platform android
+  */
+-export type AndroidAudioEncoder = 'default' | 'amr_nb' | 'amr_wb' | 'aac' | 'he_aac' | 'aac_eld';
++export type AndroidAudioEncoder = 'default' | 'amr_nb' | 'amr_wb' | 'aac' | 'he_aac' | 'aac_eld' | 'opus';
+ /**
+  * Bit rate strategies for audio encoding.
+  *
+diff --git a/node_modules/expo-audio/src/Audio.types.ts b/node_modules/expo-audio/src/Audio.types.ts
+index fe5f5c3..f0ef04d 100644
+--- a/node_modules/expo-audio/src/Audio.types.ts
++++ b/node_modules/expo-audio/src/Audio.types.ts
+@@ -355,7 +355,7 @@ export type AndroidOutputFormat =
+  *
+  * @platform android
+  */
+-export type AndroidAudioEncoder = 'default' | 'amr_nb' | 'amr_wb' | 'aac' | 'he_aac' | 'aac_eld';
++export type AndroidAudioEncoder = 'default' | 'amr_nb' | 'amr_wb' | 'aac' | 'he_aac' | 'aac_eld' | 'opus';
+ 
+ /**
+  * Bit rate strategies for audio encoding.

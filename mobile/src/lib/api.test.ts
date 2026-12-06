@@ -15,7 +15,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function makeClient(fetchFn: typeof fetch, token: string | null = "tok-1") {
+function makeClient(
+  fetchFn: typeof fetch,
+  token: string | null = "tok-1",
+  extra: Partial<Parameters<typeof createApiClient>[0]> = {},
+) {
   const storage = new MemoryStorage();
   const tokenStore = createTokenStore(storage);
   const paused: string[] = [];
@@ -24,12 +28,16 @@ function makeClient(fetchFn: typeof fetch, token: string | null = "tok-1") {
     tokenStore,
     fetchFn,
     onUnauthenticated: () => paused.push("paused"),
+    ...extra,
   });
   return { client, storage, tokenStore, paused, seed: tokenStore };
 }
 
-async function seeded(fetchFn: typeof fetch) {
-  const ctx = makeClient(fetchFn);
+async function seeded(
+  fetchFn: typeof fetch,
+  extra: Partial<Parameters<typeof createApiClient>[0]> = {},
+) {
+  const ctx = makeClient(fetchFn, "tok-1", extra);
   await ctx.tokenStore.setToken("tok-1");
   return ctx;
 }
@@ -250,5 +258,58 @@ describe("uploadChunk honesty", () => {
     expect(body?.get("codec")).toBe("audio/webm");
     expect(body?.get("chunkSeq")).toBe("1");
     expect(body?.get("clientChunkId")).toBe("c-1");
+  });
+
+  // Protects: native uploads reach expo/fetch as a part with bytes(),
+  // the only non-Blob file part it encodes (a {uri} part throws
+  // "Unsupported FormDataPart implementation" — pre-fix behaviour).
+  it('binaryPart "bytes" sends a named, typed part whose bytes() are the chunk', async () => {
+    // Node's FormData stringifies non-Blob values; Expo's patched React
+    // Native FormData keeps them as-is, so model that here.
+    class NativeLikeFormData {
+      parts: [string, unknown][] = [];
+      append(name: string, value: unknown): void {
+        this.parts.push([name, value]);
+      }
+    }
+    const realFormData = globalThis.FormData;
+    globalThis.FormData = NativeLikeFormData as unknown as typeof FormData;
+    let part: unknown;
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      const body = init?.body as unknown as NativeLikeFormData;
+      part = body.parts.find(([n]) => n === "file")?.[1];
+      return jsonResponse({ chunkId: "chunk-1", duplicate: false }, 201);
+    }) as typeof fetch;
+    let r;
+    try {
+      const { client } = await seeded(fetchFn, { binaryPart: "bytes" });
+      r = await client.uploadChunk(file, meta);
+    } finally {
+      globalThis.FormData = realFormData;
+    }
+    expect(r.ok).toBe(true);
+    const p = part as {
+      name?: string;
+      type?: string;
+      bytes?: () => Promise<Uint8Array>;
+    };
+    expect(typeof p.bytes).toBe("function");
+    expect(Array.from((await p.bytes?.()) ?? [])).toEqual([1, 2, 3]);
+    expect(p.type).toBe("audio/webm");
+    expect(p).not.toHaveProperty("uri");
+    // React Native's Blob cannot be built from bytes, so never a Blob.
+    expect(p).not.toBeInstanceOf(Blob);
+  });
+
+  // Protects: the network error keeps its cause so a field failure is
+  // diagnosable (it hid "Unsupported FormDataPart implementation").
+  it("network failure text includes the underlying cause", async () => {
+    const down = (async () => {
+      throw new Error("Unsupported FormDataPart implementation");
+    }) as typeof fetch;
+    const { client } = await seeded(down);
+    const r = await client.uploadChunk(file, meta);
+    expect(r.error).toContain("Unsupported FormDataPart implementation");
+    expect(r.code).toBe("NETWORK");
   });
 });

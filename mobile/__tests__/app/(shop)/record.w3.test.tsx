@@ -14,30 +14,30 @@ import {
 } from "@testing-library/react-native";
 import React from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import Record from "./record";
-import { ToastProvider } from "../../src/components/ui/Toast";
-import { SessionProvider } from "../../src/features/auth/session";
+import Record from "../../../app/(shop)/record";
+import { ToastProvider } from "../../../src/components/ui/Toast";
+import { SessionProvider } from "../../../src/features/auth/session";
 import {
   RecorderSessionProvider,
   type RecorderSessionDeps,
-} from "../../src/features/recorder/useRecorderSession";
-import { buildChunkMeta } from "../../src/lib/chunker";
-import { LanguageProvider } from "../../src/lib/i18n";
-import type { QueueEntry } from "../../src/lib/uploadQueue";
-import { MemoryStorage } from "../../src/lib/storage";
+} from "../../../src/features/recorder/useRecorderSession";
+import { buildChunkMeta } from "../../../src/lib/chunker";
+import { LanguageProvider } from "../../../src/lib/i18n";
+import type { QueueEntry } from "../../../src/lib/uploadQueue";
+import { MemoryStorage } from "../../../src/lib/storage";
 import {
   FakeApiClient,
   FakeClock,
   FakeFileStore,
   FakeRecorder,
-} from "../../src/testing/fakes";
+} from "../../../src/testing/fakes";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: () => "/(shop)/record",
 }));
 
-jest.mock("../../src/lib/client", () => ({
+jest.mock("../../../src/lib/client", () => ({
   api: {
     healthz: jest.fn(async () => ({
       status: "ok",

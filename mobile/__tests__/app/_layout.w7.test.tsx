@@ -13,11 +13,11 @@ import * as SplashScreen from "expo-splash-screen";
 import React from "react";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import RootLayout from "./_layout";
-import { tokenStore } from "../src/lib/client";
-import { asyncStorage, createShopStore } from "../src/lib/storage";
+import RootLayout from "../../app/_layout";
+import { tokenStore } from "../../src/lib/client";
+import { asyncStorage, createShopStore } from "../../src/lib/storage";
 
-const { setShopMock } = jest.requireMock("../src/features/auth/session") as {
+const { setShopMock } = jest.requireMock("../../src/features/auth/session") as {
   setShopMock: jest.Mock;
 };
 
@@ -61,7 +61,7 @@ jest.mock("expo-router", () => {
   };
 });
 
-jest.mock("../src/lib/client", () => ({
+jest.mock("../../src/lib/client", () => ({
   api: {
     healthz: jest.fn(async () => ({
       status: "ok",
@@ -79,7 +79,7 @@ jest.mock("../src/lib/client", () => ({
   },
 }));
 
-jest.mock("../src/features/auth/session", () => {
+jest.mock("../../src/features/auth/session", () => {
   const ReactActual = jest.requireActual("react");
   const setShop = jest.fn();
   return {

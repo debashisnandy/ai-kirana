@@ -3,7 +3,10 @@
  * config + SecureStore token store. Must never: read env (config owns it)
  * or keep a second client with different auth behaviour.
  */
+import { Platform } from "react-native";
+
 import { createApiClient, type ApiClient } from "./api";
+import { emitUnauthenticated } from "./authEvents";
 import { config } from "./config";
 import { createTokenStore, secureStorage } from "./storage";
 
@@ -14,4 +17,6 @@ export const tokenStore = createTokenStore(secureStorage);
 export const api: ApiClient = createApiClient({
   baseUrl: config.apiUrl,
   tokenStore,
+  onUnauthenticated: emitUnauthenticated,
+  binaryPart: Platform.OS === "web" ? "blob" : "bytes",
 });

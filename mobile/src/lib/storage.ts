@@ -2,11 +2,13 @@
  * Key/value storage. Responsibility: the single Storage interface behind
  * which AsyncStorage (queue index, language, chunk seq) and SecureStore
  * (JWT) hide, so lib logic and tests never touch a native module.
- * Must never: store the JWT in plain AsyncStorage, or do network I/O.
+ * Must never: store the JWT in plain AsyncStorage on native (web has
+ * no SecureStore; see secretStorageFor), or do network I/O.
  * Guide §1, §7.1; execution-plan §2.1 (I/O behind interfaces).
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
 
 /**
  * Async string store. Contract: get returns null for a missing key;
@@ -26,12 +28,26 @@ export const asyncStorage: Storage = {
   remove: (key) => AsyncStorage.removeItem(key),
 };
 
-/** SecureStore-backed store for secrets (the JWT). Same interface. */
-export const secureStorage: Storage = {
+/** SecureStore-backed store (Keychain / Keystore) for native secrets. */
+export const nativeSecureStorage: Storage = {
   get: (key) => SecureStore.getItemAsync(key),
   set: (key, value) => SecureStore.setItemAsync(key, value),
   remove: (key) => SecureStore.deleteItemAsync(key),
 };
+
+/**
+ * Secret store for a platform. Input: Platform.OS. Output: SecureStore
+ * on iOS/Android; on web, AsyncStorage (window.localStorage) because
+ * expo-secure-store has no web implementation and every call throws.
+ * The web dashboard keeps the same `vbk_token` in localStorage, so the
+ * web build is no less protected than the existing web app. Pure.
+ */
+export function secretStorageFor(os: string): Storage {
+  return os === "web" ? asyncStorage : nativeSecureStorage;
+}
+
+/** Secret store (the JWT) for the running platform. Same interface. */
+export const secureStorage: Storage = secretStorageFor(Platform.OS);
 
 /** In-memory store for tests and the web token fallback. */
 export class MemoryStorage implements Storage {

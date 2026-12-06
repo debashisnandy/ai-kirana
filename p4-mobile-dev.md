@@ -279,3 +279,37 @@ Docker can create an empty mount-point file under the bind-mounted `mobile/` dir
 See the appended `qa/p4/report.md` section for numbered reproduction details. Highest priority is the **P1 cross-day overwrite**. Then fix the native recorder binding, web token/storage + multipart transport, reactive authentication, retry scheduling/order, and the missing Stored state. Connect recorder asynchronous errors to session state and wait for IndexedDB transaction completion before releasing temporary blobs.
 
 The guide's opening claim that recording modules are absent is stale: W1–W7 code exists, but passing mocked tests did not establish that the real app works. The build and dependency upgrade are ready for review; **P4 is not ready to be marked QA passed**.
+
+## Run on Android, iOS and web — 6 December 2026
+
+Goal: the app runs as required on Android, iOS and web against the local stack. Nothing has been committed.
+
+### Fixed (each has a test that fails without the fix)
+
+| Area | Problem | Fix |
+|---|---|---|
+| Web launch | expo-router bundled `app/**/*.test.tsx` as routes; the app crashed with "expect is not defined" | Route tests moved to `__tests__/app/`; `routes-guard.test.ts` |
+| Web login | SecureStore has no web implementation | `secretStorageFor`: AsyncStorage on web, SecureStore on native |
+| Auth | One-shot gate; 401/logout did not route to Login | Reactive `AuthGate` + `authEvents` |
+| Backend URL | One URL for all targets | Per-platform default: 10.0.2.2 / localhost / page host |
+| Native recorder | Wrong expo-audio binding; iOS `wav` instead of `lpcm`; Android had no Opus | `AudioModule.AudioRecorder`; flat options; `patches/expo-audio+58.0.12.patch` |
+| Android Opus | Patch ignored: Expo links expo-audio as a prebuilt AAR | `expo.autolinking.android.buildFromSource: ["expo-audio"]`; `native-patches.test.ts` |
+| Native format | Options passed to `prepareToRecordAsync` were re-flattened by expo-audio's JS shim; Android wrote 3GP/AMR | Options go to the constructor only |
+| Native upload | `expo/fetch` (SDK 58 global fetch) rejects `{uri}` FormData parts ("Unsupported FormDataPart implementation") | Bytes on every platform; native part exposes `bytes()`; NETWORK errors keep their cause |
+| Device id | Every install sent `mobile-1` with its own seq counter → 409 CHUNK_CONFLICT | Per-install stored id `mobile-1-<platform>-<hex>` unless `EXPO_PUBLIC_GALLA_DEVICE_ID` is set |
+| Queue | No retry scheduling; seq-before-date order; overwrites; no Stored state; IDB commit not awaited; recorder errors not surfaced | `scheduleRetry`, startedAt ordering, unique file names + overwrite refusal, `onUploaded` Stored rows, `oncomplete`, `setErrorHandler` |
+| Docker | Generated `android/`/`ios/` (2.7 GB) sent as build context | `.dockerignore` |
+
+### Verified by hand
+
+- **Web** (Chrome, localhost:8081): login, Today, real microphone recording stored as WebM; fixture stored; with the backend disk full the chunk stayed queued and uploaded on its own once space returned.
+- **Android** (API 35 arm64 emulator, dev build): login, Today, mic permission prompt, recording, backend stored `chunk-110.webm` (EBML header, `OpusHead`).
+- **iOS** (iPhone 17 simulator, dev build): builds, installs, Login renders. Recording not driven: this Xcode 27.2 has no Simulator window to tap in, and Metro's inspector refused a scripted debugger session.
+
+### Gates
+
+`docker compose --profile test run --rm mobile-test`: exit 0, 36 suites / 390 tests, src/lib lines 92%. `docker build --target web -t galla-mobile-web ./mobile`: exit 0.
+
+### Still open
+
+iOS recording end-to-end (WAV upload); §10 screenshot sets; Review/Dues E2E comparison; BUG-B5-5 visual disabled state; two Android emulator test chunks from before the device-id fix remain as failed CHUNK_CONFLICT rows on that emulator.

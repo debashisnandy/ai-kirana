@@ -4,9 +4,12 @@
  */
 import { errorMessage } from "./errors";
 import {
+  asyncStorage,
   createShopStore,
   createTokenStore,
   MemoryStorage,
+  nativeSecureStorage,
+  secretStorageFor,
   SHOP_KEY,
   TOKEN_KEY,
 } from "./storage";
@@ -115,5 +118,24 @@ describe("errorMessage", () => {
     [null, "fallback", "fallback"],
   ])("errorMessage(%j) → %s", (input, fallback, want) => {
     expect(errorMessage(input, fallback)).toBe(want);
+  });
+});
+
+// Protects: web login can store its token (expo-secure-store has no web
+// implementation and throws), while native keeps the JWT in SecureStore.
+describe("secretStorageFor (token backend per platform)", () => {
+  it("uses SecureStore on iOS and Android", () => {
+    expect(secretStorageFor("ios")).toBe(nativeSecureStorage);
+    expect(secretStorageFor("android")).toBe(nativeSecureStorage);
+  });
+  it("uses AsyncStorage (localStorage) on web, never SecureStore", () => {
+    expect(secretStorageFor("web")).toBe(asyncStorage);
+  });
+  it("a web token store round-trips the token", async () => {
+    const tokens = createTokenStore(secretStorageFor("web"));
+    await tokens.setToken("jwt-web");
+    expect(await tokens.getToken()).toBe("jwt-web");
+    await tokens.clearToken();
+    expect(await tokens.getToken()).toBeNull();
   });
 });

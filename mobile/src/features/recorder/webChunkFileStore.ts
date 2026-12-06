@@ -89,6 +89,8 @@ interface IdbDatabaseLike {
   ): {
     error: Error | null;
     onerror: (() => void) | null;
+    oncomplete: (() => void) | null;
+    onabort: (() => void) | null;
     objectStore(name: string): IdbStoreLike;
   };
 }
@@ -98,8 +100,7 @@ interface IdbOpenRequestLike extends IdbRequestLike<IdbDatabaseLike> {
 
 /** The page's IndexedDB factory, or undefined outside a browser. */
 function indexedDbFactory():
-  | { open(name: string, version: number): IdbOpenRequestLike }
-  | undefined {
+  { open(name: string, version: number): IdbOpenRequestLike } | undefined {
   return (
     globalThis as unknown as {
       indexedDB?: {
@@ -147,11 +148,16 @@ export class IndexedDbChunkDb implements WebChunkDb {
     return new Promise<T>((resolve, reject) => {
       const transaction = db.transaction(WEB_CHUNK_STORE_NAME, mode);
       const request = operation(transaction.objectStore(WEB_CHUNK_STORE_NAME));
-      request.onsuccess = () => resolve(request.result);
+      // Resolve only when the transaction commits: a request can
+      // succeed and its transaction still abort (quota, tab close), and
+      // a chunk must never be reported queued unless it is on disk.
+      transaction.oncomplete = () => resolve(request.result);
       request.onerror = () =>
         reject(request.error ?? new Error("IndexedDB operation failed"));
       transaction.onerror = () =>
         reject(transaction.error ?? new Error("IndexedDB transaction failed"));
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
     });
   }
 
@@ -230,13 +236,20 @@ export class WebChunkFileStore implements ChunkFileStore {
   /**
    * Persist a finished temp recording under fileName.
    * Output: the permanent galla-chunk:// URI. Errors: invalid name,
-   * or the readBytes error when the temp file cannot be read (the
+   * a refusal when a queued chunk already has this name (never
+   * overwritten), or the readBytes error when the temp file cannot be read (the
    * chunk is never reported queued without its bytes). After a
    * successful move the temp blob: URL is revoked, so the bytes
    * live only in IndexedDB (move, not copy).
    */
   async moveIntoQueue(tempUri: string, fileName: string): Promise<string> {
     assertValidFileName(fileName);
+    if (webChunkName(tempUri) !== fileName && (await this.db.get(fileName))) {
+      // A queued chunk may hold audio the server never acknowledged (R11).
+      throw new Error(
+        `Refusing to overwrite queued chunk: ${uriForName(fileName)}`,
+      );
+    }
     const bytes = await this.readBytes(tempUri);
     await this.db.put(fileName, bytes);
     const previousName = webChunkName(tempUri);

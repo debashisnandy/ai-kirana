@@ -89,6 +89,30 @@ export interface UploadQueueDeps {
   onChange?: (entries: QueueEntry[]) => void;
   /** Fired when a 401 pauses the queue (app goes to Login). */
   onPaused?: () => void;
+  /**
+   * Fired once per acknowledged chunk, after its file was deleted and
+   * the entry removed (lets the UI show "Stored" honestly).
+   */
+  onUploaded?: (entry: QueueEntry) => void;
+  /**
+   * Send the file's bytes instead of its URI. The app sets it on every
+   * platform: web chunks live in IndexedDB (galla-chunk:// URIs) that
+   * fetch cannot read, and expo/fetch on iOS/Android rejects URI parts.
+   */
+  uploadAsBytes?: boolean;
+  /**
+   * Retry timer. When given, a retryable failure schedules the next
+   * drain at backoffMs(attempts) through it and drain() returns at
+   * once (production: setTimeout). Without it drain() waits out the
+   * backoff on the Clock before returning (tests, legacy callers).
+   */
+  scheduleRetry?: (run: () => void, ms: number) => void;
+}
+
+/** Epoch ms of an RFC 3339 startedAt, or +Infinity when unparsable. */
+function startedAtMs(entry: QueueEntry): number {
+  const ms = Date.parse(entry.meta.startedAt);
+  return Number.isNaN(ms) ? Number.POSITIVE_INFINITY : ms;
 }
 
 /** Input for enqueue: a freshly recorded temp file + its metadata. */
@@ -108,6 +132,7 @@ export class UploadQueue {
   private loaded = false;
   private draining = false;
   private paused = false;
+  private retryScheduled = false;
   private readonly random: () => number;
 
   constructor(private readonly deps: UploadQueueDeps) {
@@ -125,10 +150,17 @@ export class UploadQueue {
     return this.snapshot();
   }
 
-  /** Current entries, oldest first. */
+  /**
+   * Current entries, oldest first: by recording start time, then seq,
+   * then enqueue time. Seq alone is wrong across days (seq restarts at
+   * 0 each shop-local day, so today's #0 would jump yesterday's #4).
+   */
   snapshot(): QueueEntry[] {
     return [...this.entries].sort(
-      (a, b) => a.seq - b.seq || a.createdAt - b.createdAt,
+      (a, b) =>
+        startedAtMs(a) - startedAtMs(b) ||
+        a.seq - b.seq ||
+        a.createdAt - b.createdAt,
     );
   }
 
@@ -248,6 +280,7 @@ export class UploadQueue {
       await this.deps.files.remove(entry.fileUri).catch(() => undefined);
       this.entries = this.entries.filter((e) => e.id !== entry.id);
       await this.save();
+      this.deps.onUploaded?.({ ...entry, state: "uploaded" });
       return true;
     }
 
@@ -264,6 +297,13 @@ export class UploadQueue {
     }
     if (result.code === "CHUNK_CONFLICT" && result.status === 409) {
       // Same seq, different audio: never renumber silently (§7.4).
+      entry.state = "failed";
+      await this.save();
+      return true;
+    }
+    if (result.code === "FILE_UNREADABLE") {
+      // The queued file cannot be read: retrying cannot help. Keep the
+      // entry (and whatever file is left) visible as failed.
       entry.state = "failed";
       await this.save();
       return true;
@@ -288,13 +328,40 @@ export class UploadQueue {
     entry.attempts += 1;
     entry.state = "queued";
     await this.save();
-    await this.deps.clock.sleep(
-      backoffMs(entry.attempts, this.random() * 1000),
-    );
+    const delay = backoffMs(entry.attempts, this.random() * 1000);
+    if (this.deps.scheduleRetry) {
+      // Production: return now; the timer starts the next drain, so a
+      // chunk keeps retrying on its own once the backend is back.
+      if (!this.retryScheduled) {
+        this.retryScheduled = true;
+        this.deps.scheduleRetry(() => {
+          this.retryScheduled = false;
+          void this.drain().catch(() => undefined);
+        }, delay);
+      }
+      return false;
+    }
+    await this.deps.clock.sleep(delay);
     return false;
   }
 
   private async attempt(entry: QueueEntry): Promise<UploadResult> {
+    if (this.deps.uploadAsBytes) {
+      let bytes: Uint8Array;
+      try {
+        bytes = await this.deps.files.readBytes(entry.fileUri);
+      } catch (e) {
+        return {
+          ok: false,
+          code: "FILE_UNREADABLE",
+          error: `Cannot read queued chunk: ${e instanceof Error ? e.message : String(e)} — chunk was NOT stored`,
+        };
+      }
+      return this.deps.api.uploadChunk(
+        { bytes, name: entry.fileName },
+        entry.meta,
+      );
+    }
     return this.deps.api.uploadChunk(
       { uri: entry.fileUri, name: entry.fileName },
       entry.meta,

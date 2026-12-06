@@ -6,10 +6,12 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
 import type { LoginResult } from "../../lib/api";
+import { onUnauthenticated } from "../../lib/authEvents";
 import { tokenStore } from "../../lib/client";
 
 /** Shop summary kept after login. */
@@ -48,6 +50,9 @@ export function SessionProvider({
     await tokenStore.clearToken().catch(() => undefined);
     setShop(null);
   }, []);
+  // Expired/invalid token anywhere: the client cleared it; drop the
+  // shop so the root auth gate sends the owner to Login.
+  useEffect(() => onUnauthenticated(() => setShop(null)), []);
   const value = useMemo(
     () => ({
       shop,
