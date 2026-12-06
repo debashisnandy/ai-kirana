@@ -47,10 +47,22 @@ tool() {
 
 for env in staging prod; do
   if render "$here/overlays/$env" >"$out/$env.yaml"; then ok "render $env ($(grep -c '^kind:' "$out/$env.yaml") objects)"; else bad "render $env"; fi
-  if grep -nE 'PROJECT_ID|@GSA_DOMAIN|: (API_HOST|APP_HOST|INGRESS_IP_NAME)$|- (API_HOST|APP_HOST)$' "$out/$env.yaml"; then
+  hosts='API_HOST|APP_HOST|MOBILE_HOST|DOMAIN_(WEB|WWW|MOBILE|API)_HOST'
+  if grep -nE "PROJECT_ID|@GSA_DOMAIN|: ($hosts|INGRESS_IP_NAME)\$|- ($hosts)\$" "$out/$env.yaml"; then
     bad "$env: placeholder left after replacements"
   else
     ok "$env: no placeholder left"
+  fi
+done
+
+# Cloud SQL instance connection name <project>:<region>:<instance> (terraform output
+# cloudsql_connection_name); the Auth Proxy sidecars cannot start with anything else.
+for env in staging prod; do
+  conn="$(sed -n 's/^CLOUDSQL_CONNECTION_NAME=//p' "$here/overlays/$env/settings.env")"
+  if [[ "$conn" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]:[a-z]+-[a-z]+[0-9]+:[a-z][a-z0-9-]*$ ]]; then
+    ok "$env: Cloud SQL connection name $conn"
+  else
+    bad "$env: CLOUDSQL_CONNECTION_NAME must be <project>:<region>:<instance>, got '$conn'"
   fi
 done
 

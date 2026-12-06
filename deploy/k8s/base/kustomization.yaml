@@ -19,6 +19,8 @@ resources:
   - dlq-handler.yaml
   - web.yaml
   - web-service.yaml
+  - mobile-web.yaml
+  - mobile-web-service.yaml
   - migrate-job.yaml
   - networkpolicies.yaml
   - pdb.yaml

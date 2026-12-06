@@ -35,3 +35,4 @@ python                     = "python3" # python with httpx, for the registration
 # GKE track (execution-plan v4, P16). Keep it here, not on the command line: once applied, every
 # later apply (make deploy, cloud-down) must still see true, or Terraform plans to remove the track.
 gke_enabled = false # true: cluster, Cloud SQL, Pub/Sub, Cloud Deploy (make gke-plan, then gke-infra)
+# custom_domain = "galla-ai.in" # optional: prod on <domain>, www, m and api (DNS A records -> prod IP)

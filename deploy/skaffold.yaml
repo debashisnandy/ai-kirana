@@ -2,9 +2,11 @@
 # verifies with it (modules/clouddeploy: profiles staging and prod). Images are built by Cloud Build
 # (make release) and passed to the release with --images, so build: here serves local runs only.
 #
-# The verify step is the post-deploy smoke: the gateway's /health and the dashboard over HTTPS on
-# the environment's own hosts. make k8s-hosts writes the hosts (here and in the overlays' hosts.env)
-# from terraform output gke_hosts; 203.0.113.x placeholders never resolve to Galla.
+# The verify step is the post-deploy smoke: the gateway's /health, the dashboard and the mobile web
+# over HTTPS on the environment's own sslip.io hosts. make k8s-hosts writes the hosts (here and in
+# the overlays' hosts.env) from terraform outputs gke_hosts and gke_domain_hosts; 203.0.113.x
+# placeholders never resolve to Galla. The custom domain is checked by make gke-smoke instead: its
+# certificate may still be provisioning on the first rollout.
 apiVersion: skaffold/v4beta11
 kind: Config
 metadata:
@@ -58,6 +60,10 @@ build:
           SERVICE: migrate
     - image: web
       context: ../frontend
+    - image: mobile-web
+      context: ../mobile
+      docker:
+        target: serve
 manifests:
   kustomize:
     paths: [k8s/overlays/staging]
@@ -77,7 +83,8 @@ profiles:
           args:
             - >-
               curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api-staging.136.68.87.10.sslip.io/health &&
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app-staging.136.68.87.10.sslip.io/
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app-staging.136.68.87.10.sslip.io/ &&
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://m-staging.136.68.87.10.sslip.io/
   - name: prod
     manifests:
       kustomize:
@@ -91,4 +98,5 @@ profiles:
           args:
             - >-
               curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api.136.81.130.241.sslip.io/health &&
-              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app.136.81.130.241.sslip.io/
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app.136.81.130.241.sslip.io/ &&
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://m.136.81.130.241.sslip.io/

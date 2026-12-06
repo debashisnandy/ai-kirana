@@ -1,5 +1,6 @@
 # One HTTPS load balancer per environment on its static IP (modules/ingress_ip). Hosts and the IP
-# name come from galla-settings (API_HOST, APP_HOST, INGRESS_IP_NAME) through kustomize replacements.
+# name come from galla-settings (API_HOST, APP_HOST, MOBILE_HOST, INGRESS_IP_NAME) through kustomize
+# replacements. Production adds the custom domain's rules and certificate (components/custom-domain).
 apiVersion: networking.gke.io/v1
 kind: ManagedCertificate
 metadata:
@@ -8,6 +9,7 @@ spec:
   domains:
     - API_HOST
     - APP_HOST
+    - MOBILE_HOST
 ---
 apiVersion: networking.gke.io/v1beta1
 kind: FrontendConfig
@@ -67,4 +69,13 @@ spec:
             backend:
               service:
                 name: web
+                port: {name: http}
+    - host: MOBILE_HOST
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mobile-web
                 port: {name: http}

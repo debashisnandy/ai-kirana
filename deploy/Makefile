@@ -245,29 +245,22 @@ k8s-check:
 	bash $(CURDIR)/k8s/check.sh
 
 # After gke-infra: the static IPs are known, so the overlays and the Skaffold verify step get the
-# real sslip.io hosts (commit the result: hosts are public, not secret).
+# real hosts: sslip.io for both environments, plus custom_domain for prod (k8s_hosts.py). Commit
+# the result: hosts are public, not secret.
 k8s-hosts: guard-project guard-vars .demo-init
-	terraform -chdir=$(DEMO) output -json gke_hosts | python3 -c 'import json, re, sys; \
-	h = json.load(sys.stdin); ok = re.compile(r"^(api|app)(-staging)?\.[0-9]{1,3}(\.[0-9]{1,3}){3}\.sslip\.io$$"); \
-	assert h and all(ok.match(v) for v in h.values()), "gke_hosts missing or malformed"; \
-	envs = {"prod": (h["api"], h["app"]), "staging": (h["api_staging"], h["app_staging"])}; \
-	[open(f"$(CURDIR)/k8s/overlays/{e}/hosts.env", "w").write("# Written by make k8s-hosts from terraform output gke_hosts.\nAPI_HOST=%s\nAPP_HOST=%s\n" % envs[e]) for e in envs]; \
-	p = "$(CURDIR)/skaffold.yaml"; s = open(p).read(); \
-	s = re.sub(r"api-staging\.[0-9.]+\.sslip\.io", h["api_staging"], s); s = re.sub(r"app-staging\.[0-9.]+\.sslip\.io", h["app_staging"], s); \
-	s = re.sub(r"(?<![-\w])api\.[0-9.]+\.sslip\.io", h["api"], s); s = re.sub(r"(?<![-\w])app\.[0-9.]+\.sslip\.io", h["app"], s); \
-	open(p, "w").write(s); print("hosts:", ", ".join(sorted(h.values())))'
+	python3 $(CURDIR)/k8s_hosts.py $(DEMO) write $(CURDIR)
 
 release: guard-project guard-vars guard-tag guard-clean guard-no-auto guard-gke-tfvars guard-tools .demo-init
 	@sa="$$(terraform -chdir=$(DEMO) output -raw build_service_account)"; \
 	repo="$$(terraform -chdir=$(DEMO) output -raw repository_id)"; \
 	src="$$(terraform -chdir=$(DEMO) output -raw build_source_bucket)"; \
-	api="$$(terraform -chdir=$(DEMO) output -json gke_hosts | python3 -c 'import json,sys; print(json.load(sys.stdin)["api"])')"; \
+	api_url="$$(python3 $(CURDIR)/k8s_hosts.py $(DEMO) api-url)"; \
 	fb_key="$$(terraform -chdir=$(DEMO) output -raw firebase_api_key)"; \
 	fb_domain="$$(terraform -chdir=$(DEMO) output -raw firebase_auth_domain)"; \
 	set -x; \
 	gcloud builds submit $(P_ROOT) --project=$(P_PROJECT) --region=$(P_REGION) \
 	  --config=$(CURDIR)/cloudbuild-gke.yaml --service-account="$$sa" --gcs-source-staging-dir="gs://$$src/source" \
-	  --substitutions=_REGION=$(P_REGION),_REPO=$$repo,_TAG=$(P_TAG),_PIPELINE=$(PIPELINE),_WEB_API_URL=https://$$api,_FIREBASE_API_KEY=$$fb_key,_FIREBASE_AUTH_DOMAIN=$$fb_domain
+	  --substitutions=_REGION=$(P_REGION),_REPO=$$repo,_TAG=$(P_TAG),_PIPELINE=$(PIPELINE),_WEB_API_URL=$$api_url,_FIREBASE_API_KEY=$$fb_key,_FIREBASE_AUTH_DOMAIN=$$fb_domain
 
 # Production needs an approval in Cloud Deploy (U10 per release); this never approves.
 promote: guard-project guard-vars guard-tag guard-no-auto guard-tools
@@ -275,14 +268,15 @@ promote: guard-project guard-vars guard-tag guard-no-auto guard-tools
 	  --project=$(P_PROJECT) --region=$(P_REGION) --to-target=$(PIPELINE)-prod
 	@echo "Approve the rollout in Cloud Deploy (or: gcloud deploy rollouts approve ...) to start the canary."
 
+# The gateway's /health, the dashboard and the mobile web of GKE_ENV on its sslip.io hosts and, for
+# prod with custom_domain, on the domain (apex, www, m, api).
 gke-smoke: guard-project guard-vars guard-gke-env guard-tools .demo-init
 	kubectl -n keda wait --for=condition=Available deployment --all --timeout=120s
-	@hosts="$$(terraform -chdir=$(DEMO) output -json gke_hosts)"; \
-	sfx=$(if $(filter prod,$(P_GKE_ENV)),,_staging); \
-	api="$$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["api'"$$sfx"'"])' "$$hosts")"; \
-	app="$$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["app'"$$sfx"'"])' "$$hosts")"; \
-	curl -fsS --max-time 20 "https://$$api/health" && echo && \
-	curl -fsS --max-time 20 -o /dev/null -w 'web %{http_code}\n' "https://$$app/"
+	@urls="$$(python3 $(CURDIR)/k8s_hosts.py $(DEMO) smoke $(P_GKE_ENV))" || exit 1; \
+	for u in $$urls; do \
+	  case "$$u" in */health) curl -fsS --max-time 20 "$$u" && echo || exit 1;; \
+	  *) curl -fsS --max-time 20 -o /dev/null -w "%{http_code} $$u\n" "$$u" || exit 1;; esac; \
+	done
 
 # P22 retires Cloud Run. Until then this only shows the change; it never applies.
 cloudrun-retire: guard-project guard-vars guard-password guard-no-auto guard-gke-tfvars .demo-init

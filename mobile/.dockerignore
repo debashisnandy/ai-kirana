@@ -6,3 +6,7 @@ coverage
 # Generated native projects (expo prebuild / run:android / run:ios)
 android
 ios
+# Local env files (emulator URL, dev settings) must never reach an image.
+.env
+.env.*
+!.env.example

@@ -1,4 +1,5 @@
-# Production: namespace galla, Cloud Deploy target galla-prod (approval + canary).
+# Production: namespace galla, Cloud Deploy target galla-prod (approval + canary), on its sslip.io
+# hosts and the custom domain (components/custom-domain).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: galla
@@ -7,6 +8,7 @@ resources:
   - ../../base
 components:
   - ../../components/settings
+  - ../../components/custom-domain
 configMapGenerator:
   - name: galla-settings
     envs: [settings.env, hosts.env]
