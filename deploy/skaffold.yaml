@@ -1,0 +1,94 @@
+# Skaffold config of the GKE services (execution-plan P16). Cloud Deploy renders, deploys and
+# verifies with it (modules/clouddeploy: profiles staging and prod). Images are built by Cloud Build
+# (make release) and passed to the release with --images, so build: here serves local runs only.
+#
+# The verify step is the post-deploy smoke: the gateway's /health and the dashboard over HTTPS on
+# the environment's own hosts. make k8s-hosts writes the hosts (here and in the overlays' hosts.env)
+# from terraform output gke_hosts; 203.0.113.x placeholders never resolve to Galla.
+apiVersion: skaffold/v4beta11
+kind: Config
+metadata:
+  name: galla
+build:
+  tagPolicy:
+    gitCommit:
+      variant: AbbrevCommitSha
+  artifacts:
+    - image: api-gateway
+      context: ../backend
+      docker:
+        target: service-static
+        buildArgs:
+          SERVICE: api-gateway
+    - image: voice-service
+      context: ../backend
+      docker:
+        target: service-media
+        buildArgs:
+          SERVICE: voice-service
+    - image: transcript-service
+      context: ../backend
+      docker:
+        target: service-media
+        buildArgs:
+          SERVICE: transcript-service
+    - image: analysis-service
+      context: ../backend
+      docker:
+        target: service-static
+        buildArgs:
+          SERVICE: analysis-service
+    - image: record-service
+      context: ../backend
+      docker:
+        target: service-static
+        buildArgs:
+          SERVICE: record-service
+    - image: dlq-handler
+      context: ../backend
+      docker:
+        target: service-static
+        buildArgs:
+          SERVICE: dlq-handler
+    - image: migrate
+      context: ../backend
+      docker:
+        target: service-static
+        buildArgs:
+          SERVICE: migrate
+    - image: web
+      context: ../frontend
+manifests:
+  kustomize:
+    paths: [k8s/overlays/staging]
+deploy:
+  kubectl: {}
+profiles:
+  - name: staging
+    manifests:
+      kustomize:
+        paths: [k8s/overlays/staging]
+    verify:
+      - name: health
+        container:
+          name: health
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >-
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api-staging.203.0.113.20.sslip.io/health &&
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app-staging.203.0.113.20.sslip.io/
+  - name: prod
+    manifests:
+      kustomize:
+        paths: [k8s/overlays/prod]
+    verify:
+      - name: health
+        container:
+          name: health
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >-
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 https://api.203.0.113.10.sslip.io/health &&
+              curl -fsS --retry 10 --retry-all-errors --retry-delay 15 -o /dev/null https://app.203.0.113.10.sslip.io/

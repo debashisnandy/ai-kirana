@@ -1,0 +1,91 @@
+# Schema migrations (backend cmd/migrate, P17): runs before each rollout (skaffold.yaml, deploy
+# hook) as the built-in galla_migrator user, whose password is mounted from Secret Manager. The
+# proxy runs without --auto-iam-authn because this one user logs in with a password.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  labels:
+    app.kubernetes.io/name: migrate
+    app.kubernetes.io/part-of: galla
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: migrate
+        app.kubernetes.io/part-of: galla
+        galla.io/egress-google: "true"
+        galla.io/cloudsql: "true"
+    spec:
+      serviceAccountName: migrate
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.2
+          restartPolicy: Always   # native sidecar: starts first, stops after the app
+          args:
+            - "--private-ip"
+            - "--structured-logs"
+            - "--port=5432"
+            - "--health-check"
+            - "--http-address=0.0.0.0"
+            - "--http-port=9090"
+            - "$(CLOUDSQL_CONNECTION_NAME)"
+          envFrom:
+            - configMapRef:
+                name: galla-settings
+          startupProbe:
+            httpGet: {path: /startup, port: 9090}
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /liveness, port: 9090}
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: migrate
+          image: migrate
+          envFrom:
+            - configMapRef:
+                name: galla-settings
+          env:
+            - name: DB_USER
+              value: galla_migrator
+            - name: DB_PASSWORD_FILE
+              value: /secrets/migrator-password/value
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: migrator-password
+              mountPath: /secrets/migrator-password
+              readOnly: true
+      volumes:
+        - name: migrator-password
+          csi:
+            driver: secrets-store-gke.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: migrator-password

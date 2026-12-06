@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: record-service
+  labels:
+    app.kubernetes.io/name: record-service
+    app.kubernetes.io/part-of: galla
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: record-service
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

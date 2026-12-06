@@ -11,6 +11,19 @@
 #   4 deploy     Cloud Run services, Agent Engine, Gemini Enterprise registration
 #   5 smoke      deploy/smoke.sh against the deployed URLs, with the agent's login
 #
+# GKE track (execution-plan v4, P16-P22; set gke_enabled = true in envs/demo/terraform.tfvars):
+#   gke-plan       saved plan of envs/demo, refused unless it only adds resources (review it: U10)
+#   gke-infra      apply that saved plan, then KEDA (envs/demo-k8s)
+#   decisions-key  add the Decisions API key from the Keychain to Secret Manager (U9)
+#   gke-creds      kubectl credentials through the cluster's DNS endpoint
+#   k8s-check      render + kubeconform + conftest of deploy/k8s (also part of check)
+#   k8s-hosts      write the sslip.io hosts from Terraform into the overlays and skaffold.yaml
+#   release        Cloud Build: tests, images, Cloud Deploy release (lands in staging)
+#   promote        promote that release to prod (approval in Cloud Deploy, then canary)
+#   gke-smoke      KEDA ready + HTTPS health of GKE_ENV=staging|prod
+#   cloudrun-retire  show what removing Cloud Run would change (P22 applies it)
+# AUTO_APPROVE is refused by every GKE target.
+#
 # Terraform asks before every apply. AUTO_APPROVE=1 skips the questions (unattended runs).
 # Other variables of envs/demo come from deploy/terraform/envs/demo/terraform.tfvars
 # (copy terraform.tfvars.example). Offline checks: make -C deploy check.
@@ -27,7 +40,7 @@ SHELL := /bin/bash
 # value stops with $(error), even under make -n.
 
 # Values from the command line or the environment, taken literally.
-LITERAL_VARS := PROJECT REGION AUTO_APPROVE ALLOW_DIRTY ALLOW_DATA_LOSS ROOT STATE_BUCKET PYTHON DIRTY TAG
+LITERAL_VARS := PROJECT REGION AUTO_APPROVE ALLOW_DIRTY ALLOW_DATA_LOSS ROOT STATE_BUCKET PYTHON DIRTY TAG GKE_ENV
 TAG_FROM_USER := $(filter command environment,$(firstword $(origin TAG)))
 $(foreach v,$(LITERAL_VARS),$(if $(filter command environment,$(firstword $(origin $v))),$(eval override $v := $$(value $v))))
 
@@ -38,6 +51,7 @@ AUTO_APPROVE    ?=
 ALLOW_DIRTY     ?=
 ALLOW_DATA_LOSS ?=
 ROOT            ?= $(abspath ..)
+GKE_ENV         ?= staging
 
 LOWER  := a b c d e f g h i j k l m n o p q r s t u v w x y z
 UPPER  := A B C D E F G H I J K L M N O P Q R S T U V W X Y Z
@@ -113,13 +127,21 @@ P_PYTHON       = $(call req,PYTHON,a path without spaces or special characters)
 P_ROOT         = $(call req,ROOT,a path without spaces or special characters)
 P_TAG          = $(call req,TAG,an image tag (letters, digits, _ . -; not latest))
 P_DEPLOY_TAG   = $(call req,DEPLOY_TAG,an image tag that was built (make images or TAG=))
+GKE_ENV_OK     := $(if $(filter 1,$(words $(GKE_ENV))),$(if $(filter staging prod,$(GKE_ENV)),y))
+P_GKE_ENV      = $(call req,GKE_ENV,staging or prod)
 
 APPLY_FLAGS  = $(if $(call truthy,AUTO_APPROVE),-input=false -auto-approve,-input=true)
 TF_VARS      = -var project_id=$(P_PROJECT) -var region=$(P_REGION)
+K8S      := $(TF)/envs/demo-k8s
+GKE_PLAN := gke.tfplan
+CLUSTER  := galla
+PIPELINE := galla
 BASE_TARGETS := -target=module.iam -target=module.artifact_registry -target=module.storage -target=module.secrets -target=module.identity_platform
 
 .PHONY: help check cloud-up bootstrap infra images deploy smoke cloud-down venv .demo-init \
-        guard-project guard-vars guard-tag guard-deploy-tag guard-password guard-clean guard-tools
+        gke-plan gke-infra decisions-key gke-creds k8s-check k8s-hosts release promote gke-smoke cloudrun-retire \
+        guard-project guard-vars guard-tag guard-deploy-tag guard-password guard-clean guard-tools \
+        guard-no-auto guard-gke-tfvars guard-gke-env
 
 help:
 	@sed -n '1,/^$$/p' Makefile | sed 's/^# \{0,1\}//'
@@ -191,6 +213,82 @@ cloud-down: guard-project guard-vars guard-password .demo-init
 	  echo "Data bucket kept (no longer managed by Terraform); delete it by hand if it is not needed."; fi)
 	terraform -chdir=$(DEMO) destroy $(APPLY_FLAGS) $(TF_VARS)
 
+# ================================================================ GKE track (P16)
+# gke_enabled must live in terraform.tfvars, so every later apply (deploy, cloud-down) keeps it.
+gke-plan: guard-project guard-vars guard-password guard-no-auto guard-gke-tfvars guard-tools .demo-init
+	terraform -chdir=$(DEMO) plan -input=false $(TF_VARS) -out=$(GKE_PLAN)
+	terraform -chdir=$(DEMO) show -json $(GKE_PLAN) | python3 $(CURDIR)/gke_plan_check.py
+	@echo "Review the plan above; make gke-infra applies exactly this plan (U10)."
+
+# Applies the reviewed saved plan (Terraform does not ask again for a saved plan), then KEDA,
+# which Terraform shows and asks about.
+gke-infra: guard-project guard-vars guard-password guard-no-auto guard-gke-tfvars guard-tools .demo-init
+	@test -f $(DEMO)/$(GKE_PLAN) || { echo "No saved plan: run make gke-plan and review it first"; exit 2; }
+	terraform -chdir=$(DEMO) apply -input=false $(GKE_PLAN)
+	rm -f $(DEMO)/$(GKE_PLAN)
+	terraform -chdir=$(K8S) init -input=false -reconfigure -backend-config=bucket=$(P_STATE_BUCKET)
+	terraform -chdir=$(K8S) apply -input=true $(TF_VARS)
+
+# U9: the key goes from the Keychain straight into Secret Manager. It is never echoed, written to a
+# file, put on a command line or kept in Terraform state.
+decisions-key: guard-project guard-no-auto guard-tools
+	@command -v security >/dev/null || { echo "decisions-key: needs the macOS Keychain (security)"; exit 2; }
+	@key="$$(security find-generic-password -s galla-decisions-api-key -w 2>/dev/null)" || { echo "Keychain item galla-decisions-api-key not found (U9)"; exit 2; }; \
+	[[ $${#key} -ge 30 && "$$key" != *[[:space:]]* ]] || { echo "galla-decisions-api-key does not look like an API key"; exit 2; }; \
+	printf '%s' "$$key" | gcloud secrets versions add galla-gemini-decisions-api-key --project=$(P_PROJECT) --data-file=- --format='value(name)'; \
+	echo "Decisions API key added (value not shown)."
+
+gke-creds: guard-project guard-vars guard-tools
+	gcloud container clusters get-credentials $(CLUSTER) --project=$(P_PROJECT) --region=$(P_REGION) --dns-endpoint
+
+k8s-check:
+	bash $(CURDIR)/k8s/check.sh
+
+# After gke-infra: the static IPs are known, so the overlays and the Skaffold verify step get the
+# real sslip.io hosts (commit the result: hosts are public, not secret).
+k8s-hosts: guard-project guard-vars .demo-init
+	terraform -chdir=$(DEMO) output -json gke_hosts | python3 -c 'import json, re, sys; \
+	h = json.load(sys.stdin); ok = re.compile(r"^(api|app)(-staging)?\.[0-9]{1,3}(\.[0-9]{1,3}){3}\.sslip\.io$$"); \
+	assert h and all(ok.match(v) for v in h.values()), "gke_hosts missing or malformed"; \
+	envs = {"prod": (h["api"], h["app"]), "staging": (h["api_staging"], h["app_staging"])}; \
+	[open(f"$(CURDIR)/k8s/overlays/{e}/hosts.env", "w").write("# Written by make k8s-hosts from terraform output gke_hosts.\nAPI_HOST=%s\nAPP_HOST=%s\n" % envs[e]) for e in envs]; \
+	p = "$(CURDIR)/skaffold.yaml"; s = open(p).read(); \
+	s = re.sub(r"api-staging\.[0-9.]+\.sslip\.io", h["api_staging"], s); s = re.sub(r"app-staging\.[0-9.]+\.sslip\.io", h["app_staging"], s); \
+	s = re.sub(r"(?<![-\w])api\.[0-9.]+\.sslip\.io", h["api"], s); s = re.sub(r"(?<![-\w])app\.[0-9.]+\.sslip\.io", h["app"], s); \
+	open(p, "w").write(s); print("hosts:", ", ".join(sorted(h.values())))'
+
+release: guard-project guard-vars guard-tag guard-clean guard-no-auto guard-gke-tfvars guard-tools .demo-init
+	@sa="$$(terraform -chdir=$(DEMO) output -raw build_service_account)"; \
+	repo="$$(terraform -chdir=$(DEMO) output -raw repository_id)"; \
+	src="$$(terraform -chdir=$(DEMO) output -raw build_source_bucket)"; \
+	api="$$(terraform -chdir=$(DEMO) output -json gke_hosts | python3 -c 'import json,sys; print(json.load(sys.stdin)["api"])')"; \
+	fb_key="$$(terraform -chdir=$(DEMO) output -raw firebase_api_key)"; \
+	fb_domain="$$(terraform -chdir=$(DEMO) output -raw firebase_auth_domain)"; \
+	set -x; \
+	gcloud builds submit $(P_ROOT) --project=$(P_PROJECT) --region=$(P_REGION) \
+	  --config=$(CURDIR)/cloudbuild-gke.yaml --service-account="$$sa" --gcs-source-staging-dir="gs://$$src/source" \
+	  --substitutions=_REGION=$(P_REGION),_REPO=$$repo,_TAG=$(P_TAG),_PIPELINE=$(PIPELINE),_WEB_API_URL=https://$$api,_FIREBASE_API_KEY=$$fb_key,_FIREBASE_AUTH_DOMAIN=$$fb_domain
+
+# Production needs an approval in Cloud Deploy (U10 per release); this never approves.
+promote: guard-project guard-vars guard-tag guard-no-auto guard-tools
+	gcloud deploy releases promote --release=rel-$(P_TAG) --delivery-pipeline=$(PIPELINE) \
+	  --project=$(P_PROJECT) --region=$(P_REGION) --to-target=$(PIPELINE)-prod
+	@echo "Approve the rollout in Cloud Deploy (or: gcloud deploy rollouts approve ...) to start the canary."
+
+gke-smoke: guard-project guard-vars guard-gke-env guard-tools .demo-init
+	kubectl -n keda wait --for=condition=Available deployment --all --timeout=120s
+	@hosts="$$(terraform -chdir=$(DEMO) output -json gke_hosts)"; \
+	sfx=$(if $(filter prod,$(P_GKE_ENV)),,_staging); \
+	api="$$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["api'"$$sfx"'"])' "$$hosts")"; \
+	app="$$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["app'"$$sfx"'"])' "$$hosts")"; \
+	curl -fsS --max-time 20 "https://$$api/health" && echo && \
+	curl -fsS --max-time 20 -o /dev/null -w 'web %{http_code}\n' "https://$$app/"
+
+# P22 retires Cloud Run. Until then this only shows the change; it never applies.
+cloudrun-retire: guard-project guard-vars guard-password guard-no-auto guard-gke-tfvars .demo-init
+	terraform -chdir=$(DEMO) plan -input=false -destroy $(TF_VARS) -target=module.api -target=module.web
+	@echo "Plan only. P22 applies the retirement after the GKE track is verified."
+
 # Python with httpx for the registration step (agent/deploy/register_gemini_enterprise.py).
 venv: $(VENV)/bin/python
 $(VENV)/bin/python:
@@ -222,3 +320,12 @@ guard-clean:
 
 guard-tools:
 	@for t in terraform gcloud python3 curl; do command -v $$t >/dev/null || { echo "$$t not found on PATH"; exit 2; }; done
+
+guard-no-auto:
+	@$(if $(call truthy,AUTO_APPROVE),echo "AUTO_APPROVE is refused for the GKE targets: every GKE apply is reviewed (U10)"; exit 2,:)
+
+guard-gke-tfvars:
+	@grep -Eq '^[[:space:]]*gke_enabled[[:space:]]*=[[:space:]]*true[[:space:]]*(#.*)?$$' $(DEMO)/terraform.tfvars 2>/dev/null || { echo "Set gke_enabled = true in deploy/terraform/envs/demo/terraform.tfvars (not with -var: later applies must keep it)"; exit 2; }
+
+guard-gke-env:
+	@$(if $(GKE_ENV_OK),:,echo "Set GKE_ENV=staging or GKE_ENV=prod"; exit 2)

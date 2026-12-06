@@ -1,0 +1,190 @@
+# Cloud Build of the GKE services (make release, execution-plan P16): test -> build -> push ->
+# Cloud Deploy release. The release lands in staging; make promote moves it to the approved prod
+# canary. Run from the repo root:
+#
+#   gcloud builds submit . --config deploy/cloudbuild-gke.yaml --substitutions=_TAG=<commit>,...
+#
+# Same rules as cloudbuild.yaml: substitutions are checked first and reach the check script only as
+# environment variables; images are tagged with the commit (never latest). Images are pushed by
+# explicit steps, because the release must reference pushed images (the images: list would push
+# only after the last step). Until P17-P19 add backend/cmd/<service>, the service builds fail with
+# "cmd/<service> does not exist yet", as intended.
+#
+# The dashboard bakes its API URL at build time (Vite), so one web image serves one API host
+# (_WEB_API_URL, the production api host). P21 moves it to runtime configuration so the same
+# image can be promoted from staging to production.
+
+substitutions:
+  _REGION: asia-south1
+  _REPO: galla
+  _TAG: ""
+  _PIPELINE: galla
+  _WEB_API_URL: ""
+  _FIREBASE_API_KEY: ""
+  _FIREBASE_AUTH_DOMAIN: ""
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  dynamicSubstitutions: true
+  machineType: E2_HIGHCPU_8
+
+timeout: 3600s
+
+steps:
+  - id: check-substitutions
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    env:
+      - GALLA_TAG=${_TAG}
+      - GALLA_API_URL=${_WEB_API_URL}
+      - GALLA_REGION=${_REGION}
+      - GALLA_PIPELINE=${_PIPELINE}
+      - GALLA_FIREBASE_API_KEY=${_FIREBASE_API_KEY}
+      - GALLA_FIREBASE_AUTH_DOMAIN=${_FIREBASE_AUTH_DOMAIN}
+    args:
+      - -c
+      - |
+        set -eu
+        tag="$${GALLA_TAG}"; api_url="$${GALLA_API_URL}"; region="$${GALLA_REGION}"; pipeline="$${GALLA_PIPELINE}"
+        fb_key="$${GALLA_FIREBASE_API_KEY}"; fb_domain="$${GALLA_FIREBASE_AUTH_DOMAIN}"
+        nl=$$'\n'
+        # Release names allow lower-case letters, digits and '-': the tag must too.
+        [[ "$$tag" != *"$$nl"* && "$$tag" =~ ^[a-z0-9][a-z0-9-]{0,49}$$ && "$$tag" != "latest" ]] || { echo "_TAG must be a commit tag (lower-case letters, digits, -; not latest)"; exit 1; }
+        [[ "$$api_url" != *"$$nl"* && "$$api_url" =~ ^https://api\.[0-9.]+\.sslip\.io$$ ]] || { echo "_WEB_API_URL must be https://api.<ip>.sslip.io (terraform output gke_hosts)"; exit 1; }
+        [[ "$$region" != *"$$nl"* && "$$region" =~ ^[a-z]+-[a-z]+[0-9]+$$ ]] || { echo "_REGION must be a region id"; exit 1; }
+        [[ "$$pipeline" != *"$$nl"* && "$$pipeline" =~ ^[a-z][a-z0-9-]{0,62}$$ ]] || { echo "_PIPELINE must be a pipeline name"; exit 1; }
+        [[ "$$fb_key" != *"$$nl"* && "$$fb_key" =~ ^[A-Za-z0-9_-]{20,100}$$ ]] || { echo "_FIREBASE_API_KEY must be the sign-in browser key"; exit 1; }
+        [[ "$$fb_domain" != *"$$nl"* && "$$fb_domain" =~ ^[a-z0-9][a-z0-9.-]*\.firebaseapp\.com$$ ]] || { echo "_FIREBASE_AUTH_DOMAIN must be <project>.firebaseapp.com"; exit 1; }
+        echo "substitutions ok: tag $$tag"
+
+  # --- tests ---
+  - id: test-backend
+    name: gcr.io/cloud-builders/docker
+    waitFor: [check-substitutions]
+    entrypoint: bash
+    args: [-c, "docker build --target test -t galla-backend-test backend && docker run --rm galla-backend-test"]
+
+  # Cloud SQL schema, RLS, Pub/Sub and Cloud Storage behaviour against Postgres 16, the Pub/Sub
+  # emulator and fake-gcs-server (P15: the plain test target does not include -tags=integration).
+  - id: test-integration
+    name: gcr.io/cloud-builders/docker
+    waitFor: [check-substitutions]
+    entrypoint: bash
+    args: [-c, "docker compose --profile test run --rm backend-integration; rc=$$?; docker compose --profile test down -v; exit $$rc"]
+
+  - id: test-frontend
+    name: gcr.io/cloud-builders/docker
+    waitFor: [check-substitutions]
+    entrypoint: bash
+    args: [-c, "docker build --target test -t galla-frontend-test frontend && docker run --rm galla-frontend-test"]
+
+  # --- images (after all tests) ---
+  - id: build-api-gateway
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-integration, test-frontend]
+    args: [build, --target, service-static, --build-arg, SERVICE=api-gateway, -t, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api-gateway:${_TAG}", backend]
+
+  - id: build-voice-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-integration, test-frontend]
+    args: [build, --target, service-media, --build-arg, SERVICE=voice-service, -t, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/voice-service:${_TAG}", backend]
+
+  - id: build-transcript-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-integration, test-frontend]
+    args: [build, --target, service-media, --build-arg, SERVICE=transcript-service, -t, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/transcript-service:${_TAG}", backend]
+
+  - id: build-analysis-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-integration, test-frontend]
+    args: [build, --target, service-static, --build-arg, SERVICE=analysis-service, -t, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/analysis-service:${_TAG}", backend]
+
+  - id: build-record-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-integration, test-frontend]
+    args: [build, --target, service-static, --build-arg, SERVICE=record-service, -t, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/record-service:${_TAG}", backend]
+
+  - id: build-dlq-handler
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-integration, test-frontend]
+    args: [build, --target, service-static, --build-arg, SERVICE=dlq-handler, -t, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/dlq-handler:${_TAG}", backend]
+
+  - id: build-migrate
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-integration, test-frontend]
+    args: [build, --target, service-static, --build-arg, SERVICE=migrate, -t, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/migrate:${_TAG}", backend]
+
+  - id: build-web
+    name: gcr.io/cloud-builders/docker
+    waitFor: [test-backend, test-integration, test-frontend]
+    args:
+      - build
+      - --build-arg
+      - VITE_API_BASE_URL=${_WEB_API_URL}
+      - --build-arg
+      - VITE_FIREBASE_API_KEY=${_FIREBASE_API_KEY}
+      - --build-arg
+      - VITE_FIREBASE_AUTH_DOMAIN=${_FIREBASE_AUTH_DOMAIN}
+      - --build-arg
+      - VITE_FIREBASE_PROJECT_ID=$PROJECT_ID
+      - -t
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/web:${_TAG}"
+      - frontend
+
+  - id: push-api-gateway
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-api-gateway]
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api-gateway:${_TAG}"]
+
+  - id: push-voice-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-voice-service]
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/voice-service:${_TAG}"]
+
+  - id: push-transcript-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-transcript-service]
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/transcript-service:${_TAG}"]
+
+  - id: push-analysis-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-analysis-service]
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/analysis-service:${_TAG}"]
+
+  - id: push-record-service
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-record-service]
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/record-service:${_TAG}"]
+
+  - id: push-dlq-handler
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-dlq-handler]
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/dlq-handler:${_TAG}"]
+
+  - id: push-migrate
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-migrate]
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/migrate:${_TAG}"]
+
+  - id: push-web
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-web]
+    args: [push, "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/web:${_TAG}"]
+
+  # --- release: Cloud Deploy renders deploy/skaffold.yaml and rolls out to staging ---
+  - id: release
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    waitFor: [push-api-gateway, push-voice-service, push-transcript-service, push-analysis-service, push-record-service, push-dlq-handler, push-migrate, push-web]
+    entrypoint: gcloud
+    args:
+      - deploy
+      - releases
+      - create
+      - rel-${_TAG}
+      - --project=$PROJECT_ID
+      - --region=${_REGION}
+      - --delivery-pipeline=${_PIPELINE}
+      - --source=.
+      - --gcs-source-staging-dir=gs://$PROJECT_ID-galla-deploy-artifacts/source
+      - --skaffold-file=deploy/skaffold.yaml
+      - --images=api-gateway=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api-gateway:${_TAG},voice-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/voice-service:${_TAG},transcript-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/transcript-service:${_TAG},analysis-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/analysis-service:${_TAG},record-service=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/record-service:${_TAG},dlq-handler=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/dlq-handler:${_TAG},migrate=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/migrate:${_TAG},web=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/web:${_TAG}

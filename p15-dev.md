@@ -1,7 +1,7 @@
 # P15 — Contract v4, database schema and shared packages: hand-off
 
 **Status: ✅ Done (6 Dec 2026). Open: your review of the v4 contract**, which freezes it (P15 exit gate). Branch
-`p15-contract-v4`, not committed.
+`p15-contract-v4`, pushed as `0ad2e19`.
 
 ## What was built
 
@@ -84,4 +84,4 @@ Notes:
 - **Your review of the v4 contract** (`docs/api-contract.md` §12, `backend/internal/contract/v4/`) freezes it.
 - `db` unit coverage is 33%. The rest is covered only by `-tags=integration`, which the standard `backend-test` run does not include. P16's Cloud Build step must run `backend-integration`.
 - `users` has no row-level security (no shop column). Only the gateway and record-service can read it.
-- Not committed and not pushed.
+- Pushed on `p15-contract-v4` (`0ad2e19`), not merged to main.

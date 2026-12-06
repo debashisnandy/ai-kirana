@@ -8,6 +8,7 @@
 #   3. terraform test (mock Google provider) wherever a tests/ folder exists
 #   4. tflint --recursive (terraform + google rulesets, deploy/terraform/.tflint.hcl)
 #   5. shell syntax of smoke.sh and check.sh; cloudbuild.yaml parses and pushes only tagged images
+#   6. GKE manifests: deploy/k8s/check.sh (render, kubeconform, conftest; P16)
 #
 # Needs terraform >= 1.9 and tflint on PATH (and network for the first provider download).
 # Set TF_PLUGIN_CACHE_DIR to reuse providers between runs. Exit 1 if any check failed.
@@ -29,7 +30,7 @@ done
 step "terraform fmt"
 if terraform -chdir="$tf" fmt -check -recursive -diff; then ok "fmt"; else bad "fmt (run: terraform -chdir=deploy/terraform fmt -recursive)"; fi
 
-roots=("$tf/bootstrap" "$tf/envs/demo")
+roots=("$tf/bootstrap" "$tf/envs/demo" "$tf/envs/demo-k8s")
 for m in "$tf"/modules/*/; do roots+=("${m%/}"); done
 
 step "terraform validate and test"
@@ -71,11 +72,11 @@ else
 fi
 
 step "scripts and cloudbuild.yaml"
-for s in "$here/smoke.sh" "$here/check.sh"; do
+for s in "$here/smoke.sh" "$here/check.sh" "$here/k8s/check.sh"; do
   if bash -n "$s"; then ok "bash -n $(basename "$s")"; else bad "bash -n $(basename "$s")"; fi
 done
 if command -v shellcheck >/dev/null; then
-  if shellcheck "$here/smoke.sh" "$here/check.sh"; then ok "shellcheck"; else bad "shellcheck"; fi
+  if shellcheck "$here/smoke.sh" "$here/check.sh" "$here/k8s/check.sh"; then ok "shellcheck"; else bad "shellcheck"; fi
 else
   echo "skip  shellcheck (not installed)"
 fi
@@ -103,6 +104,9 @@ if problems:
 print("ok    cloudbuild.yaml structure")
 PY
 then :; else bad "cloudbuild.yaml"; fi
+
+step "GKE manifests (deploy/k8s)"
+if bash "$here/k8s/check.sh"; then ok "k8s-check"; else bad "k8s-check"; fi
 
 echo
 if ((failures > 0)); then

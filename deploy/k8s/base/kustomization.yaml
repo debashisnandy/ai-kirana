@@ -1,0 +1,27 @@
+# Galla services on GKE (execution-plan P16). Render with an overlay, never the base alone:
+#   kubectl kustomize deploy/k8s/overlays/staging
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: galla
+resources:
+  - serviceaccounts.yaml
+  - secretproviderclasses.yaml
+  - api-gateway.yaml
+  - api-gateway-service.yaml
+  - voice-service.yaml
+  - transcript-service.yaml
+  - analysis-service.yaml
+  - analysis-service-service.yaml
+  - record-service.yaml
+  - record-service-service.yaml
+  - dlq-handler.yaml
+  - web.yaml
+  - web-service.yaml
+  - migrate-job.yaml
+  - networkpolicies.yaml
+  - pdb.yaml
+  - hpa.yaml
+  - keda.yaml
+  - ingress.yaml

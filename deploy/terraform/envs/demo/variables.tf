@@ -222,3 +222,11 @@ variable "judge_identity_email" {
     error_message = "Set judge_identity_email and judge_identity_uid together, or leave both empty."
   }
 }
+
+# ---- GKE track (execution-plan v4, P16) ----
+
+variable "gke_enabled" {
+  description = "Create the GKE track (cluster, Cloud SQL, Pub/Sub, Cloud Deploy...), e.g. true. Set it in terraform.tfvars, not with -var: once applied, every later apply (make deploy, cloud-down) must see true, or it plans to remove the track."
+  type        = bool
+  default     = false
+}

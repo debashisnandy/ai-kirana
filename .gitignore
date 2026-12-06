@@ -103,13 +103,15 @@ __pycache__/
 
 # Terraform
 .terraform/
+# Saved plans hold sensitive values (generated passwords): never commit them (make gke-plan).
+*.tfplan
 *.tfstate
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
 # Agent source archive written by the agent_engine module at plan time.
 deploy/terraform/**/.build/
-# Lock files are kept for the two roots (bootstrap, envs/demo) only.
+# Lock files are kept for the roots (bootstrap, envs/demo, envs/demo-k8s) only.
 deploy/terraform/modules/**/.terraform.lock.hcl
 
 # Python venv of the registration step (make -C deploy venv).
