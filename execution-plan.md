@@ -52,9 +52,9 @@ Enterprise "Who owes me money?" in Hindi/Bengali and gets a grounded answer.
 | P4 Mobile app | ✅ Done — runs on web and Android end to end; iOS builds, recording not driven | [p4-mobile-dev.md](p4-mobile-dev.md) |
 | P5 Infrastructure as code | ✅ Done — QA passed (cloud-only cases open) | [qa/p5/report.md](qa/p5/report.md) |
 | P6 Backend accounts (Google sign-in, shop registration, read-only agent) | ✅ Done — merged to main (`a2ad3df`, PR #7) | [p6-dev.md](p6-dev.md) |
-| P7 Dashboard: Continue with Google + Set up your shop | ✅ Done — branch `p7-dashboard-google`, all frontend tests pass; signs out on a refused session; Google popup not driven by automation | [p7-dev.md](p7-dev.md) (on that branch) |
-| P8 Mobile: Continue with Google (web, Android, iOS) + start-up splash | ✅ Done — branch `p8-mobile-google`, all mobile tests pass; no default shop; native sign-in not yet run on a device (needs U4/U5 + P10b) | [p8-dev.md](p8-dev.md) (on that branch) |
-| P6 follow-up: sessions end with the account | ✅ Done — branch `p6-session-check`: a token works only while its user, shop and role are live; all backend tests pass | [p6-dev.md](p6-dev.md) "Follow-up" (on that branch) |
+| P7 Dashboard: Continue with Google + Set up your shop | ✅ Done — merged to main (`0825ffc`); 790 frontend tests pass; signs out on a refused session; Google popup not driven by automation | [p7-dev.md](p7-dev.md) |
+| P8 Mobile: Continue with Google (web, Android, iOS) + start-up splash | ✅ Done — merged to main (`ee38d76`); 439 mobile tests pass; no default shop; native sign-in not yet run on a device (needs U4/U5 + P10b) | [p8-dev.md](p8-dev.md) |
+| P6 follow-up: sessions end with the account | ✅ Done — merged to main (`fabea65`): a token works only while its user, shop and role are live; all backend tests pass | [p6-dev.md](p6-dev.md) "Follow-up" |
 | P9–P14 | ⏳ This plan (§6) | — |
 
 ### 1.3 Facts every phase must know (found 6 Dec)
@@ -302,6 +302,8 @@ Commands that need a secret read it from the Keychain inline, for example
 
 ### P6 — Backend: accounts without defaults, agent role, Google sign-up
 
+**Status: ✅ Done (6 Dec 2026)** — merged to main (`a2ad3df`, PR #7; follow-up `fabea65`). Hand-off: [p6-dev.md](p6-dev.md).
+
 **Lane A · Depends on:** nothing · **Blocks:** P10b, P12, P13 · **Time box:** 75 min · **Branch:** `p6-backend-accounts`
 
 **Goal.** No account exists unless a Google sign-up or the deploy configuration creates it.
@@ -375,6 +377,8 @@ shop; nightly job covers two shops in different timezones; contract examples 02,
 
 ### P7 — Web dashboard: "Continue with Google" sign-in and shop registration
 
+**Status: ✅ Done (6 Dec 2026)** — merged to main (`0825ffc`). Hand-off: [p7-dev.md](p7-dev.md). Open: the Google popup was not driven end to end by automation.
+
 **Lane B · Depends on:** contract §3 only (use mocks; integrate with P6 when it lands) · **Blocks:** P10b · **Time box:** 75 min · **Branch:** `p7-dashboard-google`
 
 **Goal.** The dashboard login screen offers only **Continue with Google**. A new Google user
@@ -420,6 +424,8 @@ backend error shown; popup closed by user shows no error; after registration, pa
 ---
 
 ### P8 — Mobile: "Continue with Google" on web, Android and iOS
+
+**Status: ✅ Done (6 Dec 2026)** — merged to main (`ee38d76`), with the start-up splash. Hand-off: [p8-dev.md](p8-dev.md). Open: native Android/iOS Google sign-in not yet run on a device (needs §5 U4/U5 and P10b).
 
 **Lane C · Depends on:** contract §3 only (mocks first) · **Blocks:** P10b (web), P13 · **Time box:** 75 min web, +45 min native · **Branch:** `p8-mobile-google`
 
