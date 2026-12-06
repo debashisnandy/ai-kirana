@@ -74,3 +74,70 @@ export function createTokenStore(storage: Storage): TokenStore {
     clearToken: () => storage.remove(TOKEN_KEY),
   };
 }
+
+/** Storage key for the logged-in shop (non-secret, AsyncStorage). */
+export const SHOP_KEY = "vbk_shop";
+
+/**
+ * Shop summary persisted across app restarts (BUG-B3-8).
+ * `timezone` is present only when the login payload carried one.
+ */
+export interface PersistedShop {
+  id: string;
+  name: string;
+  preferredLanguage: string;
+  timezone?: string;
+}
+
+/**
+ * Shop store over any Storage. Contract: loadShop returns null for a
+ * missing or corrupt value (never a half-built shop, never throws on
+ * bad JSON); saveShop overwrites; clearShop removes. Storage backend
+ * errors propagate. Side effects: writes under {@link SHOP_KEY} only.
+ */
+export interface ShopStore {
+  saveShop(shop: PersistedShop): Promise<void>;
+  loadShop(): Promise<PersistedShop | null>;
+  clearShop(): Promise<void>;
+}
+
+/** Build a ShopStore on the given backend (AsyncStorage in the app). */
+export function createShopStore(storage: Storage): ShopStore {
+  return {
+    async saveShop(shop: PersistedShop): Promise<void> {
+      const saved: PersistedShop = {
+        id: shop.id,
+        name: shop.name,
+        preferredLanguage: shop.preferredLanguage,
+        ...(shop.timezone ? { timezone: shop.timezone } : {}),
+      };
+      await storage.set(SHOP_KEY, JSON.stringify(saved));
+    },
+    async loadShop(): Promise<PersistedShop | null> {
+      const raw = await storage.get(SHOP_KEY);
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw) as Partial<PersistedShop> | null;
+        if (
+          !parsed ||
+          typeof parsed.id !== "string" ||
+          !parsed.id ||
+          typeof parsed.name !== "string" ||
+          typeof parsed.preferredLanguage !== "string"
+        )
+          return null;
+        return {
+          id: parsed.id,
+          name: parsed.name,
+          preferredLanguage: parsed.preferredLanguage,
+          ...(typeof parsed.timezone === "string" && parsed.timezone
+            ? { timezone: parsed.timezone }
+            : {}),
+        };
+      } catch {
+        return null;
+      }
+    },
+    clearShop: () => storage.remove(SHOP_KEY),
+  };
+}

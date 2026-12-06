@@ -53,8 +53,19 @@ export function KhataLine({
       ? translate(lang, "amount.unclear")
       : `${entry.type === "PAYMENT" ? "+" : ""}${formatAmount(entry.amount)}`;
   const itemsText = (entry.items ?? [])
-    .map((i) => (i.quantity ? `${i.name} ${i.quantity}` : i.name))
+    .map((i) =>
+      i.quantity !== null && i.quantity !== undefined
+        ? `${i.name} ${i.quantity}`
+        : i.name,
+    )
     .join(", ");
+  // Corrupt confidence (NaN, non-numeric) is treated as 0 so the sticker
+  // says Needs Review instead of presenting it as a clean low score.
+  const safeConfidence =
+    typeof entry.confidence === "number" &&
+    Number.isFinite(entry.confidence)
+      ? entry.confidence
+      : 0;
   const excerpt = entry.excerpt ?? "";
   const excerptScript = scriptOf(excerpt);
   return (
@@ -127,7 +138,7 @@ export function KhataLine({
           marginTop: space[1],
         }}
       >
-        <ConfidenceSticker confidence={entry.confidence} lang={lang} />
+        <ConfidenceSticker confidence={safeConfidence} lang={lang} />
         {onConfirm ? (
           <Button
             size="sm"

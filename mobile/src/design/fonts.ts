@@ -41,10 +41,12 @@ export function font(
   if (role === "mono") return "IBMPlexMono_600SemiBold";
   if (role === "bangla") return "TiroBangla_400Regular";
   if (role === "indic") {
+    // Loaded indic weights are 400 and 700, so the nearest-weight
+    // midpoint is 550: 600 (and 500's upper neighbour) snap correctly.
     if (script === "bengali")
-      return weight >= 700 ? "HindSiliguri_700Bold" : "HindSiliguri_400Regular";
+      return weight >= 550 ? "HindSiliguri_700Bold" : "HindSiliguri_400Regular";
     if (script === "devanagari")
-      return weight >= 700
+      return weight >= 550
         ? "NotoSansDevanagari_700Bold"
         : "NotoSansDevanagari_400Regular";
   }

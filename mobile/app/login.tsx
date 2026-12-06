@@ -18,6 +18,9 @@ import { Waveform } from "../src/components/ui/Waveform";
 import { useSession } from "../src/features/auth/session";
 import { api } from "../src/lib/client";
 import { useLanguage } from "../src/lib/i18n";
+import { asyncStorage, createShopStore } from "../src/lib/storage";
+
+const shopStore = createShopStore(asyncStorage);
 
 /** Login screen (§8.1). */
 export default function Login(): React.JSX.Element {
@@ -27,24 +30,44 @@ export default function Login(): React.JSX.Element {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = () => {
-    if (!email.trim()) return setError(t("login.emailRequired"));
-    if (!password) return setError(t("login.passwordRequired"));
+    if (!email.trim()) {
+      setError(t("login.emailRequired"));
+      setEmailError(t("login.emailRequired"));
+      return;
+    }
+    if (!password) {
+      setError(t("login.passwordRequired"));
+      setPasswordError(t("login.passwordRequired"));
+      return;
+    }
     setError("");
+    setEmailError("");
+    setPasswordError("");
     setBusy(true);
     api
       .login(email.trim(), password)
       .then(async (r) => {
         setShop(r.shop);
+        // Persist the shop so a restart with a valid token restores it
+        // (BUG-B3-8). Login already succeeded server-side, so a storage
+        // failure must not be reported as a failed login.
+        await shopStore.saveShop(r.shop).catch(() => undefined);
         // Shop language is only a default: a language the user already
         // chose (guide §8.1) must survive login.
         if (r.shop.preferredLanguage)
           await applyShopLanguage(r.shop.preferredLanguage);
         router.replace("/(shop)");
       })
-      .catch((e: Error) => setError(e.message || t("login.wrong")))
+      .catch((e: Error) => {
+        const message = e.message || t("login.wrong");
+        setError(message);
+        setPasswordError(message);
+      })
       .finally(() => setBusy(false));
   };
 
@@ -112,21 +135,29 @@ export default function Login(): React.JSX.Element {
         </Text>
         <Waveform bars={32} active={false} />
         {error ? <Notice tone="error">{error}</Notice> : null}
-        <Field label={t("login.email")} error={undefined}>
+        <Field label={t("login.email")} error={emailError || undefined}>
           <Input
             testID="login-email"
             value={email}
-            onChangeText={setEmail}
+            invalid={!!emailError}
+            onChangeText={(v) => {
+              setEmail(v);
+              setEmailError("");
+            }}
             autoCapitalize="none"
             keyboardType="email-address"
             placeholder={t("login.email")}
           />
         </Field>
-        <Field label={t("login.password")}>
+        <Field label={t("login.password")} error={passwordError || undefined}>
           <Input
             testID="login-password"
             value={password}
-            onChangeText={setPassword}
+            invalid={!!passwordError}
+            onChangeText={(v) => {
+              setPassword(v);
+              setPasswordError("");
+            }}
             secureTextEntry
             placeholder={t("login.password")}
           />

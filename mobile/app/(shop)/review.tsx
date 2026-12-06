@@ -187,7 +187,12 @@ export default function Review(): React.JSX.Element {
                     typeof dismissEntry.customer === "string"
                       ? dismissEntry.customer
                       : dismissEntry.customer.name,
-                  amount: String(dismissEntry.amount ?? ""),
+                  amount:
+                    dismissEntry.amount === null ||
+                    dismissEntry.amount === undefined ||
+                    !Number.isFinite(dismissEntry.amount)
+                      ? t("amount.unclear")
+                      : String(dismissEntry.amount),
                 })
               : ""}
           </Text>

@@ -1,5 +1,6 @@
 /**
- * Root layout. Responsibility: fonts + splash hold, providers, auth gate.
+ * Root layout. Responsibility: fonts + splash hold, providers, auth
+ * gate, shop restore on restart, and healthz re-check on foreground.
  * Must never: contain screen logic or read env directly.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,19 +8,40 @@ import { useFonts } from "expo-font";
 import { Stack, useRouter, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { AppState } from "react-native";
 import { FONT_MAP } from "../src/design/fonts-loader";
-import { color, fs, space } from "../src/design/tokens";
-import { font } from "../src/design/fonts";
-import { SessionProvider } from "../src/features/auth/session";
+import { SessionProvider, useSession } from "../src/features/auth/session";
 import { tokenStore } from "../src/lib/client";
 import { LanguageProvider } from "../src/lib/i18n";
+import { asyncStorage, createShopStore } from "../src/lib/storage";
 import { ToastProvider } from "../src/components/ui/Toast";
 
 void SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, networkMode: "always" } },
 });
+const shopStore = createShopStore(asyncStorage);
+
+/**
+ * Restores the persisted shop into the session on restart (BUG-B3-8).
+ * Contract: only while a token exists; a missing or corrupt saved shop
+ * leaves the session empty. Side effects: one storage + token read.
+ */
+function ShopRestore(): null {
+  const { setShop } = useSession();
+  useEffect(() => {
+    let live = true;
+    Promise.all([tokenStore.getToken(), shopStore.loadShop()])
+      .then(([token, saved]) => {
+        if (live && token && saved) setShop(saved);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [setShop]);
+  return null;
+}
 
 /** Root layout; splash held until fonts load, then the auth gate routes. */
 export default function RootLayout(): React.JSX.Element | null {
@@ -31,6 +53,23 @@ export default function RootLayout(): React.JSX.Element | null {
   useEffect(() => {
     if (loaded || error) void SplashScreen.hideAsync();
   }, [loaded, error]);
+
+  // Font failure must never blank the app (BUG-B1-3): log it and fall
+  // through to rendering below, where RN uses fallback system fonts
+  // for the unloaded families.
+  useEffect(() => {
+    if (error)
+      console.error("Fonts failed to load; using fallback fonts.", error);
+  }, [error]);
+
+  // Re-check /healthz when the app returns to the foreground (§5.3).
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active")
+        void queryClient.invalidateQueries({ queryKey: ["healthz"] });
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (!loaded && !error) return;
@@ -57,33 +96,12 @@ export default function RootLayout(): React.JSX.Element | null {
   }, [gate, pathname, router]);
 
   if (!loaded && !error) return null;
-  if (error) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: color.surface,
-          padding: space[5],
-          justifyContent: "center",
-        }}
-      >
-        <Text
-          style={{
-            fontFamily: font("body", 700),
-            fontSize: fs[15],
-            color: color.credit,
-          }}
-        >
-          Fonts failed to load. Restart the app.
-        </Text>
-      </View>
-    );
-  }
   return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
         <SessionProvider>
           <ToastProvider>
+            <ShopRestore />
             <Stack screenOptions={{ headerShown: false }} />
           </ToastProvider>
         </SessionProvider>
