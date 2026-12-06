@@ -46,6 +46,7 @@ usage() { echo "upload-samples: $*" >&2; exit 2; }
 [[ "$DEVICE_ID" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || usage "GALLA_DEVICE_ID must be [A-Za-z0-9_-]"
 [[ "$PROCESS" =~ ^[01]$ ]] || usage "GALLA_PROCESS must be 0 or 1"
 for tool in curl python3 shasum; do command -v "$tool" >/dev/null || usage "$tool is required"; done
+python3 -c 'import datetime,sys; datetime.date.fromisoformat(sys.argv[1])' "$DATE" 2>/dev/null || usage "GALLA_DATE is not a real date: $DATE"
 API_URL="${API_URL%/}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

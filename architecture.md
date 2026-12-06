@@ -119,7 +119,7 @@ flowchart TD
 | ------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | ADR-001 | Product name is Galla AI                                                                                  | Accepted                               |
 | ADR-002 | Gemini on Google Cloud is the AI provider; Mumbai region                                                  | Accepted                               |
-| ADR-003 | Model selection: Flash-Lite for audio, Flash for analysis                                                 | Accepted                               |
+| ADR-003 | Model selection: Flash for audio (was Flash-Lite until P11), Flash for analysis                          | Accepted (amended 6 Dec 2026)          |
 | ADR-004 | Model names are configuration behind a Provider interface                                                 | Accepted                               |
 | ADR-005 | Line classification uses the Gemini Decisions API, with masking first                                     | Accepted (interim residency exception) |
 | ADR-006 | No translation step; native script is the source of truth                                                 | Accepted                               |
@@ -185,9 +185,14 @@ Each decision states its context, the decision, its consequences, and the altern
 
 | Task                                        | Model                                                          | Reason                                               |
 | ------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
-| Transcription, speaker labels               | Gemini 3.5 Flash-Lite                                          | Accepts audio, available in Mumbai, low cost         |
+| Transcription, speaker labels               | Gemini 3.5 Flash (Flash-Lite until P11)                        | Accepts audio, available in Mumbai; writes native script (P11) |
 | Line labels                                 | Gemini Decision 1 (Decisions API), with Flash-Lite as fallback | Calibrated probabilities; no output tokens (ADR-005) |
 | Analysis, summaries, report text, assistant | Gemini 3.5 Flash                                               | Long context, structured output, available in Mumbai |
+
+- **Amendment (6 Dec 2026, P11).** On the real Hindi and Bengali recordings, Flash-Lite romanized every
+  clip, or wrote Bengali in Devanagari, which breaks the native-script evidence the owner approves. Flash
+  wrote native script, and 11 of 12 deployed clip-runs passed ([docs/accuracy.md](docs/accuracy.md)). The cloud
+  deployment transcribes with Flash (Terraform `gemini_audio_model`). The model stays configuration (ADR-004).
 
 - **Rejected.**
   - _Gemini 3.8 Flash_: Mumbai is not listed as a processing location.

@@ -1,0 +1,78 @@
+{
+  "date": "2026-12-03",
+  "job": null,
+  "sessions": [
+    {
+      "audioChunkIds": [
+        "chunk-5"
+      ],
+      "date": "2026-12-03",
+      "deviceId": "sample-uploader",
+      "excerptAudioPath": null,
+      "id": "sess-6",
+      "language": "hi-IN",
+      "shopId": "shop-c57d64faaf61",
+      "status": "DONE",
+      "transcript": "[A/shopkeeper] aur Mishra ji bataiye kya chal raha hai ghar pe sab theek-thak\n[A/shopkeeper] aaj boliye kya chahiye\n[A/shopkeeper] acha 100 rupaye Mishra ji ke aaj mil gaye\n[A/shopkeeper] are Gupta ji wo teen sau rupaye ka kya hua\n[A/shopkeeper] aaj nahi doge kya\n[A/shopkeeper] kal doge teen sau rupaye\n[A/shopkeeper] theek hai Gupta ji ke teen sau rupaye baaki hai fir\n[A/shopkeeper] aur Shyam babu\n[A/shopkeeper] kya chahiye\n[A/shopkeeper] kya kal ka toothpaste ka stock kharab aaya hai"
+    }
+  ],
+  "khata": [
+    {
+      "amount": 100,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T10:56:17Z",
+      "customer": {
+        "id": "cust-4",
+        "name": "Mishra ji",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "acha 100 rupaye Mishra ji ke aaj mil gaye",
+      "id": "khata-sess-6-0b55bd9b2b98",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-6",
+      "shopId": "shop-c57d64faaf61",
+      "type": "PAYMENT"
+    },
+    {
+      "amount": null,
+      "confidence": 0.3,
+      "confirmed": false,
+      "createdAt": "2026-12-06T10:56:17Z",
+      "customer": {
+        "id": "cust-8",
+        "name": "Gupta ji",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": "kal doge teen sau rupaye",
+      "excerpt": "theek hai Gupta ji ke teen sau rupaye baaki hai fir",
+      "id": "khata-sess-6-9e295c484350",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-6",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    }
+  ],
+  "demand": [],
+  "feedback": [
+    {
+      "category": "QUALITY",
+      "confidence": 0.9,
+      "createdAt": "2026-12-06T10:56:17Z",
+      "excerpt": "kya kal ka toothpaste ka stock kharab aaya hai",
+      "id": "fb-sess-6-9097a216b4db",
+      "needsReview": false,
+      "sentiment": "NEGATIVE",
+      "sessionId": "sess-6",
+      "shopId": "shop-c57d64faaf61",
+      "text": "The toothpaste stock received yesterday was of bad quality."
+    }
+  ]
+}

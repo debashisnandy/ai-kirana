@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-03",
+  "job": {
+    "date": "2026-12-03",
+    "finishedAt": "2026-12-06T11:24:45.161111449Z",
+    "id": "job-25",
+    "message": "Processed 1 session(s) (mock=false)",
+    "processedChunks": 1,
+    "shopId": "shop-c57d64faaf61",
+    "stage": "report",
+    "startedAt": "2026-12-06T11:24:35.562312404Z",
+    "state": "DONE",
+    "totalChunks": 1
+  },
+  "sessions": [
+    {
+      "audioChunkIds": [
+        "chunk-5"
+      ],
+      "date": "2026-12-03",
+      "deviceId": "sample-uploader",
+      "excerptAudioPath": null,
+      "id": "sess-6",
+      "language": "hi-IN",
+      "shopId": "shop-c57d64faaf61",
+      "status": "DONE",
+      "transcript": "[A/shopkeeper] और मिश्रा जी, बताइए क्या चल रहा है? घर पे सब ठीक-ठाक? आज बोलिए क्या चाहिए?\n[A/shopkeeper] अच्छा, 100 रुपए मिश्रा जी के आज मिल गए।\n[A/shopkeeper] अरे गुप्ता जी, वो 300 रुपए का क्या हुआ? आज नहीं दोगे क्या? कल दोगे 300 रुपए? ठीक है, गुप्ता जी के 300 रुपए बाकी हैं फिर।\n[A/shopkeeper] और श्याम बाबू, क्या चाहिए? क्या? कल का टूथपेस्ट का स्टॉक खराब आया है?"
+    }
+  ],
+  "khata": [
+    {
+      "amount": 100,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:24:45Z",
+      "customer": {
+        "id": "cust-23",
+        "name": "मिश्रा जी",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": null,
+      "excerpt": "अच्छा, 100 रुपए मिश्रा जी के आज मिल गए।",
+      "id": "khata-sess-6-9208634d9d98",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-6",
+      "shopId": "shop-c57d64faaf61",
+      "type": "PAYMENT"
+    },
+    {
+      "amount": 300,
+      "confidence": 1,
+      "confirmed": false,
+      "createdAt": "2026-12-06T11:24:45Z",
+      "customer": {
+        "id": "cust-22",
+        "name": "गुप्ता जी",
+        "shopId": "shop-c57d64faaf61",
+        "totalDue": 0
+      },
+      "dueHint": "कल दोगे",
+      "excerpt": "अरे गुप्ता जी, वो 300 रुपए का क्या हुआ? आज नहीं दोगे क्या? कल दोगे 300 रुपए? ठीक है, गुप्ता जी के 300 रुपए बाकी हैं फिर।",
+      "id": "khata-sess-6-c8d745550ee2",
+      "items": [],
+      "needsReview": true,
+      "paidAmount": null,
+      "sessionId": "sess-6",
+      "shopId": "shop-c57d64faaf61",
+      "type": "CREDIT"
+    }
+  ],
+  "demand": [],
+  "feedback": [
+    {
+      "category": "QUALITY",
+      "confidence": 0.9,
+      "createdAt": "2026-12-06T11:24:45Z",
+      "excerpt": "क्या? कल का टूथपेस्ट का स्टॉक खराब आया है?",
+      "id": "fb-sess-6-844902f65587",
+      "needsReview": false,
+      "sentiment": "NEGATIVE",
+      "sessionId": "sess-6",
+      "shopId": "shop-c57d64faaf61",
+      "text": "The toothpaste stock was of bad quality."
+    }
+  ]
+}
