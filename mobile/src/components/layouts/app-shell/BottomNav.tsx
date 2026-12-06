@@ -1,7 +1,6 @@
 /**
- * BottomNav (guide §5.1). Responsibility: 5-item phone bottom bar; active
+ * BottomNav (guide §5.1). Responsibility: 5-item native bottom bar; active
  * item haldi with ink border + small shadow.
- * Must never: show on tablet/short-landscape (the shell hides it).
  */
 import React from "react";
 import { Pressable, Text, View } from "react-native";

@@ -1,13 +1,14 @@
 /**
  * AppShell (guide §5). Responsibility: the khata book — red binding,
- * header with DateStamp/LanguageSelect/Process Now, overlapping folder
- * tabs, book page, phone bottom bar, More dialog.
+ * header with DateStamp/LanguageSelect/Process Now, web folder tabs,
+ * book page, native bottom bar, More dialog.
  * Must never: contain screen data logic, use elevation/blur, or hide the
  * recording indicator while recording.
  */
 import { useRouter, usePathname } from "expo-router";
 import React, { useState } from "react";
 import {
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -85,14 +86,13 @@ export function AppShell({
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const { shop, logout, isRecording, elapsedSec } = useSession();
   const { t, lang } = useLanguage();
   const [moreOpen, setMoreOpen] = useState(false);
   const current = tabFromPath(pathname);
+  const isWeb = Platform.OS === "web";
   const isTablet = width >= 768;
-  const shortLandscape = height <= 500 && width > height;
-  const showBottom = !isTablet && !shortLandscape;
   const gutter = Math.max(space[3], insets.left, insets.right);
   const tz = shop?.timezone ?? "Asia/Kolkata";
 
@@ -106,6 +106,7 @@ export function AppShell({
       <View
         style={{
           paddingTop: Math.max(space[4], insets.top),
+          paddingBottom: space[4],
           paddingHorizontal: gutter,
           gap: space[3],
         }}
@@ -185,7 +186,7 @@ export function AppShell({
               testID="process-now"
             />
           </View>
-          {isTablet ? (
+          {isWeb ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("nav.logout")}
@@ -208,14 +209,20 @@ export function AppShell({
         </View>
       </View>
 
-      <View style={{ marginTop: space[4], paddingHorizontal: gutter }}>
-        <FolderTabs
-          label={t("nav.pages")}
-          items={TABS.map((x) => ({ id: x.id, label: t(x.key), icon: x.icon }))}
-          current={current}
-          onNavigate={navigate}
-        />
-      </View>
+      {isWeb ? (
+        <View style={{ paddingHorizontal: gutter }}>
+          <FolderTabs
+            label={t("nav.pages")}
+            items={TABS.map((x) => ({
+              id: x.id,
+              label: t(x.key),
+              icon: x.icon,
+            }))}
+            current={current}
+            onNavigate={navigate}
+          />
+        </View>
+      ) : null}
 
       <View
         style={{
@@ -224,7 +231,7 @@ export function AppShell({
           backgroundColor: color.surface,
           borderWidth: border.w,
           borderColor: color.border,
-          borderTopLeftRadius: 0,
+          borderTopLeftRadius: isWeb ? 0 : radius.lg,
           borderTopRightRadius: radius.lg,
           borderBottomLeftRadius: radius.lg,
           borderBottomRightRadius: radius.lg,
@@ -243,7 +250,7 @@ export function AppShell({
         </ScrollView>
       </View>
 
-      {showBottom ? (
+      {!isWeb ? (
         <BottomNav
           items={[
             ...TABS.map((x) => ({
