@@ -151,3 +151,28 @@ Executable: `mobile/src/design/qa-b4.test.ts` (Docker gate).
 | B4-Q4 | Limit: `expo-asset` pin (BUG-B4-1) | Stays `12.x` with `expo ~54.x`; a 58.x pull breaks `expo export` again |
 | B4-Q5 | Honesty: §10 screenshots | No `.png/.jpg/.webp` in `docs/mobile/p4/`; README says BLOCKED, never a substituted web screenshot |
 | B4-Q6 | Contract review: raw literals / ₹0-for-null / chunk delete / non-mobile op / `.m4a` / `Co-Authored-By` in `11e011c` | No hit outside comments/tests; commit body has no trailer; only `mobile/`+docs+qa+execution-plan P4 line touched |
+
+---
+# P4 QA Test Plan — Wave-1 (W1, W2, W4, W56, W7)
+
+Gate: `docker compose --profile test run --rm mobile-test` (full) + targeted below.
+
+## W1 Recorder
+| ID | Case | Expected |
+|---|---|---|
+| W1-D1 | Rotation at chunkSeconds recorded time excl. pause; Stop partial | chunk emitted, names from chunkFileName, RECORDER_OPTIONS, never m4a |
+| W1-D2 | Web MediaRecorder same | webm/opus, tracks stopped, blob retrievable |
+| W1-N1 | Mic denied | rejects device.micDenied, stays idle, no keep-awake/native start |
+## W2 ChunkFileStore
+| W2-D1 | moveIntoQueue→readBytes exact bytes, restart survives | permanent doc chunks/ URI (native) / IndexedDB URI (web) |
+| W2-N1 | missing file, separator/empty name, remove missing | clear error / rejected / no-op, nothing queued |
+## W4 Queue/chunker fixes
+| W4-D1 | retryable drain bounded; concurrent drain single attempt; no discard | 1 attempt, backoff sleep, returns; file kept without ack |
+| W4-D2 | corrupt seq with queued [1,4,2] | next 5 + console.warn; valid state ignores provider |
+| W4-N1 | backend down, 429 | drain resolves after 1 attempt, 2nd drain acks+deletes |
+## W56 ProcessNow + Today (W5+W6)
+| W56-D1 | DONE success+invalidate dashboard/review/dues; credit+Review link when >0 | success toast only DONE |
+| W56-N1 | pending queue, FAILED, mutation reject | info/error toast, no mutation/success; empty sentence only both 0 |
+## W7 Small bugs
+| W7-D1 | indic 600→700, qty0 shown, null amount unclear, login field error+shop persist, font-fail renders, healthz foreground | as guide W7 |
+| W7-N1 | NaN/non-numeric confidence, no-token restore, fonts loading | 0%+NeedsReview, no restore, renders nothing while loading |

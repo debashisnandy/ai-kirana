@@ -113,3 +113,8 @@
 - Bugs (QA did not fix product code):
   - BUG-B4-1 (P2): RESOLVED — expo-asset SDK-58 pull broke web export; pin to 12.x verified by QA rebuild
   - No new BUG-B4-n (no P1/P2); open B2/B3 P3s unchanged; P4 stays Done (QA pending) until §10 emulator evidence exists
+
+## DONE W1 — Real audio recorder (guide §4 W1)
+- Files: mobile/src/features/recorder/expoAudioRecorder.ts, webAudioRecorder.ts (+tests), mobile/src/lib/recorder.ts
+- Docker command + result: targeted PASS 3 suites 29/29; full gate PASS 29 suites 335/335
+- Commit hash: e848818
