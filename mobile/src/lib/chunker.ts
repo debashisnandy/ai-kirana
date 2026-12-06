@@ -82,32 +82,59 @@ interface SeqState {
 const seqKey = (deviceId: string) => `chunkSeqState:${deviceId}`;
 
 /**
+ * Seam for BUG-B2-1 recovery: returns the chunkSeq values of today's
+ * queue entries (the persisted UploadQueue entries for the current
+ * shop-local day), or an empty list when the queue is empty. Injected
+ * into ChunkSequencer so this module never imports the queue (no
+ * cycle) and never does I/O of its own. Inputs: none. Outputs: the
+ * seqs (any order, may be empty). Errors: a rejecting provider
+ * propagates out of next()/peek() — a chunk is never handed a seq
+ * recovered from data that could not be read.
+ */
+export type TodayQueuedSeqsProvider =
+  () => Promise<readonly number[]> | readonly number[];
+
+/**
  * Monotonic chunkSeq per device per shop-day, persisted across restarts.
  * Contract: next() returns 0,1,2… within one shop-local day, persists
  * each step before returning, and resets to 0 only when the shop-local
  * date changes — never per session (§7.3). Storage errors propagate so
  * a chunk is never sent with an unpersisted seq.
+ *
+ * Corrupt-state recovery (BUG-B2-1): when the persisted state exists
+ * but cannot be read (bad JSON, or `next` not an integer ≥ 0), the
+ * counter does NOT silently restart at 0 while chunks are queued: it
+ * recovers as max(seq of today's queue entries) + 1, or 0 when there
+ * are none, and warns on the console. Today's queue seqs come through
+ * the optional `todayQueuedSeqs` seam (see TodayQueuedSeqsProvider):
+ * the caller passes a provider reading the UploadQueue entries for
+ * the current shop day; without a provider, recovery falls back to
+ * the queue being empty (next = 0), preserving the old behaviour for
+ * callers that inject nothing.
  */
 export class ChunkSequencer {
   constructor(
     private readonly storage: Storage,
     private readonly deviceId: string,
     private readonly timeZone: string,
+    private readonly todayQueuedSeqs?: TodayQueuedSeqsProvider,
   ) {}
 
   /** Shop-local day (YYYY-MM-DD) the counter currently belongs to. */
   async currentDay(now: Date = new Date()): Promise<string> {
-    const state = await this.read();
-    return state?.day ?? shopDate(this.timeZone, now).iso;
+    const day = shopDate(this.timeZone, now).iso;
+    const state = await this.read(day);
+    return state?.day ?? day;
   }
 
   /**
    * Next seq for `now`'s shop-local day, persisted before return.
-   * Side effects: one storage write.
+   * Side effects: one storage write; on corrupt persisted state, a
+   * console warning plus recovery via todayQueuedSeqs (BUG-B2-1).
    */
   async next(now: Date = new Date()): Promise<number> {
     const day = shopDate(this.timeZone, now).iso;
-    const state = await this.read();
+    const state = await this.read(day);
     const seq = state && state.day === day ? state.next : 0;
     await this.storage.set(
       seqKey(this.deviceId),
@@ -116,25 +143,46 @@ export class ChunkSequencer {
     return seq;
   }
 
-  /** Peek the next seq without consuming it. Side effects: none. */
+  /**
+   * Peek the next seq without consuming it. Side effects: none (a
+   * corrupt-state recovery is computed in memory, never persisted).
+   */
   async peek(now: Date = new Date()): Promise<number> {
     const day = shopDate(this.timeZone, now).iso;
-    const state = await this.read();
+    const state = await this.read(day);
     return state && state.day === day ? state.next : 0;
   }
 
-  private async read(): Promise<SeqState | null> {
+  /**
+   * Read persisted state for `day`. Missing state → null (fresh day,
+   * no warning). Unreadable state → recovered state for `day`:
+   * max(today's queued seqs) + 1, or 0 when none, with a console
+   * warning (BUG-B2-1: never a silent restart at 0 over a queue that
+   * already holds chunks). Inputs: `day` is today's shop-local ISO
+   * date. Errors: provider rejections propagate.
+   */
+  private async read(day: string): Promise<SeqState | null> {
     const raw = await this.storage.get(seqKey(this.deviceId));
     if (!raw) return null;
+    let valid: SeqState | null = null;
     try {
       const parsed = JSON.parse(raw) as SeqState;
-      return typeof parsed.day === "string" &&
+      valid =
+        typeof parsed.day === "string" &&
         Number.isInteger(parsed.next) &&
         parsed.next >= 0
-        ? parsed
-        : null;
+          ? parsed
+          : null;
     } catch {
-      return null;
+      valid = null;
     }
+    if (valid) return valid;
+    const seqs = this.todayQueuedSeqs ? await this.todayQueuedSeqs() : [];
+    const recovered = seqs.length > 0 ? Math.max(...seqs) + 1 : 0;
+    console.warn(
+      `[ChunkSequencer] corrupt chunk sequence state for device ${this.deviceId}; ` +
+        `recovering next seq as ${recovered} from today's queued chunks.`,
+    );
+    return { day, next: recovered };
   }
 }

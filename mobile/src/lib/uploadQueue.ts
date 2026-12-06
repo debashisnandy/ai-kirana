@@ -175,8 +175,15 @@ export class UploadQueue {
 
   /**
    * Upload sequentially, oldest first, until the queue is empty, all
-   * remaining entries are failed, or a 401 pauses. Retryable failures
-   * sleep with backoff (injected clock) and retry in the same drain.
+   * remaining entries are failed, a 401 pauses, or an entry fails with
+   * a retryable error (BUG-B2-3). Only one drain runs at a time: a call
+   * made while another drain is running (or while paused) returns at
+   * once. On a retryable failure the entry stays queued, drain() waits
+   * out backoffMs(attempts) on the injected Clock (that wait is the
+   * scheduled retry delay) and then RETURNS without retrying in the
+   * same call — so a caller awaiting drain() always settles while the
+   * backend is down. The next attempt is made by the next drain()
+   * trigger (app foreground, login resume(), or a new chunk).
    * Side effects: storage writes, file deletes on ack only.
    */
   async drain(): Promise<void> {
@@ -215,15 +222,9 @@ export class UploadQueue {
     await this.save();
   }
 
-  /** Remove an entry + file without uploading (explicit user delete). */
-  async discard(id: string): Promise<void> {
-    await this.ensureLoaded();
-    const entry = this.entries.find((e) => e.id === id);
-    if (!entry) return;
-    await this.deps.files.remove(entry.fileUri).catch(() => undefined);
-    this.entries = this.entries.filter((e) => e.id !== id);
-    await this.save();
-  }
+  // BUG-B2-2 / R11: there is deliberately no discard/remove method.
+  // The only file deletion in this class is the ack path in uploadOne;
+  // an unacknowledged chunk file is never deleted by the queue.
 
   /** One upload attempt cycle. Returns false when drain must stop. */
   private async uploadOne(entry: QueueEntry): Promise<boolean> {
@@ -278,15 +279,19 @@ export class UploadQueue {
       await this.save();
       return true;
     }
-    // Retryable: network, 5xx, 429, or an unexpected response. Back off
-    // with jitter on the injected clock, then retry in this drain (§7.4).
+    // Retryable: network, 5xx, 429, or an unexpected response
+    // (BUG-B2-3). Schedule the next attempt by waiting out
+    // backoffMs(attempts) on the injected clock, then stop this drain:
+    // returning false makes drain() return after this one attempt, so
+    // it can never spin forever while the backend is down. The entry
+    // stays queued and the next drain() trigger retries it (§7.4).
     entry.attempts += 1;
     entry.state = "queued";
     await this.save();
     await this.deps.clock.sleep(
       backoffMs(entry.attempts, this.random() * 1000),
     );
-    return true;
+    return false;
   }
 
   private async attempt(entry: QueueEntry): Promise<UploadResult> {

@@ -97,8 +97,9 @@ describe("acknowledgement rules", () => {
     [{ ok: true, status: 200, duplicate: false }, false],
   ])("ack %j deletes file: %s", async (result, deletes) => {
     const s = setup();
-    // Non-ack 200 is retried by drain forever in production; script an
-    // ack second so drain terminates, then inspect the first outcome.
+    // Non-ack 200 is retryable (BUG-B2-3): the first drain makes one
+    // attempt, deletes nothing, and returns; script an ack second so
+    // the next drain shows the first outcome was not a deletion.
     s.api.scriptUploads(result as never, {
       ok: true,
       status: 201,
@@ -110,14 +111,19 @@ describe("acknowledgement rules", () => {
       expect(s.queue.snapshot()).toHaveLength(0);
       expect(s.files.removed).toContain(entry.fileUri);
     } else {
-      // First attempt did not delete: two upload calls happened.
+      await s.queue.drain();
+      expect(s.api.uploadCalls.length).toBe(1);
+      expect(s.files.removed).not.toContain(entry.fileUri);
+      expect(s.queue.snapshot()).toHaveLength(1);
       await s.queue.drain();
       expect(s.api.uploadCalls.length).toBe(2);
+      expect(s.queue.snapshot()).toHaveLength(0);
     }
   });
 
-  // Protects: failed upload stays queued and retries with backoff.
-  it("retries a failed upload with 1s→2s backoff (fake clock)", async () => {
+  // Protects: failed upload stays queued; each drain makes one attempt
+  // and waits out the 1s→2s backoff before returning (BUG-B2-3).
+  it("retries across drains with 1s→2s backoff (fake clock)", async () => {
     const s = setup();
     s.api.scriptUploads(
       { ok: false, code: "NETWORK", error: "down" },
@@ -126,9 +132,60 @@ describe("acknowledgement rules", () => {
     );
     await enqueue(s.queue, s.files, 0);
     await s.queue.drain();
+    await s.queue.drain();
+    await s.queue.drain();
     expect(s.clock.sleeps).toEqual([1000, 2000]);
     expect(s.queue.snapshot()).toHaveLength(0);
     expect(s.api.uploadCalls).toHaveLength(3);
+  });
+
+  // Protects (BUG-B2-3): with the backend down drain() resolves after
+  // exactly one attempt; the retry is scheduled at backoffMs(attempts)
+  // on the clock and the chunk stays queued for the next trigger.
+  it("backend down: drain resolves after one attempt with retry scheduled at backoff", async () => {
+    const s = setup();
+    s.api.scriptUploads({ ok: false, code: "NETWORK", error: "down" });
+    const entry = await enqueue(s.queue, s.files, 0);
+    await expect(s.queue.drain()).resolves.toBeUndefined();
+    expect(s.api.uploadCalls).toHaveLength(1);
+    expect(s.clock.sleeps).toEqual([1000]);
+    const [kept] = s.queue.snapshot();
+    expect(kept?.state).toBe("queued");
+    expect(kept?.attempts).toBe(1);
+    expect(s.queue.hasPending()).toBe(true);
+    expect(s.files.removed).not.toContain(entry.fileUri);
+    expect(s.files.files.has(entry.fileUri)).toBe(true);
+    // The next drain trigger makes the next attempt, again bounded.
+    await s.queue.drain();
+    expect(s.api.uploadCalls).toHaveLength(2);
+    expect(s.clock.sleeps).toEqual([1000, 2000]);
+  });
+
+  // Protects (BUG-B2-3): only one drain runs at a time — a concurrent
+  // drain call adds no upload attempt.
+  it("concurrent drain calls make only one upload attempt", async () => {
+    const s = setup();
+    s.api.scriptUploads({ ok: false, code: "NETWORK", error: "down" });
+    await enqueue(s.queue, s.files, 0);
+    await Promise.all([s.queue.drain(), s.queue.drain()]);
+    expect(s.api.uploadCalls).toHaveLength(1);
+  });
+
+  // Protects (BUG-B2-2 / R11): no exported queue method deletes a chunk
+  // file without a server acknowledgement — discard() is gone.
+  it("exposes no method that deletes a file without an ack", async () => {
+    const s = setup();
+    const entry = await enqueue(s.queue, s.files, 0);
+    const asRecord = s.queue as unknown as Record<string, unknown>;
+    expect(asRecord["discard"]).toBeUndefined();
+    expect(
+      (UploadQueue.prototype as unknown as Record<string, unknown>)[
+        "discard"
+      ],
+    ).toBeUndefined();
+    expect(s.queue.snapshot()).toHaveLength(1);
+    expect(s.files.files.has(entry.fileUri)).toBe(true);
+    expect(s.files.removed).toEqual([]);
   });
 
   // Protects: backoff schedule is 1s doubling capped at 30s (+ jitter).

@@ -107,4 +107,83 @@ describe("ChunkSequencer", () => {
     await expect(b.next(day1)).resolves.toBe(0);
     await expect(a.next(day1)).resolves.toBe(2);
   });
+
+  // Protects (BUG-B2-1): corrupt state with queued seq 4 recovers at 5,
+  // warns on the console, and keeps counting from the recovered value.
+  it("corrupt state recovers as max queued seq + 1 with a console warning", async () => {
+    const storage = new MemoryStorage();
+    await storage.set("chunkSeqState:mobile-1", "{not json");
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const seq = new ChunkSequencer(
+        storage,
+        "mobile-1",
+        "Asia/Kolkata",
+        () => [1, 4, 2],
+      );
+      await expect(seq.next(day1)).resolves.toBe(5);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain("5");
+      await expect(seq.next(day1)).resolves.toBe(6);
+      await expect(seq.peek(day1)).resolves.toBe(7);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  // Protects (BUG-B2-1): corrupt state with no queued chunks recovers
+  // at 0 (and still warns — the recovery is never silent).
+  it("corrupt state with no queued chunks recovers at 0 with a warning", async () => {
+    const storage = new MemoryStorage();
+    await storage.set("chunkSeqState:mobile-1", '{"day":1}');
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const seq = new ChunkSequencer(
+        storage,
+        "mobile-1",
+        "Asia/Kolkata",
+        () => [],
+      );
+      await expect(seq.next(day1)).resolves.toBe(0);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  // Protects (BUG-B2-1): corrupt state without an injected queue seam
+  // still recovers at 0 without throwing (default empty queue).
+  it("corrupt state without a queue provider recovers at 0", async () => {
+    const storage = new MemoryStorage();
+    await storage.set("chunkSeqState:mobile-1", "{not json");
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const seq = new ChunkSequencer(storage, "mobile-1", "Asia/Kolkata");
+      await expect(seq.next(day1)).resolves.toBe(0);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  // Protects (BUG-B2-1): a valid persisted state is used as-is — the
+  // queue provider is not consulted and nothing is warned.
+  it("valid state ignores the queue provider and does not warn", async () => {
+    const storage = new MemoryStorage();
+    const first = new ChunkSequencer(storage, "mobile-1", "Asia/Kolkata");
+    await first.next(day1);
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const seq = new ChunkSequencer(
+        storage,
+        "mobile-1",
+        "Asia/Kolkata",
+        () => [9],
+      );
+      await expect(seq.next(day1)).resolves.toBe(1);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
