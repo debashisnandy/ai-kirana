@@ -133,3 +133,8 @@
 - Files: mobile/src/features/processing/processNow.ts, mobile/app/(shop)/_layout.tsx, index.tsx, mobile/src/lib/i18n.tsx (process.pendingUpload x3), today.test.tsx, processNow.test.ts
 - Docker command + result: targeted PASS 2 suites 15/15; full gate PASS 335/335. Open P3 BUG-B5-5 visual disable needs AppShell prop.
 - Commit hash: eae6369
+
+## DONE W7 — Remaining small bugs (guide §4 W7, BUG-B1-1/B1-3/B3-5/B3-6/B3-8)
+- Files: mobile/src/design/fonts.ts, mobile/app/_layout.tsx, login.tsx, (shop)/review.tsx, mobile/src/features/review/KhataLine.tsx, mobile/src/lib/storage.ts (+ w7 tests)
+- Docker command + result: targeted PASS 6 suites 31/31; full gate PASS 29 suites 335/335, eslint+tsc exit 0
+- Commit hash: dfcf261
