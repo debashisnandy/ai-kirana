@@ -161,3 +161,31 @@ func TestMock_FallbackByHash(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+// systemText returns the systemInstruction text of a recorded generateContent body.
+func systemText(t *testing.T, body map[string]any) string {
+	t.Helper()
+	si, _ := body["systemInstruction"].(map[string]any)
+	parts, _ := si["parts"].([]any)
+	if len(parts) == 0 {
+		t.Fatalf("request has no systemInstruction: %v", body)
+	}
+	p, _ := parts[0].(map[string]any)
+	s, _ := p["text"].(string)
+	return s
+}
+
+// P11: the audio model romanized real Hindi/Bengali clips and wrote amounts as words. The
+// instruction must ask for the native script and for digits.
+func TestGemini_TranscribeAsksForNativeScriptAndDigits(t *testing.T) {
+	g, d := provider(twoLines)
+	if _, err := g.Transcribe(context.Background(), audioFile(t), "audio/mpeg", "en-IN"); err != nil {
+		t.Fatal(err)
+	}
+	sys := systemText(t, d.bodies[0])
+	for _, want := range []string{"Hindi in Devanagari", "Bengali in Bengali script", "Never romanize", "amount as digits", "Do NOT translate", "[unclear]"} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("transcription instruction lacks %q", want)
+		}
+	}
+}

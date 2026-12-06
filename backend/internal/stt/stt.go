@@ -59,9 +59,14 @@ type Line struct {
 	Overlap bool   `json:"overlap"`
 }
 
+// transcribeSystem is the audio model's instruction. The native-script and digit rules exist
+// because gemini-3.5-flash-lite romanized every real Hindi/Bengali clip without them (P11,
+// docs/accuracy.md): a Latin-letter transcript breaks the native-script evidence that the owner
+// approves, and amounts written as words are dropped by the evidence check (AmountInText).
 const transcribeSystem = `You transcribe audio recorded at the counter of a small shop in India.
 Rules:
-- Write every word in the script of the language that was spoken. Do NOT translate. Mixed speech (for example Hindi with English words) stays mixed.
+- Write every word in the script of the language that was spoken: Hindi in Devanagari, Bengali in Bengali script. Never romanize Hindi or Bengali into Latin letters. Do NOT translate. Mixed speech (for example Hindi with English words) stays mixed; English words and brand names may stay in Latin letters.
+- Write a clearly spoken amount as digits (for example 100, 300, ৫০০), so the shopkeeper's records can quote it.
 - Split the audio into lines, one per utterance. Label speakers A, B, C... in order of first appearance.
 - role is SHOPKEEPER or CUSTOMER if the content makes it clear, else UNKNOWN. Never identify a person by voice.
 - If two people speak at the same time, set overlap=true and write only what you clearly hear.

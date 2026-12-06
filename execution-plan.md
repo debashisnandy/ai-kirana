@@ -55,8 +55,9 @@ Enterprise "Who owes me money?" in Hindi/Bengali and gets a grounded answer.
 | P7 Dashboard: Continue with Google + Set up your shop | ✅ Done — merged to main (`0825ffc`); 790 frontend tests pass; signs out on a refused session; Google popup not driven by automation | [p7-dev.md](p7-dev.md) |
 | P8 Mobile: Continue with Google (web, Android, iOS) + start-up splash | ✅ Done — merged to main (`ee38d76`); 439 mobile tests pass; no default shop; native sign-in not yet run on a device (needs U4/U5 + P10b) | [p8-dev.md](p8-dev.md) |
 | P6 follow-up: sessions end with the account | ✅ Done — merged to main (`fabea65`): a token works only while its user, shop and role are live; all backend tests pass | [p6-dev.md](p6-dev.md) "Follow-up" |
-| P9 Identity Platform and deploy configuration | ✅ Terraform implemented and tested offline | [p9-dev.md](p9-dev.md) |
-| P10–P14 | ⏳ This plan (§6) | [first-deploy.md](first-deploy.md) tracks P10 |
+| P9 Identity Platform and deploy configuration | ✅ Done — merged (`234cc1c`); applied live in P10 (Identity Platform, Google provider, Auth keys, agent secret wiring) | [p9-dev.md](p9-dev.md), [first-deploy.md](first-deploy.md) |
+| P10 Provision and deploy | ✅ Done — `galla-api-00002-g75` / `galla-web-00002-pgs` live in `asia-south1`; smoke green, `/health` → `mock:false, gemini:google`; judge shop `shop-c57d64faaf61` survives a new revision; fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** (no Google owner has signed up yet; P12 needs it) | [first-deploy.md](first-deploy.md) |
+| P11–P14 | ⏳ This plan (§6) | |
 
 ### 1.3 Facts every phase must know (found 6 Dec)
 
@@ -473,7 +474,7 @@ error; Play-services-missing error shown translated.
 
 ### P9 — Terraform: Identity Platform, agent account, no default login
 
-**Status: ✅ Offline work done** — merged in `234cc1c`. Apply and live verification are part of P10.
+**Status: ✅ Done (6 Dec 2026)** — merged in `234cc1c`; applied and verified live in P10 (all 12 APIs, Identity Platform with the Google provider, Auth keys, `make -C deploy check` 235/235). Hand-off: [p9-dev.md](p9-dev.md), [first-deploy.md](first-deploy.md).
 
 **Lane D · Depends on:** nothing (offline `make -C deploy check`) · **Blocks:** P10a, P10b · **Time box:** 60 min · **Branch:** `p9-infra-identity`
 
@@ -532,6 +533,8 @@ forbid broad roles.
 ---
 
 ### P10 — Provision and deploy
+
+**Status: ✅ Done (6 Dec 2026)** — API and dashboard live on Cloud Run (`galla-api-00002-g75`, `galla-web-00002-pgs`, images `0fe08f50d9be`); `smoke.sh` green; `/health` → `mock:false, gemini:"google"`; judge shop `shop-c57d64faaf61` kept across a new revision; independent verifier passed. Rollout fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** — no owner has signed up with Google on the cloud dashboard yet (the store holds only the judge shop); P12 needs that shop id. Log: [first-deploy.md](first-deploy.md).
 
 **Lane A (after P6) · Depends on:** P9 (P10a), P6 + P7 (+ P8 web) merged (P10b) · **Blocks:** P11, P12, P13 · **Time box:** P10a 20 min, P10b 30 min
 

@@ -265,3 +265,19 @@ run "rejects_incomplete_judge_identity" {
   }
   expect_failures = [var.judge_identity_email]
 }
+
+# P11: galla-api transcribes with gemini-3.5-flash by default. gemini-3.5-flash-lite romanized
+# the real Hindi/Bengali clips (or wrote Bengali in Devanagari), which broke the native-script
+# evidence (docs/accuracy.md).
+run "api_transcribes_with_flash_by_default" {
+  command = plan
+
+  variables {
+    image_tag = "3f2c1ab"
+  }
+
+  assert {
+    condition     = var.gemini_audio_model == "gemini-3.5-flash" && contains(module.api[0].env_names, "GEMINI_AUDIO_MODEL")
+    error_message = "the default transcription model must be gemini-3.5-flash (P11), passed to galla-api"
+  }
+}

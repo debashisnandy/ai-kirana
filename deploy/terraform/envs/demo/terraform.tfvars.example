@@ -13,7 +13,7 @@ audio_retention_days = 30      # uploaded audio is deleted after this many days
 allow_data_loss      = false   # true lets terraform destroy delete the data bucket and its contents
 
 gemini_location    = "asia-south1"           # Gemini endpoint of galla-api; never global (ADR-002)
-gemini_audio_model = "gemini-3.5-flash-lite" # transcription (ADR-003)
+gemini_audio_model = "gemini-3.5-flash"      # transcription (ADR-003; -lite failed native script in P11)
 gemini_text_model  = "gemini-3.5-flash"      # extraction (ADR-003)
 
 agent_engine_region = ""                   # empty = region; confirm Agent Engine availability in P9

@@ -72,9 +72,11 @@ variable "gemini_location" {
 }
 
 variable "gemini_audio_model" {
-  description = "Transcription model, e.g. gemini-3.5-flash-lite (ADR-003)."
+  # gemini-3.5-flash, not -lite: on 6 Dec -lite romanized the real Hindi/Bengali clips or wrote
+  # Bengali in Devanagari, so the native-script evidence failed (P11, docs/accuracy.md).
+  description = "Transcription model, e.g. gemini-3.5-flash (ADR-003; P11 measured -lite as unreliable for native script)."
   type        = string
-  default     = "gemini-3.5-flash-lite"
+  default     = "gemini-3.5-flash"
 
   validation {
     condition     = can(regex("^[a-z0-9][a-z0-9._-]{0,127}$", var.gemini_audio_model))
