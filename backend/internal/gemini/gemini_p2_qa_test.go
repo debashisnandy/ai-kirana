@@ -563,13 +563,10 @@ func TestQA_P2_GEM_N13_ConcurrentGenerate(t *testing.T) {
 	}
 }
 
-type p2Repeat byte
+type p2Repeat string
 
 func (r p2Repeat) Read(p []byte) (int, error) {
-	for i := range p {
-		p[i] = byte(r)
-	}
-	return len(p), nil
+	return copy(p, r), nil
 }
 
 // P2-GEM-N14: an oversized 200 body (64 MiB + 1) is a permanent decode error, no panic.
@@ -578,8 +575,14 @@ func TestQA_P2_GEM_N14_OversizedBody(t *testing.T) {
 		t.Skip("large body")
 	}
 	prefix := `{"candidates":[{"content":{"parts":[{"text":"`
+	// Copy a reusable block so the race detector can check a range at a time.
+	block := p2Repeat(strings.Repeat("a", 32<<10))
 	big := p2Ans{code: 200, rdr: func() io.Reader {
-		return io.MultiReader(strings.NewReader(prefix), io.LimitReader(p2Repeat('a'), int64(64<<20+1-len(prefix))), strings.NewReader(`"}]}}]}`))
+		return io.MultiReader(
+			strings.NewReader(prefix),
+			io.LimitReader(block, int64(64<<20+1-len(prefix))),
+			strings.NewReader(`"}]}}]}`),
+		)
 	}}
 	d, s := &p2Doer{script: []p2Ans{big, p2OK}}, &p2Sleeps{}
 	_, err := p2Gen(t, p2Client(p2Cfg(), d, s), context.Background(), p2Req)
