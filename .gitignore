@@ -117,3 +117,6 @@ deploy/terraform/modules/**/.terraform.lock.hcl
 # Python venv of the registration step (make -C deploy venv).
 deploy/.venv/
 deploy/.last-image-tag
+
+# ── Local planning notes (kept on disk, not in git) ────────────
+/execution-plan.md

@@ -230,7 +230,6 @@ Cloud Build makes the images. Cloud Deploy sends a release to staging first. Pro
 | Document | Contents |
 | --- | --- |
 | [architecture.md](architecture.md) | Full design and decision record |
-| [execution-plan.md](execution-plan.md) | Work phases and their status |
 | [docs/api-contract.md](docs/api-contract.md) | API contract |
 | [docs/demo-runbook.md](docs/demo-runbook.md) | Steps for a live demo |
 | [docs/judge-test-cases.md](docs/judge-test-cases.md) | Test cases for judges |
