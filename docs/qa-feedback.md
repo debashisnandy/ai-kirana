@@ -309,7 +309,7 @@ docker compose up -d && docker compose ps   # both (healthy)
 | `backdrop-filter` | source | none |
 | Fonts downloaded (Dashboard → Khata → Reports) | en / bn / ta | 147 KB / 220 KB / 198 KB (budgets: 150 KB en, 250 KB bn). English includes Hind Siliguri 400 because the live feedback quote is Bangla. |
 
-QA rounds: round 1 stopped before a verdict (interim findings fixed); round 2 FAIL with two majors (subpixel label ellipsis; Tamil header at 768 px / 200 %) and four minors, all fixed; round 3 PASS (two minors fixed: header alignment, loop-duration tokens); **round 4 PASS** (header: 300 states in 44 s on 10 containers; regression: 936 page loads in 112 s on 10 containers; axe 0; live actions pass). Remaining minors are listed under Phase 6 "Left for later" in `revamp-ui-plan.md`.
+QA rounds: round 1 stopped before a verdict (interim findings fixed); round 2 FAIL with two majors (subpixel label ellipsis; Tamil header at 768 px / 200 %) and four minors, all fixed; round 3 PASS (two minors fixed: header alignment, loop-duration tokens); **round 4 PASS** (header: 300 states in 44 s on 10 containers; regression: 936 page loads in 112 s on 10 containers; axe 0; live actions pass). Remaining minors are listed under Phase 6 "Left for later" in `revamp-ui-plan.md` (removed; read it with `git show ebf2114:revamp-ui-plan.md`).
 
 **Phase 6 verdict: PASS.**
 

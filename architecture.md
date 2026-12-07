@@ -42,7 +42,7 @@
 
 ### Deployment status
 
-The Mumbai GKE cluster, Cloud SQL, Pub/Sub, KEDA, and both static ingress IPs are provisioned. P22 is rolling out the workloads and verifying the clients against staging. The current Cloud Run services serve as the fallback until the GKE release has passed the production checks and the operator has approved retirement. [Deployment journal](first-deploy.md)
+The Mumbai GKE cluster, Cloud SQL, Pub/Sub, KEDA, and both static ingress IPs are provisioned. P22 is rolling out the workloads and verifying the clients against staging. The current Cloud Run services serve as the fallback until the GKE release has passed the production checks and the operator has approved retirement.
 
 | Surface | Production hostname | GKE workload |
 | --- | --- | --- |

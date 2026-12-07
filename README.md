@@ -225,15 +225,12 @@ Cloud Build makes the images. Cloud Deploy sends a release to staging first. Pro
    make -C deploy gke-smoke PROJECT=<project-id> GKE_ENV=prod
    ```
 
-For the full steps and the history of each release, read [first-deploy.md](first-deploy.md).
-
 ## More documents
 
 | Document | Contents |
 | --- | --- |
 | [architecture.md](architecture.md) | Full design and decision record |
 | [execution-plan.md](execution-plan.md) | Work phases and their status |
-| [first-deploy.md](first-deploy.md) | Cloud set-up and release log |
 | [docs/api-contract.md](docs/api-contract.md) | API contract |
 | [docs/demo-runbook.md](docs/demo-runbook.md) | Steps for a live demo |
 | [docs/judge-test-cases.md](docs/judge-test-cases.md) | Test cases for judges |

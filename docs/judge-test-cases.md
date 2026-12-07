@@ -15,4 +15,4 @@ Use the verified [dashboard sign-in](https://galla-ai.in/auth) (dashboard pages 
 | TC9 · Report | Open Reports, choose Weekly, and inspect the heatmap and unmet demand. | The report is labelled estimated. The heatmap covers the four demo times and shows Pepsodent as unmet demand when extracted. |
 | TC10 · Gemini Enterprise | After the P12 registration, open the Galla agent and ask the same dues question. | Agent Engine reads the same records through the gateway using its scoped read-only login. |
 
-The release and data checks are tracked in the [deployment journal](../first-deploy.md) and [demo runbook](demo-runbook.md).
+The release and data checks are tracked in the [demo runbook](demo-runbook.md).

@@ -1,6 +1,6 @@
 # Galla AI — Execution Plan v4 (Google sign-up, cloud deploy, then the GKE architecture)
 
-> **Note (7 Dec 2026):** the phase hand-off logs (`pNN-dev.md`) and the first product plan (`plan.md`) were removed from the repository. Read them in git history, for example `git show da54c17:p16-dev.md`.
+> **Note (7 Dec 2026):** the phase hand-off logs (`pNN-dev.md`), the first product plan (`plan.md`), the deployment journal (`first-deploy.md`), `landing-page-plan.md`, `p4-mobile-guide.md` and `revamp-ui-plan.md` were removed from the repository. Read them in git history, for example `git show ebf2114:first-deploy.md` or `git show da54c17:p16-dev.md`.
 
 > **How to use this file.** Each phase in §6 (P6–P14, and the GKE track P15–P22 placed after P10) is a self-contained work order for one agent that has
 > no other context. An agent reads **§1–§5 (shared context, about 5 minutes)** and then **only its
@@ -62,18 +62,18 @@ is removed. The target layout is in the GKE track introduction (§6, after P10).
 | P7 Dashboard: Continue with Google + Set up your shop | ✅ Done — merged to main (`0825ffc`); 790 frontend tests pass; signs out on a refused session; Google popup not driven by automation | `p7-dev.md` |
 | P8 Mobile: Continue with Google (web, Android, iOS) + start-up splash | ✅ Done — merged to main (`ee38d76`); 439 mobile tests pass; no default shop; native sign-in not yet run on a device (needs U4/U5 + P10b) | `p8-dev.md` |
 | P6 follow-up: sessions end with the account | ✅ Done — merged to main (`fabea65`): a token works only while its user, shop and role are live; all backend tests pass | `p6-dev.md` "Follow-up" |
-| P9 Identity Platform and deploy configuration | ✅ Done — merged (`234cc1c`); applied live in P10 (Identity Platform, Google provider, Auth keys, agent secret wiring) | `p9-dev.md`, [first-deploy.md](first-deploy.md) |
-| P10 Provision and deploy | ✅ Done — `galla-api-00002-g75` / `galla-web-00002-pgs` live in `asia-south1`; smoke green, `/health` → `mock:false, gemini:google`; judge shop `shop-c57d64faaf61` survives a new revision; fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** (no Google owner has signed up yet; P12 needs it) | [first-deploy.md](first-deploy.md) |
+| P9 Identity Platform and deploy configuration | ✅ Done — merged (`234cc1c`); applied live in P10 (Identity Platform, Google provider, Auth keys, agent secret wiring) | `p9-dev.md`, `first-deploy.md` |
+| P10 Provision and deploy | ✅ Done — `galla-api-00002-g75` / `galla-web-00002-pgs` live in `asia-south1`; smoke green, `/health` → `mock:false, gemini:google`; judge shop `shop-c57d64faaf61` survives a new revision; fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** (no Google owner has signed up yet; P12 needs it) | `first-deploy.md` |
 | P11 Live Gemini validation | ✅ Done — ≥ 3/4 real clips pass in every deployed run (4/4, 3/4, verifier 4/4); native-script transcripts; audio model → `gemini-3.5-flash`, tuned prompts (`3a9367d`), live on `galla-api-00003-dpf` | [docs/accuracy.md](docs/accuracy.md), `p11-dev.md` |
 | P15 Contract v4, SQL schema, shared packages | ✅ Done — packages, schema with forced RLS, 40 contract examples; backend race suite and Postgres/Pub/Sub/GCS integration green. Re-tested 6 Dec 2026 at the start of P19: 9/9 P15 packages pass (`contract`, `contract/v4`, `events`, `pubsub`, `gcs`, `db`, `decisions`, `config`, `fakegemini`). **Open: your review of the v4 contract** (freezes it) | `p15-dev.md` |
-| P16 Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy | ✅ Done — applied live in `asia-south1` under U10 (270 added, 2 Identity Platform updates, 0 Cloud Run changes); U9 Decisions key version 1 in Secret Manager; real `sslip.io` hosts written; KEDA Ready (3/3), `record-service` IAM auth `SELECT 1` to `galla-pg`, Pub/Sub 5-attempt DLQ verified, `deploy/check.sh` green | `p16-dev.md`, [first-deploy.md](first-deploy.md) |
-| P17 record-service, Cloud SQL data, migration, DLQ | ✅ Done — `internal/evidence`, `internal/match`, `cmd/record-service`, `cmd/migrate`, `cmd/dlq-handler`; Go 1.22 race suite (24/24) + Postgres/Pub/Sub/GCS integration + all 10 P15 internal contract examples (`i01`–`i10`) + distroless builds green; live `store.json` dry-run: `shops=1 users=1 shop_members=1 devices=2` | `p17-dev.md`, [first-deploy.md](first-deploy.md) |
+| P16 Infrastructure: GKE Autopilot, Cloud SQL, Pub/Sub, KEDA, Cloud Deploy | ✅ Done — applied live in `asia-south1` under U10 (270 added, 2 Identity Platform updates, 0 Cloud Run changes); U9 Decisions key version 1 in Secret Manager; real `sslip.io` hosts written; KEDA Ready (3/3), `record-service` IAM auth `SELECT 1` to `galla-pg`, Pub/Sub 5-attempt DLQ verified, `deploy/check.sh` green | `p16-dev.md`, `first-deploy.md` |
+| P17 record-service, Cloud SQL data, migration, DLQ | ✅ Done — `internal/evidence`, `internal/match`, `cmd/record-service`, `cmd/migrate`, `cmd/dlq-handler`; Go 1.22 race suite (24/24) + Postgres/Pub/Sub/GCS integration + all 10 P15 internal contract examples (`i01`–`i10`) + distroless builds green; live `store.json` dry-run: `shops=1 users=1 shop_members=1 devices=2` | `p17-dev.md`, `first-deploy.md` |
 | P18 voice-service + transcript-service (cleanup, line labelling) | ✅ Done — `internal/audio`, `internal/mask`, `internal/stt/timed.go`, `cmd/voice-service`, `cmd/transcript-service` (Vertex AI `gemini-3.5-flash-lite` in `asia-south1`, Decisions API dropped per operator decision); Go 1.22 race suite (28/28), `service-media` builds, and live 4-clip gate ×2 (0/36 false redactions) green | `p18-dev.md`, [docs/accuracy.md](docs/accuracy.md) |
-| P19 analysis-service | ✅ Done — `internal/llm/day.go`, `internal/evidence` multi-chunk line qualification, `cmd/analysis-service` (`day.ready` → `analysis.ready`, read-only `galla_analysis`, `/internal/v1/chat`, `/internal/v1/report-text`); Go 1.22 race suite (29/29) + Postgres/Pub/Sub/GCS integration (`i11-chat`, `i12-report-text`, read-only & RLS checks) + distroless build + live 4/4 golden fixtures (v3 & v4) green | `p19-dev.md`, [first-deploy.md](first-deploy.md) |
-| P20 api-gateway | ✅ Done — `cmd/api-gateway` (Cloud SQL auth/judge/agent/session liveness, `r01`–`r09` signed uploads + legacy `/api/upload/chunk`, v3+v4 GraphQL under `galla_gateway` RLS + explicit `shop_id`, 10-min `evidence.audioUrl`, internal proxies to record/analysis-service, GKE emulator refusal); Go 1.22 race suite (30/30) + Postgres/Pub/Sub/GCS integration + distroless build + independent QA/security verifier **PASS** | `p20-dev.md`, [first-deploy.md](first-deploy.md) |
-| P21 Clients: dashboard, mobile, agent, scripts | 🟡 Implemented and verified locally. Staging acceptance pending the first P22 rollout. | `p21-dev.md`, [first-deploy.md](first-deploy.md) |
-| P22 Release on GKE, demo data, judge test cases, Cloud Run retired | 🟡 In progress. **Production is live on `galla-ai.in`** (`rel-r181639-port`, canary 25→50→stable). The U11 judge import is done. Staging smoke v4 is fully green. **Demo data is loaded**: 4 clips DONE, all 8 balances correct. The check flags 6 Gemini extraction differences (see first-deploy.md). Pending: decide whether to reset and reload, the P21 browser pass, the README for judges, and the Cloud Run retirement. | `p22-dev.md`, [first-deploy.md](first-deploy.md) |
-| P23 Landing page, `/auth`, `/dashboard` | ✅ **Live on `https://galla-ai.in`.** Release `rel-da54c17cbc01` (Cloud Build `fdfd4908`, prod canary 25→50→stable SUCCEEDED 7 Dec 08:04 IST). Landing page in 12 languages, `/auth`, `/dashboard/<page>`, old `#/` links redirected; `gke-smoke` prod green. Follow-up: redirect an in-page `#/x` hash change too. | [landing-page-plan.md](landing-page-plan.md), `p23-dev.md`, [first-deploy.md](first-deploy.md) |
+| P19 analysis-service | ✅ Done — `internal/llm/day.go`, `internal/evidence` multi-chunk line qualification, `cmd/analysis-service` (`day.ready` → `analysis.ready`, read-only `galla_analysis`, `/internal/v1/chat`, `/internal/v1/report-text`); Go 1.22 race suite (29/29) + Postgres/Pub/Sub/GCS integration (`i11-chat`, `i12-report-text`, read-only & RLS checks) + distroless build + live 4/4 golden fixtures (v3 & v4) green | `p19-dev.md`, `first-deploy.md` |
+| P20 api-gateway | ✅ Done — `cmd/api-gateway` (Cloud SQL auth/judge/agent/session liveness, `r01`–`r09` signed uploads + legacy `/api/upload/chunk`, v3+v4 GraphQL under `galla_gateway` RLS + explicit `shop_id`, 10-min `evidence.audioUrl`, internal proxies to record/analysis-service, GKE emulator refusal); Go 1.22 race suite (30/30) + Postgres/Pub/Sub/GCS integration + distroless build + independent QA/security verifier **PASS** | `p20-dev.md`, `first-deploy.md` |
+| P21 Clients: dashboard, mobile, agent, scripts | 🟡 Implemented and verified locally. Staging acceptance pending the first P22 rollout. | `p21-dev.md`, `first-deploy.md` |
+| P22 Release on GKE, demo data, judge test cases, Cloud Run retired | 🟡 In progress. **Production is live on `galla-ai.in`** (`rel-r181639-port`, canary 25→50→stable). The U11 judge import is done. Staging smoke v4 is fully green. **Demo data is loaded**: 4 clips DONE, all 8 balances correct. The check flags 6 Gemini extraction differences (see first-deploy.md). Pending: decide whether to reset and reload, the P21 browser pass, the README for judges, and the Cloud Run retirement. | `p22-dev.md`, `first-deploy.md` |
+| P23 Landing page, `/auth`, `/dashboard` | ✅ **Live on `https://galla-ai.in`.** Release `rel-da54c17cbc01` (Cloud Build `fdfd4908`, prod canary 25→50→stable SUCCEEDED 7 Dec 08:04 IST). Landing page in 12 languages, `/auth`, `/dashboard/<page>`, old `#/` links redirected; `gke-smoke` prod green. Follow-up: redirect an in-page `#/x` hash change too. | `landing-page-plan.md`, `p23-dev.md`, `first-deploy.md` |
 | P12–P14 | ⏳ Now run on GKE after P22 (§6) | P12 waits for U7 and P22 |
 
 ### 1.3 Facts every phase must know (found 6 Dec)
@@ -609,7 +609,7 @@ error; Play-services-missing error shown translated.
 
 ### P9 — Terraform: Identity Platform, agent account, no default login
 
-**Status: ✅ Done (6 Dec 2026)** — merged in `234cc1c`; applied and verified live in P10 (all 12 APIs, Identity Platform with the Google provider, Auth keys, `make -C deploy check` 235/235). Hand-off: `p9-dev.md`, [first-deploy.md](first-deploy.md).
+**Status: ✅ Done (6 Dec 2026)** — merged in `234cc1c`; applied and verified live in P10 (all 12 APIs, Identity Platform with the Google provider, Auth keys, `make -C deploy check` 235/235). Hand-off: `p9-dev.md`, `first-deploy.md`.
 
 **Lane D · Depends on:** nothing (offline `make -C deploy check`) · **Blocks:** P10a, P10b · **Time box:** 60 min · **Branch:** `p9-infra-identity`
 
@@ -669,7 +669,7 @@ forbid broad roles.
 
 ### P10 — Provision and deploy
 
-**Status: ✅ Done (6 Dec 2026)** — API and dashboard live on Cloud Run (`galla-api-00002-g75`, `galla-web-00002-pgs`, images `0fe08f50d9be`); `smoke.sh` green; `/health` → `mock:false, gemini:"google"`; judge shop `shop-c57d64faaf61` kept across a new revision; independent verifier passed. Rollout fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** — no owner has signed up with Google on the cloud dashboard yet (the store holds only the judge shop); P12 needs that shop id. Log: [first-deploy.md](first-deploy.md).
+**Status: ✅ Done (6 Dec 2026)** — API and dashboard live on Cloud Run (`galla-api-00002-g75`, `galla-web-00002-pgs`, images `0fe08f50d9be`); `smoke.sh` green; `/health` → `mock:false, gemini:"google"`; judge shop `shop-c57d64faaf61` kept across a new revision; independent verifier passed. Rollout fixes merged (`4aa9b19`, `1401fd5`, `17f4a95`). **Open: U7** — no owner has signed up with Google on the cloud dashboard yet (the store holds only the judge shop); P12 needs that shop id. Log: `first-deploy.md`.
 
 **Lane A (after P6) · Depends on:** P9 (P10a), P6 + P7 (+ P8 web) merged (P10b) · **Blocks:** P11, P12, P13 · **Time box:** P10a 20 min, P10b 30 min
 
@@ -680,7 +680,7 @@ Gemini and Google sign-in.
 An administrator creates the judge identity in Identity Platform. The API provisions the
 dedicated shop from the configured UID and email. The judge signs directly into that shop.
 Use the same shared demo shop for this account across the dashboard and mobile.
-Record the rollout and verification in [first-deploy.md](first-deploy.md).
+Record the rollout and verification in `first-deploy.md`.
 
 **You need to know.** `deploy/Makefile` targets (`bootstrap`, `infra`, `images`, `deploy`,
 `smoke`, `cloud-up`); `gcloud` path `~/google-cloud-sdk/bin/gcloud`; secrets come from the
@@ -695,7 +695,7 @@ Google OAuth web client id from U4.
   state bucket, service accounts, repository, buckets, secrets, Identity Platform.
 - **P10b:** `make -C deploy images deploy smoke PROJECT=…` with the merged commit.
 - Record first-apply problems and fixes (API propagation, IAM delays, Agent Engine service agent
-  permissions) in [first-deploy.md](first-deploy.md).
+  permissions) in `first-deploy.md`.
 
 **Do not.** Use `AUTO_APPROVE`; reuse any local password; change source except agreed fixes.
 
@@ -853,7 +853,7 @@ starts all dependencies.
   - KEDA Ready (3/3 deployments Available in namespace `keda`), debug pod as `record-service` ran `SELECT 1` against `galla-pg` (`galla_staging`) via Auth Proxy + IAM auth, and Pub/Sub `stg-voice` dead-lettered a 5× nacked message to `stg-dlq.voice` (`stg-dlq-voice`).
   - Cloud Run `galla-api` (`/health` → `ok`, `mock:false`, `gemini:google`) and `galla-web` (200) stayed untouched.
   - `deploy/check.sh` and `make -C deploy k8s-check` green (kubeconform 98/98, conftest 19/19).
-- Hand-off: `p16-dev.md`, [first-deploy.md](first-deploy.md).
+- Hand-off: `p16-dev.md`, `first-deploy.md`.
 
 
 **Lane D · Depends on:** P15 (names in §3.8) · **Blocks:** P22 · **Effort:** about 8 agent-hours (+ apply time) · **Branch:** `p16-gke-infra`
@@ -965,7 +965,7 @@ and Cloud Deploy can roll them out. Cloud Run is untouched.
 
 **Status: ✅ Done (6 Dec 2026).** Branch `p17-record-service`.
 - **Built:** `internal/evidence`, `internal/match` (monolith rewired to `internal/evidence`, tests untouched and green), `cmd/record-service` (4 Pub/Sub consumers, single-tx Postgres writer under forced RLS, heatmap/summaries/reports, `/internal/v1/decisions/*` & `mask-terms`), `cmd/migrate` (`up`, `import-store`, `demo-reset`), and `cmd/dlq-handler` (7 DLQ subscriptions, `failed_messages`, auto-redrive + operator `redrive` CLI).
-- **Verified:** Go 1.22 Docker `backend-test` (`-race`, 24 packages) and `backend-integration` (Postgres 16, Pub/Sub emulator, `fake-gcs-server`, all 10 P15 internal contract examples `i01`–`i10`) green; `service-static` images build for all 3 binaries; scratch live `store.json` dry-run reported `shops=1 users=1 shop_members=1 devices=2`. Hand-off: `p17-dev.md`, [first-deploy.md](first-deploy.md).
+- **Verified:** Go 1.22 Docker `backend-test` (`-race`, 24 packages) and `backend-integration` (Postgres 16, Pub/Sub emulator, `fake-gcs-server`, all 10 P15 internal contract examples `i01`–`i10`) green; `service-static` images build for all 3 binaries; scratch live `store.json` dry-run reported `shops=1 users=1 shop_members=1 devices=2`. Hand-off: `p17-dev.md`, `first-deploy.md`.
 
 **Goal.** The only writer of business data. It validates every model output, matches customers in code, stores one
 analysis in **one SQL transaction**, runs the owner's decisions, and computes the heatmap and estimates. There is no LLM in it.
@@ -1041,7 +1041,7 @@ analysis in **one SQL transaction**, runs the owner's decisions, and computes th
 **Status: ✅ Done (6 Dec 2026).** Branch `p18-voice-transcript`.
 - **Architecture update (operator decision):** dropped external AI Studio Decisions API (`402 payment_required`) and switched line classification directly to Vertex AI `gemini-3.5-flash-lite` in `asia-south1` (100% Mumbai residency, PII still masked before labelling, `0.80` `NOT_BUSINESS` threshold kept).
 - **Built:** `internal/audio`, `internal/mask`, `internal/stt/timed.go`, `cmd/voice-service`, `cmd/transcript-service`.
-- **Verified:** Go 1.22 Docker `backend-test` (28/28 packages, `-race`) green; `service-media` Docker builds succeed for both services; live 4-clip gate passed twice in a row (8/8 clip-runs, native script, 0 expected-record lines labelled `NOT_BUSINESS`). Measured labels added to [docs/accuracy.md](docs/accuracy.md). Hand-off: `p18-dev.md`, [first-deploy.md](first-deploy.md).
+- **Verified:** Go 1.22 Docker `backend-test` (28/28 packages, `-race`) green; `service-media` Docker builds succeed for both services; live 4-clip gate passed twice in a row (8/8 clip-runs, native script, 0 expected-record lines labelled `NOT_BUSINESS`). Measured labels added to [docs/accuracy.md](docs/accuracy.md). Hand-off: `p18-dev.md`, `first-deploy.md`.
 
 **Goal.** Audio becomes a native-script transcript with line IDs and times. Personal talk is labelled by the Decisions API on
 masked text and removed line by line, together with its audio.
@@ -1107,7 +1107,7 @@ documentation for the Decisions API (`gemini-decision-1`): endpoint, request and
 
 **Status: ✅ Done (6 Dec 2026).** Branch `p19-analysis-service` (from `main` `3f40f86`).
 - **Built:** multi-chunk `QualifiedLineID` in `internal/evidence`, v4 day extraction/summary/report-text/grounded-chat in `internal/llm/day.go`, and `cmd/analysis-service` (`day.ready` consumer writing `analysis/<shop>/<date>/<run>.json` + publishing `analysis.ready`, plus `/health`, `/healthz`, `POST /internal/v1/chat`, `POST /internal/v1/report-text`).
-- **Verified:** Go 1.22 Docker `backend-test` (29/29 packages, `-race`) and `backend-integration` (Postgres 16 `galla_analysis` read-only + RLS + `i11-chat`/`i12-report-text` contract schemas) green; `service-static` distroless image builds cleanly; live Vertex AI `gemini-3.5-flash` (`asia-south1`) golden fixtures pass 4/4 for both v3 `Extract` and v4 `ExtractDay`. Hand-off: `p19-dev.md`, [first-deploy.md](first-deploy.md).
+- **Verified:** Go 1.22 Docker `backend-test` (29/29 packages, `-race`) and `backend-integration` (Postgres 16 `galla_analysis` read-only + RLS + `i11-chat`/`i12-report-text` contract schemas) green; `service-static` distroless image builds cleanly; live Vertex AI `gemini-3.5-flash` (`asia-south1`) golden fixtures pass 4/4 for both v3 `Extract` and v4 `ExtractDay`. Hand-off: `p19-dev.md`, `first-deploy.md`.
 
 **Lane C · Depends on:** P15 · **Blocks:** P22 · **Effort:** about 8 agent-hours · **Branch:** `p19-analysis-service`
 
@@ -1147,7 +1147,7 @@ The live golden-fixture test is `backend/internal/llm/live_test.go`.
 
 **Status: ✅ Done (6 Dec 2026).** Branch `p20-api-gateway` (from `p19-analysis-service` `b54fde3`).
 - **Built:** `internal/config/services.go` (`GatewayAuth` + GKE/`prod`/`staging` refusal of `IDENTITY_EMULATOR_HOST`) and `cmd/api-gateway` (`service.go`, `auth.go`, `uploads.go`, `graphql_parse.go`, `graphql.go`, `main.go`) serving Cloud SQL auth/accounts, ADR-008 signed uploads (`POST /v1/uploads` + `/complete`) & legacy `/api/upload/chunk`, full v3+v4 GraphQL under `galla_gateway` forced RLS + explicit `shop_id` filters, 10-min signed `evidence.audioUrl` (own shop, `BUSINESS`/`NOT_SURE` only), async `triggerProcessing`, owner decisions proxied to `record-service`, `sendChatMessage` proxied to `analysis-service` + `chat_messages`, and public `/health` + `/healthz`.
-- **Verified:** Go 1.22 Docker `backend-test` (30/30 packages, `-race`) and `backend-integration` (Postgres 16, Pub/Sub emulator, `fake-gcs-server`, `r01`–`r09`, `g01`–`g12`, v3 parity, RLS second barrier, `galla_gateway` write refusal) green; `service-static` distroless image builds cleanly; independent QA/security verifier subagent tested all 5 live v4 binaries, flagged 2 Critical + 6 Major issues, and after all fixes + regression tests returned **PASS (10/10 scenarios)**. Hand-off: `p20-dev.md`, [first-deploy.md](first-deploy.md).
+- **Verified:** Go 1.22 Docker `backend-test` (30/30 packages, `-race`) and `backend-integration` (Postgres 16, Pub/Sub emulator, `fake-gcs-server`, `r01`–`r09`, `g01`–`g12`, v3 parity, RLS second barrier, `galla_gateway` write refusal) green; `service-static` distroless image builds cleanly; independent QA/security verifier subagent tested all 5 live v4 binaries, flagged 2 Critical + 6 Major issues, and after all fixes + regression tests returned **PASS (10/10 scenarios)**. Hand-off: `p20-dev.md`, `first-deploy.md`.
 - **Custom domain for judges (`galla-ai.in`, Hostinger DNS), added on this branch, not applied:** DNS was set by the operator and resolves publicly: `@` → prod Ingress IP `136.81.130.241` (`www` is a CNAME to `@`), and A records `m` and `api` → the same IP. The layout is: dashboard on `https://galla-ai.in` and `https://www.galla-ai.in`, mobile web on `https://m.galla-ai.in` and the gateway on `https://api.galla-ai.in`. The sslip.io hosts are kept.
   - **Terraform:** `modules/ingress_ip` has optional `domain`, `hosts.mobile`/`mobile_staging` (`m.<ip>` / `m-staging.<ip>.sslip.io`) and `domain_hosts`. `envs/demo` has `custom_domain` (set to `galla-ai.in` in the git-ignored `terraform.tfvars`) and output `gke_domain_hosts`. The mobile and domain web hosts are added to the Identity Platform authorized domains and to the browser key's referrers. `make gke-plan` (Terraform 1.17.3): **0 to add, 2 to change (Identity Platform config and browser key: the 5 new hosts, plus the recurring empty phone block), 0 to destroy**; `gke_plan_check.py` ok. **U10 approved and applied** (0 added, 2 changed, 0 destroyed). Verified live through the Identity Toolkit admin API and the API key. The follow-up plans show no change except the recurring phone no-op (`envs/demo`); `envs/demo-k8s` shows No changes.
   - **Kubernetes:** new `mobile-web` Deployment, Service, ServiceAccount, HPA, PDB and load-balancer NetworkPolicy (nginx, port 5173). The base Ingress gets a `MOBILE_HOST` rule. A prod-only `components/custom-domain` adds the 4 domain rules and a separate `galla-cert-domain` ManagedCertificate, so a DNS problem never blocks the sslip.io certificate.
