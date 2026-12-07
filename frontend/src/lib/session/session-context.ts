@@ -26,3 +26,17 @@ export function useSessionActions(): SessionActions {
   if (!value) throw new Error("useSessionActions needs a <SessionProvider>");
   return value;
 }
+
+/**
+ * Lightweight auth check for public routes (landing page) that do not mount SessionProvider.
+ * Reads SessionContext when present, otherwise checks the stored token.
+ */
+export function useIsAuthed(): boolean {
+  const value = useContext(SessionContext);
+  if (value) return value.isAuthed;
+  try {
+    return Boolean(localStorage.getItem("vbk_token"));
+  } catch {
+    return false;
+  }
+}

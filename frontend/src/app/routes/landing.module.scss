@@ -1,0 +1,63 @@
+@use "../../design/mixins" as *;
+
+.landing {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-body);
+}
+
+.landing__skip {
+  position: fixed;
+  z-index: 70;
+  top: var(--space-2);
+  left: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-sm);
+  padding: 0 var(--space-4);
+  background: var(--color-highlight);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-sm);
+  font: 800 var(--fs-14)/1 var(--font-body);
+  &:not(:focus) {
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  &:focus-visible {
+    @include focus-ring(var(--color-focus-on-binding));
+  }
+}
+
+.landing__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: max(var(--space-4), env(safe-area-inset-left))
+    max(var(--space-4), env(safe-area-inset-right));
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    @include focus-ring;
+  }
+  @include from(720px) {
+    gap: calc(var(--space-8) + var(--space-4));
+    padding-inline: max(var(--space-6), env(safe-area-inset-left))
+      max(var(--space-6), env(safe-area-inset-right));
+  }
+}

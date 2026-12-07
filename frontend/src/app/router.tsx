@@ -1,53 +1,46 @@
-import { Suspense, lazy, type ComponentType } from "react";
-import { AppShell } from "@/components/layouts/app-shell/app-shell";
-import { ProcessNowButton } from "@/features/processing/components/process-now-button";
-import type { Route } from "@/lib/router/routes";
+import { Suspense, lazy, useEffect } from "react";
+import { useLanguage } from "@/lib/i18n";
+import type { IdentitySignIn } from "@/lib/identity/identity";
+import { navigate } from "@/lib/router/navigate";
+import { legacyHashTarget } from "@/lib/router/routes";
 import { useRoute } from "@/lib/router/use-route";
-import { useSession } from "@/lib/session/session-context";
-import { ChatRoute } from "./routes/chat";
-import { CustomersRoute } from "./routes/customers";
-import { TranscriptsRoute } from "./routes/transcripts";
-import { DashboardRoute } from "./routes/dashboard";
-import { DemandRoute } from "./routes/demand";
-import { DeviceRoute } from "./routes/device";
-import { FeedbackRoute } from "./routes/feedback";
-import { KhataRoute } from "./routes/khata";
-import { LoginRoute } from "./routes/login";
-import { ReportsRoute } from "./routes/reports";
-import { SettingsRoute } from "./routes/settings";
+import { pageTitleFor } from "./page-title";
+import { LandingRoute } from "./routes/landing";
+import { NotFoundRoute } from "./routes/not-found";
 
-const UiGalleryRoute = lazy(async () => {
-  const m = await import("./routes/ui-gallery");
-  return { default: m.UiGalleryRoute };
+const AppWorkspace = lazy(async () => {
+  const m = await import("./workspace");
+  return { default: m.AppWorkspace };
 });
 
-const PAGES: Record<Route, ComponentType> = {
-  "/": DashboardRoute,
-  "/device": DeviceRoute,
-  "/khata": KhataRoute,
-  "/customers": CustomersRoute,
-  "/transcripts": TranscriptsRoute,
-  "/demand": DemandRoute,
-  "/feedback": FeedbackRoute,
-  "/reports": ReportsRoute,
-  "/chat": ChatRoute,
-  "/settings": SettingsRoute,
-};
-
-export function AppRouter() {
-  const { isAuthed } = useSession();
+export function AppRouter({ identity }: { identity?: IdentitySignIn }) {
+  const { t } = useLanguage();
   const route = useRoute();
-  if (import.meta.env.DEV && window.location.hash === "#/ui")
+  const isUiGallery = import.meta.env.DEV && window.location.hash === "#/ui";
+
+  useEffect(() => {
+    const legacy = legacyHashTarget(window.location.hash);
+    if (legacy) {
+      navigate(legacy, { replace: true });
+      return;
+    }
+    if (!isUiGallery) {
+      document.title = pageTitleFor(route, t);
+    }
+  }, [route, t, isUiGallery]);
+
+  if (isUiGallery) {
     return (
       <Suspense fallback={null}>
-        <UiGalleryRoute />
+        <AppWorkspace identity={identity} />
       </Suspense>
     );
-  if (!isAuthed) return <LoginRoute />;
-  const Page = PAGES[route];
+  }
+  if (route === "/") return <LandingRoute />;
+  if (route === "not-found") return <NotFoundRoute />;
   return (
-    <AppShell actions={<ProcessNowButton />}>
-      <Page />
-    </AppShell>
+    <Suspense fallback={null}>
+      <AppWorkspace identity={identity} />
+    </Suspense>
   );
 }

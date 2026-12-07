@@ -58,7 +58,7 @@ export function TodayLedger() {
             {DECORATIVE.todaysKhata}
           </span>
         )}
-        <Link to="/khata" className={s["today-ledger__link"]}>
+        <Link to="/dashboard/khata" className={s["today-ledger__link"]}>
           {t("dash.openKhata")}
         </Link>
       </div>

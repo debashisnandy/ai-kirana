@@ -2,7 +2,8 @@
 
 | Surface | URL |
 |---|---|
-| Dashboard | [galla-ai.in](https://galla-ai.in) |
+| Landing page | [galla-ai.in](https://galla-ai.in) |
+| Dashboard sign-in | [galla-ai.in/auth](https://galla-ai.in/auth) (pages under `/dashboard/<page>`) |
 | Mobile web | [m.galla-ai.in](https://m.galla-ai.in) |
 | Gateway | [api.galla-ai.in](https://api.galla-ai.in/health) |
 

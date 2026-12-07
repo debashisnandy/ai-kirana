@@ -1,3 +1,4 @@
+import { landingCopy } from "./landing-copy";
 import { pipelineCopy } from "./pipeline-copy";
 import {
   createContext,
@@ -867,7 +868,7 @@ const baseDicts: Record<string, Dict> = {
 export const DICTS: Record<string, Dict> = Object.fromEntries(
   Object.entries(baseDicts).map(([lang, dict]) => [
     lang,
-    { ...dict, ...pipelineCopy[lang] },
+    { ...dict, ...pipelineCopy[lang], ...landingCopy[lang] },
   ]),
 );
 

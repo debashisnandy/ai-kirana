@@ -1,0 +1,86 @@
+@use "../../design/mixins" as *;
+
+.notFound {
+  display: grid;
+  grid-template-columns: minmax(0, 28rem);
+  place-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(var(--space-4), env(safe-area-inset-top))
+    max(var(--space-4), env(safe-area-inset-right))
+    max(var(--space-4), env(safe-area-inset-bottom))
+    max(var(--space-4), env(safe-area-inset-left));
+  background: var(--color-binding);
+  font-family: var(--font-body);
+}
+
+.notFound__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-hard-lg);
+}
+
+.notFound__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.notFound__wordmark {
+  font: 800 var(--fs-20)/1.1 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.notFound__title {
+  margin: 0;
+  font: 800 var(--fs-24)/1.2 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.notFound__body {
+  margin: 0;
+  font: 500 var(--fs-15)/1.5 var(--font-body);
+  color: var(--color-text-muted);
+}
+
+.notFound__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  @include from($bp-sm) {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+.notFound__primary,
+.notFound__secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  padding: var(--space-2) var(--space-5);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-md);
+  font: 800 var(--fs-15)/1.15 var(--font-body);
+  color: var(--color-text);
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.notFound__primary {
+  background: var(--color-highlight);
+}
+
+.notFound__secondary {
+  background: var(--color-surface-raised);
+}

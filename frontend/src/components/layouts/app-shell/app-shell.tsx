@@ -3,6 +3,8 @@ import { LanguageSelect } from "@/components/language-select/language-select";
 import { FolderTabs } from "@/components/ui/folder-tabs/folder-tabs";
 import { IconButton } from "@/components/ui/icon-button/icon-button";
 import { useLanguage } from "@/lib/i18n";
+import { navigate } from "@/lib/router/navigate";
+import { isAppRoute } from "@/lib/router/routes";
 import { useRoute } from "@/lib/router/use-route";
 import { useSession, useSessionActions } from "@/lib/session/session-context";
 import { BottomNav } from "./bottom-nav";
@@ -26,7 +28,7 @@ export function AppShell({ actions, children }: Props) {
   const { shop } = useSession();
   const { logout } = useSessionActions();
   const page = useRef<HTMLElement>(null);
-  // A new page starts at its top. Hash routing keeps the old scroll position, and
+  // A new page starts at its top. SPA routing keeps the old scroll position, and
   // from the phone bottom bar that would land mid-page.
   const shown = useRef(route);
   // The shell appears after signing in: take focus to the page, not <body>.
@@ -42,13 +44,16 @@ export function AppShell({ actions, children }: Props) {
   }, [route]);
   const tabs = NAV_ITEMS.map((item) => ({
     id: item.route,
-    href: `#${item.route}`,
+    href: item.route,
     label: t(item.label),
     icon: item.icon,
   }));
+  function handleLogout() {
+    logout();
+    navigate("/auth", { replace: true });
+  }
   return (
     <div className={s["app-shell"]}>
-      {/* A button, not href="#main": the hash is the router. */}
       <button
         type="button"
         className={s["app-shell__skip"]}
@@ -73,14 +78,32 @@ export function AppShell({ actions, children }: Props) {
               <IconButton
                 icon="logout"
                 label={t("nav.logout")}
-                onClick={logout}
+                onClick={handleLogout}
               />
             </span>
           </div>
         </div>
       </header>
       <div className={s["app-shell__tabs"]}>
-        <FolderTabs label={t("nav.pages")} current={route} items={tabs} />
+        <FolderTabs
+          label={t("nav.pages")}
+          current={route}
+          items={tabs}
+          onNavigate={(id, e) => {
+            if (
+              !e.defaultPrevented &&
+              e.button === 0 &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.shiftKey &&
+              !e.altKey &&
+              isAppRoute(id)
+            ) {
+              e.preventDefault();
+              navigate(id);
+            }
+          }}
+        />
       </div>
       <main ref={page} tabIndex={-1} className={s["app-shell__book"]}>
         {children}

@@ -26,7 +26,7 @@ export function RestockCard({ items }: { items: DemandSignal[] }) {
         <h2 id={titleId} className={s["dash-card__title"]}>
           {t("dash.toRestock")}
         </h2>
-        <Link to="/demand" className={s["dash-card__link"]}>
+        <Link to="/dashboard/demand" className={s["dash-card__link"]}>
           {t("dash.viewDemand")}
         </Link>
       </div>

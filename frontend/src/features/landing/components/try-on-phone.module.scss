@@ -1,0 +1,101 @@
+@use "../../../design/mixins" as *;
+
+.try {
+  scroll-margin-top: 84px;
+}
+
+.try__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: center;
+  padding: var(--space-5);
+  background: var(--color-total);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-hard-lg);
+  @include from(720px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-8);
+    gap: var(--space-8);
+  }
+}
+
+.try__copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.try__title {
+  margin: 0;
+  font: 800 var(--fs-24)/1.2 var(--font-display);
+  letter-spacing: -0.02em;
+  @include from(720px) {
+    font-size: var(--fs-32);
+  }
+}
+
+.try__body {
+  margin: 0;
+  max-width: 58ch;
+  font: 500 var(--fs-17)/1.5 var(--font-body);
+}
+
+.try__note {
+  margin: 0;
+  font: 700 var(--fs-15)/1.45 var(--font-body);
+}
+
+.try__demo {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-raised);
+  border: var(--border-w-thin) solid var(--color-border);
+  border-radius: var(--radius-md);
+  font: 600 var(--fs-15)/1.45 var(--font-body);
+}
+
+.try__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  @include from(720px) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+
+.try__qr {
+  display: none;
+  margin: 0;
+  padding: var(--space-4);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-md);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+  @include from(720px) {
+    display: flex;
+  }
+}
+
+.try__qrImg {
+  display: block;
+  width: 160px;
+  height: 160px;
+}
+
+.try__qrCaption {
+  max-width: 18ch;
+  font: 700 var(--fs-13)/1.3 var(--font-body);
+  color: var(--color-text-muted);
+}

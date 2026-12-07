@@ -89,6 +89,8 @@ profiles:
             - >-
               curl -fsS --retry 120 --retry-all-errors --retry-delay 15 --max-time 15 https://api-staging.136.68.87.10.sslip.io/health &&
               curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://app-staging.136.68.87.10.sslip.io/ &&
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://app-staging.136.68.87.10.sslip.io/auth &&
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://app-staging.136.68.87.10.sslip.io/dashboard &&
               curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://m-staging.136.68.87.10.sslip.io/
   - name: prod
     manifests:
@@ -104,4 +106,6 @@ profiles:
             - >-
               curl -fsS --retry 120 --retry-all-errors --retry-delay 15 --max-time 15 https://api.136.81.130.241.sslip.io/health &&
               curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://app.136.81.130.241.sslip.io/ &&
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://app.136.81.130.241.sslip.io/auth &&
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://app.136.81.130.241.sslip.io/dashboard &&
               curl -fsS --retry 5 --retry-all-errors --retry-delay 10 --max-time 15 -o /dev/null https://m.136.81.130.241.sslip.io/

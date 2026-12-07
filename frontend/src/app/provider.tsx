@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "@/components/ui/toast/toast-provider";
-import { LanguageProvider } from "@/lib/i18n";
 import { createFirebaseIdentity } from "@/lib/identity/firebase-identity";
 import { identityConfig, type IdentitySignIn } from "@/lib/identity/identity";
 import { IdentityContext } from "@/lib/identity/identity-context";
@@ -9,9 +8,9 @@ import { createQueryClient } from "@/lib/query-client";
 import { SessionProvider } from "@/lib/session/session-provider";
 
 /**
- * The one place providers are composed: Query → Language → Toast → Identity → Session.
- * `identity` replaces Firebase sign-in in tests. The default is set from the build's
- * VITE_FIREBASE_* / VITE_IDENTITY_EMULATOR_URL.
+ * Providers for `/auth` and `/dashboard*`: Query → Toast → Identity → Session.
+ * Loaded lazily via AppWorkspace so Firebase and React Query stay out of the
+ * landing page bundle. LanguageProvider lives at the root in App.
  */
 export function AppProvider({
   children,
@@ -26,13 +25,11 @@ export function AppProvider({
   );
   return (
     <QueryClientProvider client={queryClient}>
-      <LanguageProvider>
-        <ToastProvider>
-          <IdentityContext.Provider value={google}>
-            <SessionProvider>{children}</SessionProvider>
-          </IdentityContext.Provider>
-        </ToastProvider>
-      </LanguageProvider>
+      <ToastProvider>
+        <IdentityContext.Provider value={google}>
+          <SessionProvider>{children}</SessionProvider>
+        </IdentityContext.Provider>
+      </ToastProvider>
     </QueryClientProvider>
   );
 }

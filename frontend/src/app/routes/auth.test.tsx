@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IdentityError } from "@/lib/identity/identity";
 import { readShop } from "@/lib/session/stored-shop";
 import {
@@ -10,7 +10,7 @@ import {
 import { gqlError, mockGql } from "@/testing/mock-gql";
 import { TEST_SHOP } from "@/testing/render-page";
 import { TestProvider } from "@/testing/test-provider";
-import { LoginRoute } from "./login";
+import { AuthRoute } from "./auth";
 
 const NEW_SHOP = {
   id: "shop-84ca420b4596",
@@ -32,10 +32,14 @@ const NEEDS_REGISTRATION = {
   auth: null,
 };
 
+beforeEach(() => {
+  window.history.replaceState(null, "", "/auth");
+});
+
 /** The signed-out page, with `identity` as Google sign-in. */
 function open(identity = fakeIdentity()) {
   setTestIdentity(identity);
-  render(<LoginRoute />, { wrapper: TestProvider });
+  render(<AuthRoute />, { wrapper: TestProvider });
   return identity;
 }
 const google = () =>
@@ -57,7 +61,7 @@ async function toRegister(
 const create = () =>
   fireEvent.click(screen.getByRole("button", { name: "Create my shop" }));
 
-describe("LoginRoute: Continue with Google", () => {
+describe("AuthRoute: Continue with Google", () => {
   it("offers Google beside empty email and password fields", () => {
     mockGql({});
     open();
@@ -73,12 +77,16 @@ describe("LoginRoute: Continue with Google", () => {
       /demo1234|owner@mondal|Mondal Store/,
     );
   });
-  it("sends Google's token to signInWithGoogle and stores the session", async () => {
+  it("sends Google's token to signInWithGoogle, stores the session and navigates to next", async () => {
+    window.history.replaceState(null, "", "/auth?next=%2Fdashboard%2Fkhata");
     const calls = mockGql({ signInWithGoogle: SIGNED_IN });
     const identity = open(fakeIdentity("id-tok-A"));
     fireEvent.click(google());
     await waitFor(() =>
       expect(localStorage.getItem("vbk_token")).toBe("tok-9"),
+    );
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/dashboard/khata"),
     );
     expect(identity.signIn).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([
@@ -158,7 +166,7 @@ describe("LoginRoute: Continue with Google", () => {
   });
 });
 
-describe("LoginRoute: Sign in with email", () => {
+describe("AuthRoute: Sign in with email", () => {
   const email = "judge@example.test";
   const password = " fixture-password ";
   function submit() {
@@ -190,6 +198,7 @@ describe("LoginRoute: Sign in with email", () => {
     await waitFor(() =>
       expect(localStorage.getItem("vbk_token")).toBe("judge-session-token"),
     );
+    await waitFor(() => expect(window.location.pathname).toBe("/dashboard"));
     expect(identity.signInWithPassword).toHaveBeenCalledExactlyOnceWith(
       email,
       password,
@@ -256,7 +265,7 @@ describe("LoginRoute: Sign in with email", () => {
   );
 });
 
-describe("LoginRoute: Set up your shop", () => {
+describe("AuthRoute: Set up your shop", () => {
   it("asks a new Google account for its shop, owner name prefilled, nothing stored", async () => {
     await toRegister();
     expect(screen.getByText(/asha@example\.test/)).toBeTruthy();
@@ -289,6 +298,7 @@ describe("LoginRoute: Set up your shop", () => {
     await waitFor(() =>
       expect(localStorage.getItem("vbk_token")).toBe("tok-new"),
     );
+    await waitFor(() => expect(window.location.pathname).toBe("/dashboard"));
     expect(calls[1]).toEqual({
       field: "registerShop",
       variables: {

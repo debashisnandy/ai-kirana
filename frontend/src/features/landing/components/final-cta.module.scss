@@ -1,0 +1,41 @@
+@use "../../../design/mixins" as *;
+
+.final {
+  display: block;
+}
+
+.final__box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  background: var(--color-binding);
+  color: var(--color-on-binding);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-hard-lg);
+  @include from(720px) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-8);
+  }
+}
+
+.final__title {
+  margin: 0;
+  font: 800 var(--fs-24)/1.2 var(--font-display);
+  letter-spacing: -0.02em;
+  @include from(720px) {
+    font-size: var(--fs-32);
+  }
+}
+
+.final__action {
+  width: 100%;
+  @include from(720px) {
+    width: auto;
+    flex-shrink: 0;
+  }
+}

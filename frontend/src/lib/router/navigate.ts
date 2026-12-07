@@ -1,6 +1,15 @@
-import type { Route } from "./routes";
+import { NAVIGATE_EVENT, type Route } from "./routes";
 
-/** Go to a route from code. Use <Link> for anything the user clicks to navigate. */
-export function navigate(to: Route) {
-  if (window.location.hash !== `#${to}`) window.location.hash = to;
+export type NavigateTarget = Route | `/auth?next=${string}`;
+export interface NavigateOptions {
+  replace?: boolean;
+}
+
+/** Go to a route from code using the History API. Use <Link> for user clicks. */
+export function navigate(to: NavigateTarget, options?: NavigateOptions) {
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (current === to) return;
+  if (options?.replace) window.history.replaceState(null, "", to);
+  else window.history.pushState(null, "", to);
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
 }

@@ -1,0 +1,107 @@
+@use "../../../design/mixins" as *;
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--color-binding);
+  color: var(--color-on-binding);
+  border-bottom: var(--border);
+}
+
+.header__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: max(var(--space-3), env(safe-area-inset-top))
+    max(var(--space-4), env(safe-area-inset-right)) var(--space-3)
+    max(var(--space-4), env(safe-area-inset-left));
+  @include from(720px) {
+    padding-inline: max(var(--space-6), env(safe-area-inset-right))
+      max(var(--space-6), env(safe-area-inset-left));
+  }
+}
+
+.header__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-sm);
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  &:focus-visible {
+    @include focus-ring(var(--color-focus-on-binding));
+  }
+}
+
+.header__wordmark {
+  font: 800 var(--fs-20)/1.1 var(--font-display);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.header__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  @include from(720px) {
+    gap: var(--space-3);
+  }
+}
+
+.header__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-on-binding);
+  font: 700 var(--fs-14)/1.15 var(--font-body);
+  white-space: nowrap;
+  @include hoverable {
+    &:hover {
+      background: var(--color-binding-tab);
+    }
+  }
+  &:focus-visible {
+    @include focus-ring(var(--color-focus-on-binding));
+  }
+}
+
+.header__menuWrap {
+  display: contents;
+  button:focus-visible {
+    @include focus-ring(var(--color-focus-on-binding));
+  }
+}
+
+.header__sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.header__sheetItem {
+  display: flex;
+}
+
+.header__sheetLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-hard-sm);
+  font: 800 var(--fs-15)/1.2 var(--font-body);
+  &:focus-visible {
+    @include focus-ring;
+  }
+}

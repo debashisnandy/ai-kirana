@@ -13,7 +13,7 @@ const page = () => document.body.textContent ?? "";
 const processes = (calls: { field: string }[]) =>
   calls.filter((c) => c.field === "triggerProcessing").length;
 beforeEach(() => {
-  window.location.hash = "";
+  window.history.replaceState(null, "", "/dashboard");
 });
 
 describe("ProcessNowButton", () => {

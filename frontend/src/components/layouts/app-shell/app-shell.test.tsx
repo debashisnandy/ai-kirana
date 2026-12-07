@@ -1,13 +1,14 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { shopDate } from "@/lib/dates";
+import { navigate } from "@/lib/router/navigate";
+import type { AppRoute } from "@/lib/router/routes";
 import { renderPage, TEST_SHOP } from "@/testing/render-page";
 import { AppShell } from "./app-shell";
 
-const go = (hash: string) =>
+const go = (route: AppRoute) =>
   act(async () => {
-    window.location.hash = hash;
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    navigate(route);
   });
 const shell = () =>
   renderPage(
@@ -17,7 +18,7 @@ const shell = () =>
   );
 
 beforeEach(() => {
-  window.location.hash = "/khata";
+  window.history.replaceState(null, "", "/dashboard/khata");
 });
 
 describe("AppShell", () => {
@@ -46,24 +47,24 @@ describe("AppShell", () => {
     const pages = screen.getByRole("navigation", { name: "Pages" });
     const links = within(pages).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "#/",
-      "#/device",
-      "#/khata",
-      "#/customers",
-      "#/demand",
-      "#/feedback",
-      "#/reports",
-      "#/chat",
-      "#/settings",
+      "/dashboard",
+      "/dashboard/device",
+      "/dashboard/khata",
+      "/dashboard/customers",
+      "/dashboard/demand",
+      "/dashboard/feedback",
+      "/dashboard/reports",
+      "/dashboard/chat",
+      "/dashboard/settings",
     ]);
     const current = () =>
       within(pages)
         .getAllByRole("link")
         .filter((a) => a.getAttribute("aria-current") === "page")
         .map((a) => a.getAttribute("href"));
-    expect(current()).toEqual(["#/khata"]);
-    await go("/reports");
-    expect(current()).toEqual(["#/reports"]);
+    expect(current()).toEqual(["/dashboard/khata"]);
+    await go("/dashboard/reports");
+    expect(current()).toEqual(["/dashboard/reports"]);
   });
 
   it("puts four pages and More in the phone bottom bar", async () => {
@@ -73,13 +74,18 @@ describe("AppShell", () => {
       within(bar)
         .getAllByRole("link")
         .map((a) => a.getAttribute("href")),
-    ).toEqual(["#/", "#/device", "#/khata", "#/demand"]);
+    ).toEqual([
+      "/dashboard",
+      "/dashboard/device",
+      "/dashboard/khata",
+      "/dashboard/demand",
+    ]);
     // Short label where space is tight; the folder tab keeps "Dashboard".
     expect(within(bar).getAllByRole("link")[0].textContent).toBe("Today");
     const more = within(bar).getByRole("button", { name: "More" });
     expect(more.getAttribute("aria-haspopup")).toBe("dialog");
     expect(more.hasAttribute("data-active")).toBe(false);
-    await go("/settings");
+    await go("/dashboard/settings");
     expect(more.hasAttribute("data-active")).toBe(true);
     // Not colour alone: screen readers hear which page is open.
     expect(more.getAttribute("aria-label")).toBe("More, Settings");
@@ -93,22 +99,24 @@ describe("AppShell", () => {
     expect(dialog?.hasAttribute("open")).toBe(true);
     const links = within(dialog as HTMLElement).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "#/customers",
-      "#/feedback",
-      "#/reports",
-      "#/chat",
-      "#/settings",
+      "/dashboard/customers",
+      "/dashboard/feedback",
+      "/dashboard/reports",
+      "/dashboard/chat",
+      "/dashboard/settings",
     ]);
     fireEvent.click(links[1]);
     expect(dialog?.hasAttribute("open")).toBe(false);
+    expect(window.location.pathname).toBe("/dashboard/feedback");
   });
 
-  it("More also holds Logout, which the phone header leaves out", () => {
+  it("More also holds Logout, which signs out and navigates to /auth", () => {
     shell();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     const dialog = document.querySelector("dialog") as HTMLElement;
     fireEvent.click(within(dialog).getByRole("button", { name: "Logout" }));
     expect(localStorage.getItem("vbk_token")).toBeNull();
+    expect(window.location.pathname).toBe("/auth");
   });
 
   it("changes the UI language from the header", () => {
@@ -121,7 +129,7 @@ describe("AppShell", () => {
     expect(document.documentElement.lang).toBe("bn");
   });
 
-  it("signs out from the header", () => {
+  it("signs out from the header and navigates to /auth", () => {
     shell();
     fireEvent.click(
       within(screen.getByRole("banner")).getByRole("button", {
@@ -129,12 +137,13 @@ describe("AppShell", () => {
       }),
     );
     expect(localStorage.getItem("vbk_token")).toBeNull();
+    expect(window.location.pathname).toBe("/auth");
   });
 
   it("starts a new page at its top", async () => {
     shell();
     document.documentElement.scrollTop = 900;
-    await go("/demand");
+    await go("/dashboard/demand");
     expect(document.documentElement.scrollTop).toBe(0);
   });
 
@@ -161,6 +170,6 @@ describe("AppShell", () => {
     shell();
     fireEvent.click(screen.getByRole("button", { name: "Skip to content" }));
     expect(document.activeElement).toBe(screen.getByRole("main"));
-    expect(window.location.hash).toBe("#/khata");
+    expect(window.location.pathname).toBe("/dashboard/khata");
   });
 });

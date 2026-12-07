@@ -20,7 +20,7 @@ export function CustomersSaid({ items }: { items: FeedbackEntry[] }) {
         <h2 id={titleId} className={s["dash-card__title"]}>
           {t("dash.customersSaid")}
         </h2>
-        <Link to="/feedback" className={s["dash-card__link"]}>
+        <Link to="/dashboard/feedback" className={s["dash-card__link"]}>
           {t("dash.viewFeedback")}
         </Link>
       </div>

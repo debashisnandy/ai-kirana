@@ -35,7 +35,7 @@ export function DeviceRoute() {
           </Sticker>
         </span>
       </PageHeader>
-      <Link to="/transcripts">{t("nav.transcripts")}</Link>
+      <Link to="/dashboard/transcripts">{t("nav.transcripts")}</Link>
       <div className={s.device__cols}>
         <section className={s.device__mic} aria-labelledby={micId}>
           <h2 id={micId} className={s.device__title}>

@@ -75,9 +75,23 @@ def write(sslip, domain, deploy):
 
 def smoke(sslip, domain, env):
     sfx = "" if env == "prod" else "_staging"
-    urls = [f"https://{sslip['api' + sfx]}/health", f"https://{sslip['app' + sfx]}/", f"https://{sslip['mobile' + sfx]}/"]
+    web = sslip["app" + sfx]
+    urls = [
+        f"https://{sslip['api' + sfx]}/health",
+        f"https://{web}/",
+        f"https://{web}/auth",
+        f"https://{web}/dashboard",
+        f"https://{sslip['mobile' + sfx]}/",
+    ]
     if env == "prod" and domain is not None:
-        urls += [f"https://{domain['api']}/health"] + [f"https://{domain[k]}/" for k in ("web", "www", "mobile")]
+        urls += [f"https://{domain['api']}/health"]
+        for k in ("web", "www"):
+            urls += [
+                f"https://{domain[k]}/",
+                f"https://{domain[k]}/auth",
+                f"https://{domain[k]}/dashboard",
+            ]
+        urls += [f"https://{domain['mobile']}/"]
     print("\n".join(urls))
 
 

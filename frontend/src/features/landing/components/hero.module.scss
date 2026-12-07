@@ -1,0 +1,53 @@
+@use "../../../design/mixins" as *;
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: center;
+  padding-block: var(--space-6) var(--space-8);
+  @include from($bp-lg) {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: var(--space-8);
+    padding-block: var(--space-8);
+  }
+}
+
+.hero__copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.hero__title {
+  margin: 0;
+  font: 800 var(--fs-32)/1.12 var(--font-display);
+  letter-spacing: -0.02em;
+  @include from(720px) {
+    font-size: var(--fs-40);
+  }
+}
+
+.hero__body {
+  margin: 0;
+  max-width: 52ch;
+  font: 500 var(--fs-17)/1.5 var(--font-body);
+  color: var(--color-text-muted);
+}
+
+.hero__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  @include from(720px) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+
+.hero__card {
+  min-width: 0;
+}

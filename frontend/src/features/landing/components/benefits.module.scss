@@ -1,0 +1,73 @@
+@use "../../../design/mixins" as *;
+
+.benefits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.benefits__title {
+  margin: 0;
+  font: 800 var(--fs-24)/1.2 var(--font-display);
+  letter-spacing: -0.02em;
+  @include from(720px) {
+    font-size: var(--fs-32);
+  }
+}
+
+.benefits__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  @include from(720px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @include from($bp-lg) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.benefits__item {
+  display: flex;
+  min-width: 0;
+}
+
+.benefits__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-5);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-hard-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.benefits__iconWrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  background: var(--color-total);
+  color: var(--color-text);
+  border: var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.benefits__cardTitle {
+  margin: 0;
+  font: 800 var(--fs-20)/1.25 var(--font-display);
+}
+
+.benefits__cardBody {
+  margin: 0;
+  font: 500 var(--fs-15)/1.5 var(--font-body);
+  color: var(--color-text-muted);
+}

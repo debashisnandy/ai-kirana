@@ -3,6 +3,7 @@ import { Link } from "@/components/link/link";
 import { Dialog } from "@/components/ui/dialog/dialog";
 import { Icon } from "@/components/ui/icon/icon";
 import { useLanguage } from "@/lib/i18n";
+import { navigate } from "@/lib/router/navigate";
 import { useRoute } from "@/lib/router/use-route";
 import { useSessionActions } from "@/lib/session/session-context";
 import { BAR_ITEMS, MORE_ITEMS } from "./nav-items";
@@ -83,7 +84,10 @@ export function BottomNav() {
             <button
               type="button"
               className={s["bottom-nav__more-link"]}
-              onClick={logout}
+              onClick={() => {
+                logout();
+                navigate("/auth", { replace: true });
+              }}
             >
               <Icon name="logout" />
               {t("nav.logout")}

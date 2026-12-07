@@ -1,6 +1,6 @@
 # Galla AI judge test cases
 
-Use the verified [dashboard](https://galla-ai.in) or [mobile web](https://m.galla-ai.in). The judge credentials are supplied separately. TC4, TC5, and TC6 change the selected shop. Start with TC1–TC3 and TC7–TC9 if you want to see the preloaded demo before making changes.
+Use the verified [dashboard sign-in](https://galla-ai.in/auth) (dashboard pages live under `/dashboard/<page>`, e.g. `/dashboard/khata`, `/dashboard/reports`, `/dashboard/chat`, `/dashboard/transcripts`) or [mobile web](https://m.galla-ai.in). The judge credentials are supplied separately. TC4, TC5, and TC6 change the selected shop. Start with TC1–TC3 and TC7–TC9 if you want to see the preloaded demo before making changes.
 
 | Case | Steps | Expected result and live source |
 |---|---|---|

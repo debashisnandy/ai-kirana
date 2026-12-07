@@ -2,7 +2,7 @@
 
 ## For judges
 
-The GKE demo rollout is in progress. Once it is verified, sign in with the judge account provided by the demo owner. Open Khata for the recorded credits, payments, and evidence audio. See the test cases for the report, transcript, and recording walkthroughs. [Dashboard](https://galla-ai.in) · [Mobile web](https://m.galla-ai.in) · [Judge test cases](docs/judge-test-cases.md)
+Keep the phone at the counter and record; results appear on the dashboard. Sign in with the judge account provided by the demo owner, then open Khata for the recorded credits, payments, and evidence audio. See the test cases for the report, transcript, and recording walkthroughs. [Landing page](https://galla-ai.in) · [Sign in](https://galla-ai.in/auth) · [Mobile web](https://m.galla-ai.in) · [Judge test cases](docs/judge-test-cases.md)
 
 Digital voice khata assistant for local shops — Device Simulator, chunk upload, transcript, khata/demand/feedback, reports + Improvement Score, AI chat, settings. Full MVP per [plan.md](plan.md) and [docs/api-contract.md](docs/api-contract.md). Mock Sarvam by default; real Sarvam only when `SARVAM_API_KEY` is set.
 

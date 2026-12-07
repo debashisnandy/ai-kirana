@@ -37,7 +37,7 @@ const entry = (id: string, more: object = {}) => ({
 });
 
 beforeEach(() => {
-  window.location.hash = "";
+  window.history.replaceState(null, "", "/dashboard");
 });
 
 describe("DashboardRoute", () => {
@@ -319,17 +319,17 @@ describe("DashboardRoute", () => {
   });
 
   it.each([
-    ["Open khata book", "#/khata"],
-    ["Demand board", "#/demand"],
-    ["All feedback", "#/feedback"],
-  ])("the %s link opens its page", async (name, hash) => {
+    ["Open khata book", "/dashboard/khata"],
+    ["Demand board", "/dashboard/demand"],
+    ["All feedback", "/dashboard/feedback"],
+  ])("the %s link opens its page", async (name, path) => {
     mockGql({
       dashboard: { topDemand: [], latestFeedback: [] },
       khataLedger: [],
     });
     renderPage(<DashboardRoute />);
     const link = await screen.findByRole("link", { name });
-    expect(link.getAttribute("href")).toBe(hash);
+    expect(link.getAttribute("href")).toBe(path);
   });
 
   it("leaves Process Now to the app shell", () => {

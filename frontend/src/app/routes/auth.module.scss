@@ -1,6 +1,6 @@
 @use "../../design/mixins" as *;
 
-.login {
+.auth {
   display: grid;
   // The track never grows past the screen, even when large text makes the
   // select or a long word wider than the card.
@@ -16,7 +16,7 @@
   background: var(--color-binding);
   font-family: var(--font-body);
 }
-.login__card {
+.auth__card {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -31,14 +31,14 @@
     padding: var(--space-6);
   }
 }
-.login__top {
+.auth__top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
 }
-.login__title {
+.auth__title {
   margin: 0;
   font: 800 var(--fs-32)/1.1 var(--font-display);
   letter-spacing: -0.02em;
