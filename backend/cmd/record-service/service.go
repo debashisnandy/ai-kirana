@@ -151,7 +151,7 @@ func (s *Service) HandleTranscriptCleaned(ctx context.Context, m pubsub.Message)
 
 // HandleDayClose handles both owner-triggered ("Process now") and scheduled (00:05 IST) day.close
 // events (ADR-015). For a scheduled close whose body is fixed, idempotency is keyed by Pub/Sub
-// PublishTime rather than message_id (p16-dev.md).
+// PublishTime rather than message_id.
 func (s *Service) HandleDayClose(ctx context.Context, m pubsub.Message) error {
 	ev, err := events.Decode[events.DayClose](m.Data)
 	if err != nil {

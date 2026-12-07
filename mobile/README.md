@@ -108,7 +108,7 @@ emulator's fake credential: the same account `scripts/dev-signup.sh` creates for
 
 **Status (P8, 6 Dec 2026):** unit-tested on every platform path (fakes for Firebase and the
 native module). The web build exports and its login screen shows the Google button; the
-Google popup itself was not driven by automation (see `p8-dev.md`). Native Android/iOS Google
+Google popup itself was not driven by automation (see the P8 entry in `../execution-plan.md`). Native Android/iOS Google
 sign-in is **not yet verified on a device**: it needs the OAuth clients (U4/U5), a new dev
 build, and the cloud API (P10b).
 
@@ -176,4 +176,4 @@ rest of the app session (their files are already deleted).
 - The §10 screenshot sets (`docs/mobile/p4/web-*`, `e2e-*`, `android-*`)
   and the Review/Dues end-to-end comparison are still open.
 
-See `../p4-mobile-dev.md` and `../qa/p4/report.md` for the audit history.
+See `../qa/p4/report.md` for the audit history.

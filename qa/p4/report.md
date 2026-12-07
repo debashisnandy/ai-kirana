@@ -1,5 +1,7 @@
 # P4 QA Report — Batch B1 (Scaffold + design system)
 
+> **Note (7 Dec 2026):** the phase hand-off logs (`pNN-dev.md`) and the first product plan (`plan.md`) were removed from the repository. Read them in git history, for example `git show da54c17:p16-dev.md`.
+
 Gate: execution-plan §2.4, guide §2.4/§9. Plan: [test-plan.md](test-plan.md).
 QA did not fix product code; defects below are for the dev fix loop.
 

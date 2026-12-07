@@ -42,7 +42,7 @@
 
 ### Deployment status
 
-The Mumbai GKE cluster, Cloud SQL, Pub/Sub, KEDA, and both static ingress IPs are provisioned. P22 is rolling out the workloads and verifying the clients against staging. The current Cloud Run services serve as the fallback until the GKE release has passed the production checks and the operator has approved retirement. [Deployment journal](first-deploy.md) · [Release hand-off](p22-dev.md)
+The Mumbai GKE cluster, Cloud SQL, Pub/Sub, KEDA, and both static ingress IPs are provisioned. P22 is rolling out the workloads and verifying the clients against staging. The current Cloud Run services serve as the fallback until the GKE release has passed the production checks and the operator has approved retirement. [Deployment journal](first-deploy.md)
 
 | Surface | Production hostname | GKE workload |
 | --- | --- | --- |
@@ -219,7 +219,7 @@ Each decision states its context, the decision, its consequences, and the altern
 
 #### ADR-005 — Masked line classification uses Vertex AI Flash-Lite in Mumbai
 
-- **Decision.** In P18, the operator moved line classification to Vertex AI `gemini-3.5-flash-lite` in `asia-south1`. The GKE transcript-service uses that model for every classification and records the existing v4 labeller value `fallback`. [P18 decision and live probe](p18-dev.md)
+- **Decision.** In P18, the operator moved line classification to Vertex AI `gemini-3.5-flash-lite` in `asia-south1`. The GKE transcript-service uses that model for every classification and records the existing v4 labeller value `fallback`. The P18 entry in [execution-plan.md](execution-plan.md) records the decision and the live probe.
 - **Masking first.** Transcript-service replaces customer names and labels, phone numbers, and email addresses before each classification call. Amounts and items remain available to the model.
 - **Redaction.** The classifier returns `BUSINESS`, `NOT_BUSINESS`, or `NOT_SURE` and a probability for personal speech. A `NOT_BUSINESS` line must reach 0.80 to be removed. Any lower-confidence personal classification becomes `NOT_SURE` and is kept.
 - **Decision history.** The original design called the Gemini Decisions API outside Mumbai with masked text. P18's decision removed that data path from the implementation.

@@ -292,7 +292,7 @@ func (s *Service) redactChunkAudio(ctx context.Context, shopID, shopDate, chunkI
 	return nil
 }
 
-// HTTPHandler serves /health and /healthz probes on PORT (p16-dev.md).
+// HTTPHandler serves /health and /healthz probes on PORT.
 func (s *Service) HTTPHandler() http.Handler {
 	mux := http.NewServeMux()
 	probe := func(w http.ResponseWriter, r *http.Request) {

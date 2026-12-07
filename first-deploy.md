@@ -1,5 +1,7 @@
 # Galla first deployment
 
+> **Note (7 Dec 2026):** the phase hand-off logs (`pNN-dev.md`) and the first product plan (`plan.md`) were removed from the repository. Read them in git history, for example `git show da54c17:p16-dev.md`.
+
 ## Scope and starting state
 
 - Project `build-with-gemini-516904`, region `asia-south1`. Follow the P10 sequence in [execution-plan.md](execution-plan.md). Review each Terraform apply under U6.
@@ -157,7 +159,7 @@
   - The integration suite passes against Postgres 16, the Pub/Sub emulator and fake-gcs-server.
   - The Cloud Run API image and the `fake-gemini` image still build.
   - Building a GKE service target fails with a clear message until that service's `cmd/` exists.
-- **P15 is marked done** in the plan, with one open item: the user's review of the v4 contract, which freezes it. Hand-off: [p15-dev.md](p15-dev.md). Nothing is committed or pushed. The test containers were stopped.
+- **P15 is marked done** in the plan, with one open item: the user's review of the v4 contract, which freezes it. Hand-off: `p15-dev.md`. Nothing is committed or pushed. The test containers were stopped.
 
 ## 6 Dec 2026 — P16 started: GKE infrastructure as code
 
@@ -219,7 +221,7 @@
   3. **Pub/Sub DLQ after 5 attempts:** published synthetic test message `p16-dlq-check-e5d13e66` (`messageId=23718651099090267`) to `stg-audio.uploaded`, pulled and nacked (`ackDeadlineSeconds=0`) 5 times on `stg-voice` (`deliveryAttempt` 1 → 5), then received and acknowledged it on `stg-dlq-voice` (`messageId=22724621481649738`, `CloudPubSubDeadLetterSourceDeliveryCount=5`, `CloudPubSubDeadLetterSourceSubscription=stg-voice`).
   4. **Cloud Run untouched:** `galla-api` `/health` still returned `{"gemini":"google","mock":false,"status":"ok"}` and `galla-web` returned `200`.
   5. **Manifest & Terraform checks after `k8s-hosts`:** `make -C deploy k8s-check` passed (render staging 48 objects, prod 50 objects, no placeholders left, kubeconform 98/98, conftest 19/19) and `deploy/check.sh` on a clean scratch copy passed all checks.
-- **P16 marked ✅ Done** in [execution-plan.md](execution-plan.md) and [p16-dev.md](p16-dev.md). Changes committed locally on `p16-gke-apply`.
+- **P16 marked ✅ Done** in [execution-plan.md](execution-plan.md) and `p16-dev.md`. Changes committed locally on `p16-gke-apply`.
 
 ## 6 Dec 2026 — P17 started: shared evidence/matching, migrate CLI, record-service & dlq-handler
 
@@ -239,7 +241,7 @@
   - `docker compose --profile test run --rm backend-integration` (Postgres 16, Pub/Sub emulator, `fake-gcs-server`): `cmd/record-service`, `cmd/migrate`, `cmd/dlq-handler`, `internal/db`, `internal/gcs`, and `internal/pubsub` all pass — including all 10 P15 internal API contract examples (`i01`–`i10`) validated against the frozen v4 JSON Schemas under `galla_record` RLS, rollback-on-error, idempotency, acted-on preservation, 30-min day-close timeout, and DLQ auto/manual redrive.
   - Live scratch dry-run: copied `gs://build-with-gemini-516904-galla-data/store.json` into a temporary `/tmp` dir (removed on exit, never committed) and ran `migrate import-store --dry-run` → `dry-run: shops=1 users=1 shop_members=1 devices=2`.
   - Verified `docker build --target service-static` succeeds for `record-service`, `dlq-handler`, and `migrate`, and `go vet` / `gofmt` are clean.
-- **P17 marked ✅ Done** in [execution-plan.md](execution-plan.md) and [p17-dev.md](p17-dev.md).
+- **P17 marked ✅ Done** in [execution-plan.md](execution-plan.md) and `p17-dev.md`.
 
 ## 6 Dec 2026 — P18 started: Decisions API live probe blocked on AI Studio prepay credits
 
@@ -257,11 +259,11 @@
   - `docker compose --profile test run --rm --build backend-test` (Go 1.22, `-race`, `-cover`): all 28 packages pass (`internal/audio` 72.6%, `internal/mask` 87.8%, `internal/stt` 92.2%, `cmd/voice-service` 45.6%, `cmd/transcript-service` 45.9%, monolith `cmd/server` 82.9%).
   - Live 4-clip gate (`GOOGLE_CLOUD_PROJECT=build-with-gemini-516904 go test -tags=live -run TestLive_P18 -v -count=1 ./cmd/transcript-service`): **passed twice in a row (8/8 clip-runs, 36/36 lines)** — 100% native Devanagari/Bengali script with digits and timestamps, every expected record line labelled `BUSINESS` (`p_nb = 0.00`), 0 false redactions; `bengali-sample-01` greeting safely kept as `NOT_SURE` (`p_nb = 0.85`). Measured table added to [docs/accuracy.md](docs/accuracy.md).
   - Verified `docker build --target service-media` builds cleanly for both `voice-service` and `transcript-service`, and `go vet` / `gofmt` are clean.
-- **P18 marked ✅ Done** in [execution-plan.md](execution-plan.md) and [p18-dev.md](p18-dev.md).
+- **P18 marked ✅ Done** in [execution-plan.md](execution-plan.md) and `p18-dev.md`.
 
 ## 6 Dec 2026 — P15 re-tested; P19 started: analysis-service
 
-- **P15 small test.** On `main` (`3f40f86`), ran `go test -count=1` on the 9 P15 packages (`internal/contract`, `contract/v4`, `events`, `pubsub`, `gcs`, `db`, `decisions`, `config`, `fakegemini`): **9/9 pass**. Detour: the first run inside the network sandbox failed in `gcs`, `decisions` and `fakegemini` with `connect: operation not permitted`. Those tests open loopback `httptest` servers, so the failures came from the sandbox, not the code. P15 stays **✅ Done**, with the re-test recorded in [execution-plan.md](execution-plan.md) and [p15-dev.md](p15-dev.md). The one open item is still the user's review of the v4 contract.
+- **P15 small test.** On `main` (`3f40f86`), ran `go test -count=1` on the 9 P15 packages (`internal/contract`, `contract/v4`, `events`, `pubsub`, `gcs`, `db`, `decisions`, `config`, `fakegemini`): **9/9 pass**. Detour: the first run inside the network sandbox failed in `gcs`, `decisions` and `fakegemini` with `connect: operation not permitted`. Those tests open loopback `httptest` servers, so the failures came from the sandbox, not the code. P15 stays **✅ Done**, with the re-test recorded in [execution-plan.md](execution-plan.md) and `p15-dev.md`. The one open item is still the user's review of the v4 contract.
 - Created branch `p19-analysis-service` from `main` (`3f40f86`). Writing to `.git` needed to run outside the sandbox.
 - Read the inputs P19 has to fit into:
   - `day.ready` carries `clean_objects` in recording order. Each object is an `evidence.CleanTranscript`: lines with `id`, `role`, `text`, `start_sec`, `end_sec`, `label`, `redacted`.
@@ -279,7 +281,7 @@
   - `docker build --target service-static --build-arg SERVICE=analysis-service backend`: distroless non-root image builds cleanly.
   - Live golden fixtures (`GOOGLE_CLOUD_PROJECT=build-with-gemini-516904 go test -tags=live -run Live -v -count=1 ./internal/llm/`, Vertex AI `gemini-3.5-flash` in `asia-south1`): **4/4 PASS** for v3 `Extract` and **4/4 PASS** for v4 `ExtractDay` (every record passed `evidence.CheckLines` with valid `line_ids` and exact shopkeeper `confirming_line_id`; `no-speech` made 0 calls). Detour: `gcloud` was at `/Users/debashis/google-cloud-sdk/bin`, which needed to be added to `PATH` for the live OAuth token helper.
   - `go vet ./...`, `go vet -tags=integration ./cmd/analysis-service/...`, `go vet -tags=live ./internal/llm/...`, and `gofmt` are clean.
-- **P19 marked ✅ Done** in [execution-plan.md](execution-plan.md) and [p19-dev.md](p19-dev.md).
+- **P19 marked ✅ Done** in [execution-plan.md](execution-plan.md) and `p19-dev.md`.
 
 ## 6 Dec 2026 — P20 started: api-gateway (GraphQL + REST on GKE)
 
@@ -311,7 +313,7 @@
   - `docker compose --profile test run --rm --build backend-integration`: **all integration suites pass** (including all P20 regression tests and v3 parity checks).
   - Independent verifier re-verified all fixes in code and live against compiled binaries: **Verdict: PASS (10/10 adversarial scenarios passed, 0 Critical/Major remaining)**.
   - `docker build --target service-static --build-arg SERVICE=api-gateway backend`: distroless non-root image builds cleanly; test containers stopped.
-- **P20 marked ✅ Done** in [execution-plan.md](execution-plan.md) and [p20-dev.md](p20-dev.md).
+- **P20 marked ✅ Done** in [execution-plan.md](execution-plan.md) and `p20-dev.md`.
 
 ## 6 Dec 2026 — Custom domain `galla-ai.in` for the judges (on `p20-api-gateway`, not applied)
 
@@ -486,4 +488,21 @@
 - **Phase 3 (Landing UI, assets & visual check):** Built all 10 landing sections in `frontend/src/features/landing/components/`, `LandingRoute`, `NotFoundRoute`, `AppMark` (with mobile geometry parity test), `favicon.svg`, Open Graph metadata + `og-image.png` (1200×630 via `@resvg/resvg-js@2` in Docker), static QR code `qr-m-galla-ai-in.svg` (verified via `@resvg/resvg-js@2` + `jsqr@1.4.0` → `https://m.galla-ai.in`), and reduced-motion-safe `IntersectionObserver` reveal. Gate 3 green in Docker: 65 test files, 950 tests passed (both full-repo Docker and `docker compose --profile test run --rm frontend-test`); entry chunk 435,357 B (gzip 120.75 kB) with zero Firebase references; `tokens.test.ts` (151/151) and `architecture.test.ts` (243/243) green. Local Chrome visual check (§8.4) passed across 360/768/1280 px × `en-IN`/`hi-IN`/`bn-IN`/`ta-IN` with zero horizontal overflow, verified mobile menu Escape + focus restoration, Tab order, and route redirects.
 - **Phase 4 (Deploy checks):** Updated `deploy/skaffold.yaml` verify curls and `deploy/k8s_hosts.py smoke` to check `/`, `/auth`, and `/dashboard`; `bash -n deploy/smoke.sh` clean; `make -C deploy k8s-check` green (109/109 kubeconform, 22/22 conftest).
 - **Independent QA & mobile parity (7 Dec 2026):** `docker compose --profile test run --rm mobile-test` green (38 suites, 453 tests, eslint, typecheck). Independent QA Verification Engineer subagent audited Phases 1–4 against `landing-page-plan.md` and returned **PASS** (0 Critical, 0 Major defects).
-- **Next:** Ask operator for commit approval (Phase 5.1) before staging release (`make -C deploy release`) and U10 production promotion.
+- **Phase 5, release (operator: "coding is done now deploy it to prod"):**
+  - **Build:** commit `da54c17` (made by the operator's coding session; tree clean, no secrets, no co-author trailer). `make -C deploy release PROJECT=build-with-gemini-516904` ran Cloud Build `fdfd4908-9fa7-434e-8fed-1377c60a3312`, which **SUCCEEDED** in 10m44s (test gates, 9 images, scan) and created Cloud Deploy release **`rel-da54c17cbc01`**.
+  - **Staging:** rollout `rel-da54c17cbc01-to-galla-staging-0001` SUCCEEDED in about 2 min, with verify now also curling `/auth` and `/dashboard`.
+    - `/`, `/auth`, `/dashboard`, `/dashboard/khata` and `/nope` return 200 through the SPA fallback; `favicon.svg`, `og-image.png` and `qr-m-galla-ai-in.svg` are served.
+    - Title "Galla AI: the khata that writes itself"; `og:image` is `https://galla-ai.in/og-image.png`.
+    - Entry chunk `index-D_UIwg4S.js` (435,357 B) has no `firebase`, and its only mobile link is `https://m.galla-ai.in`.
+  - **Staging browser check (Chrome):**
+    - the landing page renders in the dashboard style (red band, ledger hero card, problem cards);
+    - signed-out `/dashboard/reports` → `/auth?next=%2Fdashboard%2Freports`, which shows the sign-in with the Google button and title "Sign in · Galla AI";
+    - a fresh load of `/#/khata` → `/auth?next=%2Fdashboard%2Fkhata`.
+    - **Minor follow-up:** typing `#/khata` onto an already open `/` is an in-page hash change, so the start-up redirect does not run. Bookmarks and shared links are unaffected.
+  - **Production:** the operator's request to deploy counted as **U10**. Promoted and approved `rel-da54c17cbc01-to-galla-prod-0001`. `canary-25` SUCCEEDED; advanced `canary-50` (SUCCEEDED 08:02) and `stable` (**SUCCEEDED 08:04 IST**).
+  - **Production checks:**
+    - `https://galla-ai.in` and `https://www.galla-ai.in` return 200 for `/`, `/auth`, `/dashboard`, `/dashboard/khata`, `/nope` and `/og-image.png`, serving the same entry chunk `index-D_UIwg4S.js`;
+    - `m.galla-ai.in` returns 200;
+    - `api.galla-ai.in/health` gives `status: ok`, `db` and `pubsub` ok;
+    - `make -C deploy gke-smoke GKE_ENV=prod` is green for the prod sslip hosts and the domain hosts (`/`, `/auth`, `/dashboard`, mobile, API health).
+  - The demo shop data is untouched.

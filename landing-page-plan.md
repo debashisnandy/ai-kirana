@@ -1,6 +1,6 @@
 # P23: Landing page, `/auth` and `/dashboard`
 
-> **Status:** Phases 1–4 implemented and locally verified (pending QA review and Phase 5 commit/staging/prod release). This document is the full brief: an agent with no other context can do the job from it.
+> **Status:** ✅ done: live on `https://galla-ai.in` with release `rel-da54c17cbc01` (7 Dec 2026). This document is the full brief: an agent with no other context can do the job from it.
 >
 > **Goal:**
 > - `https://galla-ai.in` shows a landing page that sells Galla to shop owners.
@@ -553,7 +553,7 @@ For each host (staging web host; then `galla-ai.in` and `www.galla-ai.in`):
 
 ## 10. Notes the agent keeps
 
-Keep a running list, for example `p23-dev.md` at the repo root (the repo's convention is `pNN-dev.md`), with:
+Keep a running list in the P23 section of `execution-plan.md`, with:
 - each gate's command and result;
 - bundle sizes before and after;
 - facts in this plan that did not match the code;

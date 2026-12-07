@@ -1,7 +1,7 @@
 # Voice Book Keeper — API & Feature Contract
 
 > **Version:** 1.0 (Agreement Step — pre-code) · **Status:** LOCKED for MVP build
-> **Source of truth:** [`plan.md`](/plan.md) v1.0 (§14 Resolved Decisions) + locked decisions in this document. If this contract and `plan.md` conflict, this contract wins for implementation details; `plan.md` wins for product scope.
+> **Source of truth:** the first product plan, `plan.md` v1.0 (§14 Resolved Decisions), plus the locked decisions in this document. `plan.md` was removed from the repository on 7 Dec 2026; read it with `git show da54c17:plan.md`. The current product scope and design are in [architecture.md](../architecture.md). If this contract and the plan conflict, this contract wins for implementation details.
 > **Agreed by:** Member 1 (Frontend Design) + Member 3 (Backend) — joint agreement, single contract, no parallel variants.
 > **Rule:** No app code is written against an API not in this file. Changing a type/field here requires updating this file first.
 
@@ -477,7 +477,6 @@ Chunk: `RECEIVED → STORED → PROCESSING → DONE | FAILED`. Session: `PENDING
 
 ```
 voice-book-keeper/
-|-- plan.md
 |-- README.md                       # setup & demo script (F1)
 |-- docs/
 |   |-- api-contract.md             # THIS FILE

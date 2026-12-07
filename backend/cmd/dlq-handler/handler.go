@@ -45,7 +45,7 @@ type Route struct {
 	SourceTopic  string
 }
 
-// DefaultRoutes returns the 7 DLQ subscriptions created by Terraform (p16-dev.md).
+// DefaultRoutes returns the 7 DLQ subscriptions created by Terraform.
 func DefaultRoutes(prefix string, lookup func(string) string) []Route {
 	specs := []struct {
 		envKey string
@@ -377,7 +377,7 @@ func (h *Handler) Redrive(ctx context.Context, id int64, fingerprint string) (in
 	return redriven, nil
 }
 
-// HTTPHandler serves /health and /healthz probes on PORT (p16-dev.md).
+// HTTPHandler serves /health and /healthz probes on PORT.
 func (h *Handler) HTTPHandler() http.Handler {
 	mux := http.NewServeMux()
 	probe := func(w http.ResponseWriter, r *http.Request) {

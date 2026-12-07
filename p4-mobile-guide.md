@@ -1,5 +1,7 @@
 # P4 Mobile App — Remaining Work and Rules
 
+> **Note (7 Dec 2026):** the phase hand-off logs (`pNN-dev.md`) and the first product plan (`plan.md`) were removed from the repository. Read them in git history, for example `git show da54c17:p16-dev.md`.
+
 **Audience:** any coding agent picking up this work with no prior context.
 **Goal:** finish the Galla mobile app so that a voice recording made on the phone becomes a pending khata entry that the owner approves on the phone, and the app looks exactly like the web dashboard.
 **Status on 6 Dec 2026:** most of the app is built and tested. **The app cannot record audio yet.** This file lists what is left (§4), the rules you must follow (§3), and how to prove you are done (§5, §6).
